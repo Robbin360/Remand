@@ -56,6 +56,8 @@ export interface AuditInput {
   timestamp?: string;
   agent_pid?: number;
   failureContext?: Record<string, unknown>;
+  /** Respaldo de deshacer tomado antes de la acción (`reins-hook deshacer <id>`). */
+  snapshotId?: string;
 }
 
 export interface AuditRecord extends AuditInput {

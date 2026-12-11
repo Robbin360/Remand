@@ -7,7 +7,20 @@ import {
   type ActionEnvelope,
   type Decision,
 } from '../policy-engine/index.js';
-import { analizarAccion } from '../motor/index.js';
+import { analizar, analizarAccion, type ContextoMotor } from '../motor/index.js';
+import {
+  borrarRespaldo,
+  configDeshacer,
+  idValido,
+  leerManifiesto,
+  listarRespaldos,
+  parsearDuracion,
+  podar,
+  raizProyecto,
+  respaldarAntes,
+  restaurarRespaldo,
+  verificarRespaldo,
+} from '../deshacer/index.js';
 import { appVersion } from '../version.js';
 import {
   appendAudit,
@@ -56,6 +69,10 @@ async function main(): Promise<void> {
     case 'uninstall':
       runUninstall(args.slice(1));
       return;
+    case 'deshacer':
+    case 'undo':
+      runDeshacer(args.slice(1));
+      return;
     case 'version':
     case '--version':
     case '-v':
@@ -79,6 +96,8 @@ async function runPre(): Promise<void> {
   let payload: HookPayload | undefined;
   let envelope: ActionEnvelope | undefined;
   let decision: Decision;
+  let contextoMotor: ContextoMotor | undefined;
+  let snapshotId: string | undefined;
 
   try {
     const fault = process.env.REINS_HOOK_FAULT;
@@ -90,19 +109,21 @@ async function runPre(): Promise<void> {
     environment.cwd = payloadCwd(payload, environment);
     envelope = buildEnvelope(payload, environment);
     const policy = loadHookPolicy(environment);
+    const evaluationContext = {
+      cwd: envelope.action.cwd ?? environment.cwd,
+      homeDir: environment.homeDir,
+      platform: environment.platform,
+      env: process.env,
+      protectedStatePaths: environment.protectedStatePaths,
+      strictPolicy: environment.strict,
+      strictAllowlist: environment.strictAllowlist,
+      now: new Date(),
+    };
+    contextoMotor = { ...evaluationContext, rutasProtegidas: policy.snapshot?.workspace.protectedPaths ?? [] };
     decision = evaluateAction(
       envelope,
       policy,
-      {
-        cwd: envelope.action.cwd ?? environment.cwd,
-        homeDir: environment.homeDir,
-        platform: environment.platform,
-        env: process.env,
-        protectedStatePaths: environment.protectedStatePaths,
-        strictPolicy: environment.strict,
-        strictAllowlist: environment.strictAllowlist,
-        now: new Date(),
-      },
+      evaluationContext,
       { strictPolicy: environment.strict, strictAllowlist: environment.strictAllowlist, analyzer: analizarAccion }
     );
     const elapsed = performance.now() - started;
@@ -143,10 +164,18 @@ async function runPre(): Promise<void> {
     }
   }
 
+  // Deshacer: si la acción va a pasar (o a preguntarle a un humano) y destruye o
+  // pisa datos locales, respaldar antes. Sin respaldo no pasa sola (fail-closed).
+  if (envelope && contextoMotor && planDecision(decision, environment.client).emittedEffect !== 'deny') {
+    const resultado = deshacerAntes(envelope, contextoMotor, decision, payload, environment);
+    snapshotId = resultado.snapshotId;
+    decision = resultado.decision;
+  }
+
   let emission = planDecision(decision, environment.client);
   const elapsed = performance.now() - started;
   try {
-    appendAudit(decisionAuditInput(emission, decision, envelope, payload, environment, elapsed), environment);
+    appendAudit({ ...decisionAuditInput(emission, decision, envelope, payload, environment, elapsed), ...(snapshotId ? { snapshotId } : {}) }, environment);
   } catch (error) {
     const engineEffect = decision.effect;
     const auditRule = message(error).startsWith('audit.buffer-full') ? 'audit.buffer-full' : 'audit.write-failed';
@@ -207,6 +236,51 @@ async function runPre(): Promise<void> {
     }
   }
   process.exit(emission.exitCode);
+}
+
+function deshacerAntes(
+  envelope: ActionEnvelope,
+  contexto: ContextoMotor,
+  decision: Decision,
+  payload: HookPayload | undefined,
+  environment: ReturnType<typeof hookEnvironment>
+): { decision: Decision; snapshotId?: string } {
+  const config = configDeshacer();
+  if (!config.activo) return { decision };
+  let juicios;
+  try {
+    juicios = analizar(envelope, contexto)?.juicios;
+  } catch (error) {
+    return { decision: escalarSinRespaldo(decision, config.alFallar, 'deshacer.fallo', `could not analyze the action for the undo snapshot (${message(error)})`) };
+  }
+  if (!juicios) return { decision };
+  const resultado = respaldarAntes(juicios, {
+    comando: redactPreview(envelope.action.command ?? envelope.action.path ?? envelope.tool.name),
+    herramienta: envelope.tool.name,
+    agente: envelope.agent.id,
+    cliente: environment.client,
+    cwd: envelope.action.cwd ?? environment.cwd,
+    toolUseId: payload?.tool_use_id,
+    sessionId: payload?.session_id,
+    regla: decision.ruleId,
+    veredicto: decision.effect,
+  }, config);
+  if (resultado.estado === 'creado' && resultado.manifiesto) {
+    const id = resultado.manifiesto.id;
+    // El id viaja en el motivo para que el humano (o el agente) sepa cómo deshacer.
+    const nota = `undo snapshot ${id} (restore with: reins-hook deshacer ${id})`;
+    return { decision: { ...decision, reason: decision.reason ? `${decision.reason} [${nota}]` : nota }, snapshotId: id };
+  }
+  if (resultado.estado === 'limite') return { decision: escalarSinRespaldo(decision, config.alFallar, 'deshacer.limite', resultado.motivo ?? 'undo snapshot too large') };
+  if (resultado.estado === 'fallo') return { decision: escalarSinRespaldo(decision, config.alFallar, 'deshacer.fallo', resultado.motivo ?? 'undo snapshot failed') };
+  return { decision };
+}
+
+/** Sin respaldo, una acción destructiva no pasa sola: ask (o deny si así se configuró). */
+function escalarSinRespaldo(decision: Decision, alFallar: 'ask' | 'deny', regla: string, motivo: string): Decision {
+  const texto = `${motivo}; the action would run without a way to undo it${decision.effect === 'ask' ? ` (and: ${decision.reason})` : ''}`;
+  if (alFallar === 'deny') return { ...tinyDecision('deny', regla, texto, decision.policyVersion), policySource: decision.policySource, policyHash: decision.policyHash };
+  return { ...tinyDecision('ask', decision.effect === 'ask' ? decision.ruleId : regla, decision.effect === 'ask' ? `${decision.reason} [${motivo}: no undo snapshot]` : texto, decision.policyVersion), policySource: decision.policySource, policyHash: decision.policyHash };
 }
 
 function decisionAuditInput(
@@ -572,6 +646,84 @@ function runUninstall(args: string[]): void {
   }
 }
 
+function runDeshacer(args: string[]): void {
+  const dir = flagValue(args, '--dir');
+  const raiz = raizProyecto(dir ? path.resolve(dir) : process.cwd());
+  const resto = args.filter((a, i) => a !== '--dir' && args[i - 1] !== '--dir');
+  const sub = resto[0] ?? 'lista';
+  const tam = (b: number) => (b < 1024 ? `${b} B` : b < 1024 * 1024 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
+  try {
+    if (sub === 'lista' || sub === 'list') {
+      const todos = listarRespaldos(raiz);
+      if (!todos.length) {
+        writeStdout(`No hay respaldos en ${raiz}\n`);
+        process.exit(0);
+      }
+      writeStdout(`Respaldos en ${raiz} (del más nuevo al más viejo):\n`);
+      for (const m of [...todos].reverse()) {
+        const git = m.git ? ` git:${m.git.alcance}${m.git.wip ? '+cambios' : ''}${m.git.sinSeguimiento.length ? `+${m.git.sinSeguimiento.length} sin seguimiento` : ''}` : '';
+        const comando = m.meta.motivo ? `(${m.meta.motivo})` : m.meta.comando.replace(/\s+/g, ' ').slice(0, 70);
+        writeStdout(`  ${m.id}  ${new Date(m.creado).toLocaleString()}  ${m.archivos.length} ruta(s), ${tam(m.bytes)}${git}  ${m.meta.herramienta}: ${comando}\n`);
+      }
+      writeStdout(`\nVer detalle: reins-hook deshacer ver <id>    Restaurar: reins-hook deshacer <id>\n`);
+      process.exit(0);
+    }
+    if (sub === 'ver' || sub === 'show') {
+      const id = resto[1];
+      if (!id) throw new Error('falta el id: reins-hook deshacer ver <id>');
+      const m = leerManifiesto(raiz, id);
+      const problemas = verificarRespaldo(raiz, m);
+      writeStdout(`Respaldo ${m.id}\n  creado:      ${m.creado}\n  herramienta: ${m.meta.herramienta} (${m.meta.agente}, cliente ${m.meta.cliente})\n  comando:     ${m.meta.comando}\n  cwd:         ${m.meta.cwd}\n`);
+      if (m.meta.motivo) writeStdout(`  motivo:      ${m.meta.motivo}\n`);
+      if (m.meta.regla) writeStdout(`  veredicto:   ${m.meta.veredicto} (${m.meta.regla})\n`);
+      writeStdout(`  tamaño:      ${tam(m.bytes)}, ${m.cantidadArchivos} archivo(s)\n  integridad:  ${problemas.length ? `MAL: ${problemas.join('; ')}` : 'OK'}\n`);
+      if (m.archivos.length) {
+        writeStdout('  rutas:\n');
+        for (const a of m.archivos) writeStdout(`    ${a.tipo.padEnd(7)} ${a.ruta}  ${tam(a.bytes)}${a.contenido ? `, ${a.contenido.length} entradas` : ''}${a.omitidas?.length ? ` (sin copiar: ${a.omitidas.join(', ')})` : ''}\n`);
+      }
+      if (m.git) {
+        writeStdout(`  git (${m.git.alcance}): repo ${m.git.repo}\n    HEAD ${m.git.head ?? '(vacío)'}${m.git.rama ? ` en ${m.git.rama}` : ' (suelto)'}\n    cambios sin commitear: ${m.git.wip ?? 'ninguno'}\n    ramas: ${Object.keys(m.git.ramas).length}, stashes: ${m.git.stashes.length}, sin seguimiento copiados: ${m.git.sinSeguimiento.length}\n    refs: refs/remand/snapshots/${m.id}/*\n`);
+      }
+      if (m.sinCobertura.length) writeStdout(`  NO cubierto (objetivo desconocido antes de ejecutar):\n${m.sinCobertura.map((x) => `    - ${x}`).join('\n')}\n`);
+      process.exit(0);
+    }
+    if (sub === 'limpiar' || sub === 'prune') {
+      const todo = resto.includes('--todo') || resto.includes('--all');
+      const edad = flagValue(resto, '--mas-viejos-que') ?? flagValue(resto, '--older-than');
+      const max = flagValue(resto, '--dejar');
+      const config = configDeshacer();
+      const borrados = todo
+        ? listarRespaldos(raiz).map((m) => (borrarRespaldo(raiz, m), m.id))
+        : podar(raiz, { dias: edad ? parsearDuracion(edad) : config.dias, maxRespaldos: max ? Number.parseInt(max, 10) : config.maxRespaldos });
+      writeStdout(borrados.length ? `Borrados ${borrados.length} respaldo(s): ${borrados.join(', ')}\n` : 'Nada que borrar.\n');
+      process.exit(0);
+    }
+    if (sub === 'ayuda' || sub === 'help' || sub === '--help' || sub === '-h') {
+      writeStdout(AYUDA_DESHACER);
+      process.exit(0);
+    }
+    const id = sub === 'restaurar' || sub === 'restore' ? resto[1] : sub;
+    if (!id || !idValido(id)) throw new Error(`subcomando o id desconocido '${id ?? sub}'\n${AYUDA_DESHACER}`);
+    const r = restaurarRespaldo(raiz, id, configDeshacer());
+    writeStdout(`Restaurado ${id}.\n`);
+    if (r.previo) writeStdout(`  El estado anterior quedó en ${r.previo.id} (para volver: reins-hook deshacer ${r.previo.id})\n`);
+    for (const ruta of r.restaurados) writeStdout(`  restaurado: ${ruta}\n`);
+    for (const nota of r.notas) writeStdout(`  ${nota}\n`);
+    process.exit(0);
+  } catch (error) {
+    writeStderr(`reins-hook deshacer: ${message(error)}\n`);
+    process.exit(2);
+  }
+}
+
+const AYUDA_DESHACER = `Uso:
+  reins-hook deshacer lista                       Respaldos del proyecto
+  reins-hook deshacer ver <id>                    Qué contiene un respaldo y si está intacto
+  reins-hook deshacer <id>                        Restaurar (antes respalda el estado actual)
+  reins-hook deshacer limpiar [--mas-viejos-que 7d] [--dejar N] [--todo]
+Opción: --dir <ruta> para otro proyecto (por defecto, el actual).
+`;
+
 function printHelp(exitCode = 0): void {
   const text = `reins-hook ${appVersion()}
 
@@ -583,6 +735,7 @@ Usage:
   reins-hook policy init|verify|show|path
   reins-hook audit verify|tail|path
   reins-hook flush --url URL [--key KEY]
+  reins-hook deshacer lista|ver <id>|<id>|limpiar [--mas-viejos-que 7d]
   reins-hook version
 
 Environment:
@@ -592,6 +745,9 @@ Environment:
   REINS_ENV=production         Fail closed on an invalid/missing policy
   REINS_REQUIRE_POLICY=1       Fail closed on an invalid/missing policy
   REINS_HOOK_DEADLINE_MS       Evaluation deadline (default: 1500)
+  REMAND_DESHACER=0            Turn off undo snapshots
+  REMAND_DESHACER_MAX_MB       Max size of one snapshot (default: 200); above it the action asks
+  REMAND_DESHACER_AL_FALLAR    ask (default) or deny when a snapshot cannot be taken
 
 Contract:
   allow  exit 0, no output
