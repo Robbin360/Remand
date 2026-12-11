@@ -7,6 +7,7 @@ import {
   type ActionEnvelope,
   type Decision,
 } from '../policy-engine/index.js';
+import { analizarAccion } from '../motor/index.js';
 import { appVersion } from '../version.js';
 import {
   appendAudit,
@@ -102,7 +103,7 @@ async function runPre(): Promise<void> {
         strictAllowlist: environment.strictAllowlist,
         now: new Date(),
       },
-      { strictPolicy: environment.strict, strictAllowlist: environment.strictAllowlist }
+      { strictPolicy: environment.strict, strictAllowlist: environment.strictAllowlist, analyzer: analizarAccion }
     );
     const elapsed = performance.now() - started;
     if (elapsed > environment.deadlineMs) {

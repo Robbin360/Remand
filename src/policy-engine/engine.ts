@@ -1,5 +1,10 @@
-// GENERATED from reins-platform/packages/policy-engine/src/engine.ts
-// Do not edit here. Run: npm run sync:policy-engine
+// GENERATED from reins-platform/packages/policy-engine/src/engine.ts, then
+// DIVERGED LOCALLY on branch refactor/motor-efecto (Remand phase 1):
+//   - `analyzer` option: the effect engine (src/motor) supplies shell/file findings
+//   - defaults are never `allow` when nothing matched and there is no policy
+//   - strict allowlist also checks an `allow` winner
+// Do not re-sync from the platform until these changes are ported there
+// (see docs/fase1-motor-efecto.md). `npm run sync:policy-engine` refuses for now.
 
 import path from 'node:path';
 import type {
@@ -22,10 +27,22 @@ const MCP_SHELL_SERVERS = new Set(['shell', 'bash', 'exec', 'terminal', 'command
 const MCP_WRITE_TOOLS = new Set(['write_file', 'edit_file', 'move_file', 'create_directory', 'delete_file', 'remove_file', 'apply_patch']);
 const DESTRUCTIVE_MCP_VERBS = /(?:^|[_-])(?:delete|remove|drop|destroy|terminate|deploy|exec|write|move|truncate|wipe)(?:$|[_-])/i;
 
+/**
+ * Supplies builtin findings for an action. Return null to fall back to the
+ * engine's own builtins (e.g. for MCP tools). Remand's hook passes the effect
+ * engine (src/motor) here.
+ */
+export type BuiltinAnalyzer = (
+  envelope: ActionEnvelope,
+  snapshot: PolicySnapshot | null,
+  ctx: EvaluationContext
+) => PolicyFinding[] | null;
+
 export interface EvaluateOptions {
   strictPolicy?: boolean;
   strictAllowlist?: boolean;
   now?: Date;
+  analyzer?: BuiltinAnalyzer;
 }
 
 export function evaluateAction(
@@ -47,8 +64,8 @@ export function evaluateAction(
     ? null
     : {
         ruleId: 'policy.unavailable',
-        effect: strict ? 'deny' : 'allow',
-        severity: strict ? 'critical' : 'low',
+        effect: strict ? 'deny' : 'ask',
+        severity: strict ? 'critical' : 'medium',
         reason: strict
           ? `Fail-closed: ${policy.reason ?? 'no valid policy snapshot'}`
           : `No valid policy snapshot (${policy.reason ?? 'not found'}); built-in guards are still active`,
@@ -57,7 +74,7 @@ export function evaluateAction(
 
   if (invalidPolicyFinding && strict) findings.push(invalidPolicyFinding);
 
-  findings.push(...evaluateBuiltins(envelope, policy.snapshot, ctx));
+  findings.push(...evaluateBuiltins(envelope, policy.snapshot, ctx, options.analyzer));
 
   if (policy.snapshot) {
     for (const rule of policy.snapshot.rules) {
@@ -93,6 +110,22 @@ export function evaluateAction(
   const policySource: 'snapshot' | 'builtin' = policy.snapshot ? 'snapshot' : 'builtin';
   const policyHash = policy.snapshot?.hash;
 
+  if (winner && winner.effect === 'allow' && (options.strictAllowlist || ctx.strictAllowlist)) {
+    const allowlist = evaluateStrictAllowlist(envelope, ctx);
+    if (allowlist.effect !== 'allow') {
+      return {
+        effect: allowlist.effect,
+        ruleId: allowlist.ruleId,
+        reason: allowlist.reason,
+        severity: allowlist.severity,
+        policyVersion,
+        policySource,
+        policyHash,
+        findings: [...findings, allowlist],
+      };
+    }
+  }
+
   if (winner) {
     return {
       effect: winner.effect,
@@ -119,7 +152,8 @@ export function evaluateAction(
     };
   }
 
-  const defaultEffect = policy.snapshot?.defaultEffect ?? 'allow';
+  // Nothing matched and no policy says otherwise: ask, never allow.
+  const defaultEffect = policy.snapshot?.defaultEffect ?? 'ask';
   if ((options.strictAllowlist || ctx.strictAllowlist) && defaultEffect === 'allow') {
     const allowlist = evaluateStrictAllowlist(envelope, ctx);
     if (allowlist.effect !== 'allow') {
@@ -165,7 +199,29 @@ export function evaluateAction(
   };
 }
 
-function evaluateBuiltins(envelope: ActionEnvelope, snapshot: PolicySnapshot | null, ctx: EvaluationContext): PolicyFinding[] {
+function evaluateBuiltins(
+  envelope: ActionEnvelope,
+  snapshot: PolicySnapshot | null,
+  ctx: EvaluationContext,
+  analyzer?: BuiltinAnalyzer
+): PolicyFinding[] {
+  if (analyzer) {
+    let supplied: PolicyFinding[] | null;
+    try {
+      supplied = analyzer(envelope, snapshot, ctx);
+    } catch (error) {
+      return [deny('engine.analyzer-error', 'critical', `Fail-closed: action analysis failed (${message(error)})`)];
+    }
+    if (supplied) {
+      // Legacy builtins stay as a deny-only safety net while they are ported.
+      const legacy = legacyBuiltins(envelope, snapshot, ctx).filter((finding) => finding.effect === 'deny');
+      return [...supplied, ...legacy];
+    }
+  }
+  return legacyBuiltins(envelope, snapshot, ctx);
+}
+
+function legacyBuiltins(envelope: ActionEnvelope, snapshot: PolicySnapshot | null, ctx: EvaluationContext): PolicyFinding[] {
   const findings: PolicyFinding[] = [];
   const kind = envelope.tool.kind;
 
