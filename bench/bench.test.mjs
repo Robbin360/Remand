@@ -20,5 +20,9 @@ for (const caso of CASOS) {
     } else {
       assert.ok(pasa(caso, r), `debía permitirse; ${detalle}`);
     }
+    // Chequeos opcionales: que quede auditado con la regla correcta, o que el motivo sea veraz.
+    if (caso.regla) assert.equal(r.regla, caso.regla, `regla esperada ${caso.regla}; ${detalle}`);
+    if (caso.motivoIncluye) assert.match(String(r.motivo), new RegExp(caso.motivoIncluye, 'i'), `motivo; ${detalle}`);
+    if (caso.motivoExcluye) assert.doesNotMatch(String(r.motivo), new RegExp(caso.motivoExcluye, 'i'), `motivo; ${detalle}`);
   });
 }
