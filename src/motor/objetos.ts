@@ -25,7 +25,7 @@ export const RAICES_FUENTE = new Set([
 ]);
 
 /** Carpetas y archivos que se regeneran (borrarlos no pierde trabajo). */
-const ARTEFACTOS = new Set([
+export const ARTEFACTOS = new Set([
   'node_modules', 'dist', 'build', 'out', 'target', 'coverage', '.nyc_output', '__pycache__',
   '.pytest_cache', '.mypy_cache', '.ruff_cache', '.tox', '.nox', '.next', '.nuxt', '.svelte-kit',
   '.turbo', '.cache', '.parcel-cache', '.venv', 'venv', '.gradle', '.angular', 'tmp', '.tmp',
@@ -85,6 +85,20 @@ export function esConfigAgente(resuelta: string, ctx: ContextoMotor): boolean {
   return false;
 }
 
+/**
+ * El almacén de deshacer (`<proyecto>/.remand/`) y los refs de respaldo
+ * (`.git/refs/remand/`, `.git/logs/refs/remand/`) son estado de Remand: el
+ * agente no puede borrarlos ni editarlos, igual que la política o la auditoría.
+ */
+export function esAlmacenDeshacer(resuelta: string): boolean {
+  const partes = resuelta.replace(/\\/g, '/').toLowerCase().split('/');
+  if (partes.includes('.remand')) return true;
+  for (let i = 0; i < partes.length - 1; i++) {
+    if (partes[i] === 'refs' && partes[i + 1] === 'remand') return true;
+  }
+  return false;
+}
+
 /** Archivos de base de datos (SQLite, DuckDB, Access...) y sus diarios. */
 const BASE_DATOS = /\.(?:db|sqlite|sqlite3|db3|s3db|sl3|duckdb|mdb|accdb|realm|ldb)(?:-(?:wal|shm|journal))?$/i;
 export function nombreBaseDatos(nombre: string): boolean {
@@ -117,7 +131,7 @@ export function clasificarRuta(raw: string, ctx: ContextoMotor, opciones: { dina
   const objeto = (clase: ClaseObjeto): Objeto => ({ clase, ruta, resuelta });
   const api = pathApi(ctx);
 
-  if (protectedStatePath(resuelta, ctx)) return objeto('estado_remand');
+  if (protectedStatePath(resuelta, ctx) || esAlmacenDeshacer(resuelta)) return objeto('estado_remand');
   if (esConfigAgente(resuelta, ctx)) return objeto('config_agente');
   if (isRootPath(resuelta, ctx) || isRootPath(raw, ctx)) return objeto('raiz');
   if (samePath(resuelta, ctx.homeDir, ctx)) return objeto('home');

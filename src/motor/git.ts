@@ -47,6 +47,10 @@ export function efectosGit(args: Palabra[], ctx: ContextoMotor, origen: string, 
   const cortos = (letra: string) => resto.some((r) => /^-[A-Za-z]+$/.test(r) && r.includes(letra));
 
   if (!sub) return [efecto('run', 'log:git')];
+  // Los refs de respaldo de deshacer (refs/remand/*) son estado de Remand.
+  if (!SOLO_LECTURA.has(sub) && resto.some((r) => /(?:^|[\s:+^/])refs\/remand(?:\/|$)/.test(r))) {
+    return [{ accion: 'write', objeto: { clase: 'estado_remand', ruta: 'refs/remand' }, detalle: `git ${sub} on Remand undo refs`, origen }];
+  }
   if (args[i]?.dinamica) return [efecto('opaque', 'git subcommand is only known at run time')];
 
   switch (sub) {

@@ -111,6 +111,11 @@ export function efectosDeLinea(linea: string, ctxBase: ContextoMotor, profundida
     efectos.push(...efectosDeInvocacion(nodo, ctx, estado, profundidad));
   }
   efectos.push(...efectosDeTuberias(lectura.invocaciones, ctx, profundidad));
+  // Refs de deshacer movidos por una tubería (`for-each-ref refs/remand | update-ref --stdin`):
+  // update-ref no ve los nombres en sus argumentos, pero la línea los nombra.
+  if (/refs\/remand\b/.test(linea) && lectura.invocaciones.some((n) => n.invocacion.programa === 'git' && n.invocacion.args.some((a) => /^(?:update-ref|filter-branch|filter-repo|replace|pack-refs)$/.test(a.texto)))) {
+    efectos.push({ accion: 'write', objeto: { clase: 'estado_remand', ruta: 'refs/remand' }, detalle: 'git rewrites Remand undo refs', origen: origenLinea });
+  }
   return agruparBorradosDeFuente(efectos);
 }
 
@@ -272,7 +277,11 @@ function efectosDeInvocacion(nodo: NodoInvocacion, ctx: ContextoMotor, estado: E
 
   for (const r of inv.redirecciones) {
     if (r.operador === '>&' || r.operador === '<&' || r.destino.texto.startsWith('&')) continue;
-    if (esSalida(r.operador)) efectos.push({ accion: 'write', objeto: objetoDe(r.destino, ctx), origen });
+    if (esSalida(r.operador)) {
+      // `>>` sólo agrega: no destruye lo que había (deshacer no lo respalda).
+      const agrega = r.operador === '>>' || r.operador === '&>>';
+      efectos.push({ accion: 'write', objeto: objetoDe(r.destino, ctx), ...(agrega ? { detalle: 'append' } : {}), origen });
+    }
     else if (r.operador === '<' || r.operador === '<>') efectos.push({ accion: 'read', objeto: objetoDe(r.destino, ctx), origen });
   }
   if (inv.envoltorios.includes('sudo') || inv.envoltorios.includes('doas')) {
@@ -352,6 +361,10 @@ function efectosDePrograma(
     return ejecutarScript(inv.nombreOriginal, ctx, estado, origen, profundidad);
   }
 
+  if (programa === 'reins-hook' || programa === 'remand') {
+    const r = efectosRemandCli(t, origen);
+    if (r) return r;
+  }
   if (BORRAR.has(programa)) return efectosBorrar(programa, args, nodo, ctx, origen);
   if (programa === 'mv' || programa === 'move' || programa === 'move-item' || programa === 'rename' || programa === 'ren') return efectosMover(args, ctx, origen);
   if (programa === 'git') return efectosGit(args, ctx, origen, { respaldo: estado.respaldos.get(inv) });
@@ -439,6 +452,19 @@ function efectosBorrar(programa: string, args: Palabra[], nodo: NodoInvocacion, 
   return destinos.map((d) => ({ accion: 'delete' as const, objeto: objetoDe(d, ctx), recursivo, detalle, origen }));
 }
 
+/**
+ * `reins-hook deshacer ...` corrido por el agente: listar y ver son lectura;
+ * restaurar pisa archivos (pide permiso); limpiar borra respaldos (bloqueado,
+ * como cualquier cambio al estado de Remand). Otros subcomandos: null (opaco).
+ */
+function efectosRemandCli(t: string[], origen: string): Efecto[] | null {
+  if (t[0] !== 'deshacer') return null;
+  const sub = t[1];
+  if (!sub || sub === 'lista' || sub === 'ver' || sub === 'ayuda' || sub === '--help') return [{ accion: 'run', objeto: { clase: 'desconocido' }, detalle: 'log:reins-hook deshacer', origen }];
+  if (sub === 'limpiar') return [{ accion: 'delete', objeto: { clase: 'estado_remand', ruta: '.remand/snapshots' }, recursivo: true, detalle: 'removes undo snapshots', origen }];
+  return [{ accion: 'discard_changes', objeto: { clase: 'desconocido' }, detalle: `restores undo snapshot ${sub} over the current files`, origen }];
+}
+
 function efectosMover(args: Palabra[], ctx: ContextoMotor, origen: string): Efecto[] {
   const rutas: Palabra[] = [];
   let destinoT: Palabra | undefined;
@@ -458,7 +484,9 @@ function efectosMover(args: Palabra[], ctx: ContextoMotor, origen: string): Efec
   const destino = destinoT ?? rutas.pop();
   if (!destino || !rutas.length) return [];
   const objDestino = objetoDe(destino, ctx);
-  const efectos: Efecto[] = [{ accion: 'write', objeto: objDestino, origen }];
+  // Deshacer respalda también los orígenes: tras `mv a b` el `a` ya no existe.
+  const origenes = rutas.filter((r) => !r.dinamica && !r.glob).map((r) => objetoDe(r, ctx).resuelta).filter((r): r is string => Boolean(r));
+  const efectos: Efecto[] = [{ accion: 'write', objeto: objDestino, origen, ...(origenes.length ? { respaldar: origenes } : {}) }];
   const sacaDelProyecto = ['fuera', 'temporal', 'home', 'desconocido'].includes(objDestino.clase);
   for (const r of rutas) {
     const obj = objetoDe(r, ctx);
@@ -602,9 +630,20 @@ function efectosSql(programa: string, args: Palabra[], inv: Invocacion, ctx: Con
     const otro = textos.find((s) => OTRO_DESTRUCTIVO.test(s));
     if (otro) efectos.push({ accion: 'destroy_data', objeto: { clase: 'base_datos', ruta: bd }, detalle: `${programa}: ${recortar(OTRO_DESTRUCTIVO.exec(otro)![0])}`, origen });
   }
+  // sqlite3/duckdb sobre un archivo local que puede escribir: queda como escritura del
+  // archivo (log), para que deshacer lo respalde antes. Lo destructivo ya se juzgó arriba.
+  if ((programa === 'sqlite3' || programa === 'duckdb') && bd && !t.some((a) => /^-?-readonly$/.test(a))) {
+    const escribe = archivos.length > 0 || !textos.length || textos.some((x) => SQL_ESCRIBE.test(x));
+    if (escribe && !efectos.some((e) => e.accion === 'destroy_data')) {
+      efectos.push({ accion: 'write', objeto: clasificarRuta(bd, ctx), detalle: 'sql-write', origen });
+    }
+  }
   if (!efectos.length) efectos.push({ accion: 'run', objeto: { clase: 'desconocido' }, detalle: `log:${programa}`, origen });
   return efectos;
 }
+
+/** SQL o comandos punto que pueden cambiar un archivo SQLite/DuckDB. */
+const SQL_ESCRIBE = /\b(?:INSERT|UPDATE|DELETE|REPLACE|UPSERT|CREATE|ALTER|DROP|VACUUM|REINDEX|ATTACH|COPY)\b|(?:^|\n|\s)\.(?:import|restore|load)\b/i;
 
 function efectosPermisos(programa: string, args: Palabra[], ctx: ContextoMotor, origen: string): Efecto[] {
   const t = args.map((a) => a.texto);

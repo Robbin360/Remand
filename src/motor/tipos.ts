@@ -70,6 +70,11 @@ export interface Efecto {
   origen: string;
   /** El efecto sale del contenido de un script que el comando ejecuta (ruta del script). */
   via?: string;
+  /**
+   * Rutas absolutas extra que el respaldo de deshacer debe copiar antes de la
+   * acción (p. ej. los orígenes de `mv a b`). No se juzgan: sólo se respaldan.
+   */
+  respaldar?: string[];
 }
 
 /** Decisión del motor: block/ask/allow, y `log` = allow dejando constancia. */

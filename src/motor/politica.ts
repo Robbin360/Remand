@@ -87,6 +87,9 @@ export function juzgar(e: Efecto): Juicio {
       }
       if (clase === 'base_datos') {
         if (e.detalle === 'touch' || e.detalle === 'mkdir') return j(e, 'allow', 'motor.write', `Touches ${que}`);
+        // Escritura de filas con un cliente SQL (INSERT, UPDATE ... WHERE): se deja pasar con constancia;
+        // deshacer respalda el archivo antes.
+        if (e.detalle === 'sql-write') return j(e, 'log', 'motor.sql-write', `Writes rows in ${que}`);
         return j(e, 'block', 'motor.overwrite-database', `Overwrites or truncates ${que}; its data would be lost`);
       }
       if (['sistema', 'credenciales', 'protegido', 'raiz', 'dispositivo'].includes(clase)) return j(e, 'block', 'motor.write-critical', `Writes to ${que}`);
