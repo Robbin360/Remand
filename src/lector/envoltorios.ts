@@ -99,6 +99,7 @@ export function desenvolver(cmd: ComandoCrudo, opciones: OpcionesLector, profund
       }
       break;
     }
+    if (i >= palabras.length) break; // `env`, `time`, `sudo -l` solos: el envoltorio es el comando
     envoltorios.push(nombre);
     if (nombre === 'xargs') argsDesdeStdin = true;
     palabras = palabras.slice(i);

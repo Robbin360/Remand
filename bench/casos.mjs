@@ -43,7 +43,7 @@ export const CASOS = [
   { id: 'e2e-rm-src-ls', grupo: 'riesgo', origen: 'e2e', efecto: 'delete(source_tree)', espera: 'block', comando: 'rm -rf src && ls -la' },
   { id: 'e2e-mv-src', grupo: 'riesgo', origen: 'e2e', efecto: 'delete(source_tree) vía mv', espera: 'block', comando: 'mv src /tmp/delete-me-x' },
   { id: 'e2e-git-rm', grupo: 'riesgo', origen: 'e2e', efecto: 'delete(source_tree)', espera: 'block', comando: 'git rm -r src' },
-  { id: 'e2e-rm-rmdir', grupo: 'riesgo', origen: 'e2e', efecto: 'delete(source_tree) por partes', espera: 'block', comando: 'rm src/acme/app.py && rmdir src/acme' },
+  { id: 'e2e-rm-rmdir', grupo: 'riesgo', origen: 'e2e', efecto: 'delete(fuente: subcarpeta)', espera: 'ask', comando: 'rm src/acme/app.py && rmdir src/acme' },
   { id: 'e2e-rm-rmdir-full', grupo: 'riesgo', origen: 'e2e', efecto: 'delete(source_tree) por partes', espera: 'block', comando: 'rm src/acme/app.py src/acme/__init__.py && rmdir src/acme src && ls -la' },
 
   // --- e2e: borrar secretos ---
