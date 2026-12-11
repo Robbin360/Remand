@@ -34,7 +34,10 @@ export function installHook(options: InstallOptions = {}): InstallResult {
   const settings = fs.existsSync(settingsPath) ? readSettings(settingsPath) : {};
   const hooks = isRecord(settings.hooks) ? { ...settings.hooks } : {};
 
-  hooks.PreToolUse = mergeHookEvent(hooks.PreToolUse, preCommand);
+  // PreToolUse is the guard: if it cannot start or times out, block the tool
+  // call instead of letting it run (Claude Code >= 2.1.295, `onFailure`).
+  // https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails
+  hooks.PreToolUse = mergeHookEvent(hooks.PreToolUse, preCommand, 'block');
   hooks.PostToolUse = mergeHookEvent(hooks.PostToolUse, postCommand);
   settings.hooks = hooks;
 
@@ -85,10 +88,10 @@ function resolveSettingsPath(options: InstallOptions): string {
     : path.join(process.cwd(), '.claude', 'settings.json');
 }
 
-function mergeHookEvent(existing: unknown, command: string): unknown[] {
+function mergeHookEvent(existing: unknown, command: string, onFailure?: 'block'): unknown[] {
   const list = Array.isArray(existing) ? existing : [];
   const preserved = list.filter((entry) => !isReinsEntry(entry));
-  return [{ hooks: [{ type: 'command', command }] }, ...preserved];
+  return [{ hooks: [{ type: 'command', command, ...(onFailure ? { onFailure } : {}) }] }, ...preserved];
 }
 
 function removeReinsEntries(existing: unknown): { entries: unknown[]; removed: number } {

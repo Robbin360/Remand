@@ -486,7 +486,7 @@ async function runInstall(args: string[]): Promise<void> {
           {
             settingsPath: result.settingsPath,
             hooks: {
-              PreToolUse: [{ type: 'command', command: result.preCommand }],
+              PreToolUse: [{ type: 'command', command: result.preCommand, onFailure: 'block' }],
               PostToolUse: [{ type: 'command', command: result.postCommand }],
             },
           },
