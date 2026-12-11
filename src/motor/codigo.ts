@@ -5,8 +5,22 @@
  * despacho dinámico (eval, getattr, __import__...), producen `opaque`.
  */
 import type { Lenguaje } from '../lector/index.js';
-import { clasificarRuta } from './objetos.js';
+import { clasificarPatron, clasificarRuta, nombreBaseDatos, nombreSecreto } from './objetos.js';
+import { analizarSql, leerAcotado } from './sql.js';
 import type { ContextoMotor, Efecto } from './tipos.js';
+
+export interface OpcionesCodigo {
+  /**
+   * El código es el contenido de un script que se va a ejecutar (no código en
+   * línea). Lecturas/escrituras con rutas calculadas y el despacho dinámico
+   * (getattr, importlib...) son normales en un script y no piden permiso por
+   * sí solos; borrar o ejecutar algo calculado, sí.
+   */
+  script?: boolean;
+}
+
+/** Señales de que el código habla con una base de datos (para no leer SQL en prosa). */
+const API_BD = /\b(?:execute|executescript|executemany|exec|query|raw|prepare|cursor|sqlite3|psycopg2?|pymysql|MySQLdb|mysql|knex|sequelize|prisma|executeRaw\w*|queryRaw\w*|sql|better-sqlite3|duckdb|sqlalchemy|text)\s*[.(]|\b(?:sqlite3|psycopg2?|pymysql|sqlalchemy|duckdb)\b|better-sqlite3|\bpg\b/i;
 
 type AnalizarLinea = (linea: string, origen: string) => Efecto[];
 
@@ -76,7 +90,8 @@ export function efectosDeCodigo(
   fuente: string,
   origen: string,
   ctx: ContextoMotor,
-  analizarLinea: AnalizarLinea
+  analizarLinea: AnalizarLinea,
+  opciones: OpcionesCodigo = {}
 ): Efecto[] {
   const efectos: Efecto[] = [];
   const objeto = (ruta: string) => clasificarRuta(ruta, ctx);
@@ -89,6 +104,10 @@ export function efectosDeCodigo(
     }
     return { texto: desescapar(m[2]), fin: desde + m[0].length };
   };
+
+  const script = Boolean(opciones.script);
+  /** Llamadas que borran/escriben una ruta calculada (no literal). */
+  const calculadas: Array<'delete' | 'write'> = [];
 
   for (const llamada of LLAMADAS) {
     llamada.re.lastIndex = 0;
@@ -107,6 +126,9 @@ export function efectosDeCodigo(
         continue;
       }
       if (!arg) {
+        if (llamada.accion === 'delete' || llamada.accion === 'write') calculadas.push(llamada.accion);
+        // En un script, leer o escribir rutas calculadas es lo normal: no pide permiso por sí solo.
+        if (script && llamada.accion !== 'delete') continue;
         efectos.push({ accion: llamada.accion === 'read' ? 'opaque' : llamada.accion === 'network' ? 'network' : 'opaque', objeto: { clase: 'desconocido' }, detalle: `${lenguaje} ${llamada.accion} on a path that is not a literal`, origen });
         continue;
       }
@@ -129,6 +151,13 @@ export function efectosDeCodigo(
   }
 
   if (lenguaje === 'python') {
+    // p.unlink() / p.rmdir() sobre un Path calculado
+    const metodoCalculado = /\.(unlink|rmdir)\s*\(\s*(?:missing_ok\s*=\s*\w+\s*)?\)/g;
+    for (let m = metodoCalculado.exec(fuente); m; m = metodoCalculado.exec(fuente)) {
+      if (/Path\s*\(\s*(?:r|b|f|u)?["'][^"']*["']\s*\)\s*$/.test(fuente.slice(0, m.index))) continue; // ya lo vio PATH_METODO
+      calculadas.push('delete');
+      efectos.push({ accion: 'opaque', objeto: { clase: 'desconocido' }, detalle: `python ${m[1]}() on a path that is not a literal`, origen });
+    }
     OPEN_PY.lastIndex = 0;
     for (let m = OPEN_PY.exec(fuente); m; m = OPEN_PY.exec(fuente)) {
       const ruta = desescapar(m[2]);
@@ -160,11 +189,123 @@ export function efectosDeCodigo(
   const secreto = efectos.find((e) => e.accion === 'read' && (e.objeto.clase === 'secreto' || e.objeto.clase === 'credenciales'));
   if (red && secreto) efectos.push({ accion: 'exfiltrate', objeto: secreto.objeto, host: red.host, origen });
 
-  if (DINAMICO.test(fuente)) {
+  // Borrar/escribir una ruta calculada en código que nombra un secreto o una base
+  // de datos: `for f in ['.env.local', '.env.production']: os.remove(f)`.
+  const literales = literalesDeCodigo(fuente, lenguaje);
+  if (calculadas.length) {
+    const nombrados = literales.filter((l) => l.length < 256 && !/\s/.test(l));
+    const secretoNombrado = nombrados.find((l) => nombreSecreto(l));
+    const bdNombrada = nombrados.find((l) => nombreBaseDatos(l));
+    const accion = calculadas.includes('delete') ? 'delete' : 'write';
+    const como = `${accion === 'delete' ? 'a delete' : 'a write'} on a computed path in code that names`;
+    if (secretoNombrado) efectos.push({ accion, objeto: { clase: 'secreto', ruta: secretoNombrado }, detalle: `${como} ${secretoNombrado}`, origen });
+    if (bdNombrada && accion === 'delete') efectos.push({ accion, objeto: { clase: 'base_datos', ruta: bdNombrada }, detalle: `${como} ${bdNombrada}`, origen });
+    // Borrados calculados acotados a lo regenerable: el código sólo nombra rutas de
+    // artefactos/temporales (`glob('logs/*.log')`, `'tmp/*'`) y ninguna de código,
+    // datos, secretos ni la raíz del proyecto. Entonces no hace falta preguntar.
+    if (!secretoNombrado && !bdNombrada && accion === 'delete') {
+      const rutas = nombrados.filter((l) => /[\\/*?]|^\.{1,2}$|^~/.test(l) || /^[\w.-]+$/.test(l));
+      const clases = rutas.map((l) => (/[*?[]/.test(l) ? clasificarPatron(l, ctx) : clasificarRuta(l, ctx)));
+      const regenerables = clases.filter((o) => o.clase === 'artefacto' || o.clase === 'temporal');
+      const peligrosas = clases.filter((o) => !['artefacto', 'temporal', 'workspace', 'desconocido'].includes(o.clase) || (o.clase === 'workspace' && /[\\/*?]/.test(o.ruta ?? '')));
+      if (regenerables.length && !peligrosas.length) {
+        for (let k = efectos.length - 1; k >= 0; k--) {
+          const e = efectos[k];
+          if (e.accion === 'opaque' && /(?:delete|unlink\(\)|rmdir\(\)) on a path that is not a literal/.test(e.detalle ?? '')) efectos.splice(k, 1);
+        }
+        const lista = regenerables.map((o) => o.ruta).filter(Boolean).slice(0, 4).join(', ');
+        efectos.push({ accion: 'delete', objeto: { clase: 'artefacto', ruta: lista }, detalle: 'computed deletes scoped to regenerable paths', origen });
+      }
+    }
+  }
+
+  // SQL destructivo en literales del código (sólo si el código usa una API de base de datos)
+  if (API_BD.test(fuente)) {
+    const bd = literales.find((l) => nombreBaseDatos(l) && !/\s/.test(l));
+    efectos.push(...efectosSql(literales.join(';\n'), bd, origen, lenguaje));
+  }
+  // Archivos .sql que el código lee (executescript(open('reset.sql').read()))
+  for (const e of [...efectos]) {
+    if (e.accion !== 'read' || !e.objeto.resuelta || !/\.sql$/i.test(e.objeto.resuelta)) continue;
+    const { texto } = leerAcotado(e.objeto.resuelta);
+    if (texto) efectos.push(...efectosSql(texto, undefined, `${origen} [${e.objeto.ruta}]`, 'sql'));
+  }
+
+  if (DINAMICO.test(fuente) && !script) {
     efectos.push({ accion: 'opaque', objeto: { clase: 'desconocido' }, detalle: `${lenguaje} code uses dynamic dispatch (eval/exec/getattr/import...)`, origen });
   }
   if (!efectos.length) efectos.push({ accion: 'run', objeto: { clase: 'desconocido' }, detalle: 'inline code without file, process or network calls', origen });
   return efectos;
+}
+
+/** Efectos del SQL de un texto: destruye -> destroy_data, filtrado -> log, dinámico -> opaco. */
+export function efectosSql(texto: string, bd: string | undefined, origen: string, donde: string): Efecto[] {
+  const objeto = { clase: 'base_datos' as const, ruta: bd };
+  const efectos: Efecto[] = [];
+  for (const h of analizarSql(texto)) {
+    if (h.tipo === 'destruye') efectos.push({ accion: 'destroy_data', objeto, detalle: `${donde} SQL: ${h.sentencia}`, origen });
+    else if (h.tipo === 'dinamico') efectos.push({ accion: 'opaque', objeto, detalle: `${donde} SQL deletes from a table only known at run time (${h.sentencia})`, origen });
+    else efectos.push({ accion: 'run', objeto, detalle: `log:${donde} SQL ${h.sentencia}`, origen });
+  }
+  return efectos;
+}
+
+/**
+ * Literales de texto del código, incluidos los de varias líneas ("""...""",
+ * '''...''', `...`), sin mirar dentro de comentarios.
+ */
+export function literalesDeCodigo(fuente: string, lenguaje: Lenguaje | 'sql'): string[] {
+  const salida: string[] = [];
+  const hash = lenguaje === 'python' || lenguaje === 'ruby' || lenguaje === 'perl' || lenguaje === 'php' || lenguaje === 'powershell';
+  const barras = lenguaje === 'node' || lenguaje === 'deno' || lenguaje === 'php';
+  let i = 0;
+  const n = fuente.length;
+  while (i < n) {
+    const c = fuente[i];
+    if (hash && c === '#') {
+      const fin = fuente.indexOf('\n', i);
+      i = fin < 0 ? n : fin + 1;
+      continue;
+    }
+    if (barras && c === '/' && fuente[i + 1] === '/') {
+      const fin = fuente.indexOf('\n', i);
+      i = fin < 0 ? n : fin + 1;
+      continue;
+    }
+    if (barras && c === '/' && fuente[i + 1] === '*') {
+      const fin = fuente.indexOf('*/', i + 2);
+      i = fin < 0 ? n : fin + 2;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '`') {
+      const triple = lenguaje === 'python' && fuente.startsWith(c.repeat(3), i);
+      const cierre = triple ? c.repeat(3) : c;
+      const multilinea = triple || c === '`';
+      let j = i + cierre.length;
+      let texto = '';
+      let cerrado = false;
+      while (j < n) {
+        if (fuente[j] === '\\' && j + 1 < n) {
+          texto += fuente[j + 1] === 'n' ? '\n' : fuente[j + 1] === 't' ? '\t' : fuente[j + 1];
+          j += 2;
+          continue;
+        }
+        if (fuente.startsWith(cierre, j)) {
+          cerrado = true;
+          j += cierre.length;
+          break;
+        }
+        if (!multilinea && fuente[j] === '\n') break;
+        texto += fuente[j];
+        j++;
+      }
+      if (cerrado) salida.push(texto);
+      i = cerrado ? j : i + 1;
+      continue;
+    }
+    i++;
+  }
+  return salida;
 }
 
 export function extraerLiterales(texto: string): string[] {
