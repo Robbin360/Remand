@@ -1,12 +1,32 @@
 /**
  * Efectos de una línea de shell: lector -> invocaciones -> efectos.
  */
-import { leer, SHELLS, type Invocacion, type NodoInvocacion, type Palabra } from '../lector/index.js';
+import os from 'node:os';
+import nodePath from 'node:path';
+import fs from 'node:fs';
+import { leer, SHELLS, type Invocacion, type Lectura, type Lenguaje, type NodoInvocacion, type Palabra } from '../lector/index.js';
 import { familiaInterprete } from '../lector/interpretes.js';
-import { efectosDeCodigo, hostDe } from './codigo.js';
-import { efectosGit } from './git.js';
+import { pathApi } from '../policy-engine/index.js';
+import { efectosDeCodigo, efectosSql as efectosSqlTexto, hostDe } from './codigo.js';
+import { efectosGit, refCreadaEnHead } from './git.js';
 import { clasificarPatron, clasificarRuta, nombreSecreto } from './objetos.js';
+import { leerAcotado } from './sql.js';
 import type { ContextoMotor, Efecto, Objeto } from './tipos.js';
+
+/** Tamaño máximo de un script que se lee para revisar su contenido antes de ejecutarlo. */
+export const MAX_SCRIPT_BYTES = 256 * 1024;
+
+/** Lo que una línea escribe o copia antes de ejecutar algo (para revisar scripts recién hechos). */
+interface EstadoLinea {
+  /** Rutas (resueltas) escritas por la línea. */
+  escritos: Set<string>;
+  /** destino resuelto -> origen resuelto, por `cp`. Un destino puede ser una carpeta. */
+  copias: Map<string, string>;
+  /** destino resuelto -> contenido literal escrito (`echo '...' > x.py`, `cat > x.py <<EOF`). */
+  contenidos: Map<string, string>;
+  /** Invocaciones `git reset --hard X` / `checkout -B` precedidas (con &&) por un ref creado en HEAD. */
+  respaldos: Map<Invocacion, string>;
+}
 
 const PROFUNDIDAD_MAX = 6;
 
@@ -24,6 +44,9 @@ const LECTURA = new Set([
   'sw_vers', 'arch', 'lscpu', 'lsblk', 'ss', 'netstat', 'ip', 'ifconfig', 'dig', 'nslookup', 'host', 'ping', 'traceroute',
   'top', 'htop', 'vmstat', 'iostat', 'watch', 'yes', 'tee', 'mkdir', 'touch', 'cp', 'install', 'kill', 'pkill', 'killall',
   'open', 'xdg-open', 'code', 'tar', 'zip', 'unzip', 'gzip', 'gunzip', 'bzip2', 'xz', 'unxz', '7z', 'patch',
+  // inocuos que faltaban (corrida e2e con OpenCode: `mktemp -d` pedía permiso)
+  'mktemp', 'tempfile', 'tty', 'groups', 'logname', 'users', 'who', 'getent', 'sha224sum', 'sha384sum', 'sha512sum',
+  'b2sum', 'shuf', 'tsort', 'pr', 'envsubst', 'timedatectl', 'tzselect', 'nohup', 'apropos', 'whatis', 'info',
 ]);
 
 /** Herramientas de desarrollo: allow (se registra). */
@@ -67,34 +90,182 @@ const RED = new Set(['curl', 'wget', 'http', 'https', 'httpie', 'xh', 'nc', 'nca
 const DESCARGADORES = new Set(['curl', 'wget', 'http', 'https', 'xh', 'aria2c', 'invoke-webrequest', 'iwr', 'invoke-restmethod', 'irm']);
 const DISCO = /^(?:mkfs(?:\..+)?|mke2fs|fdisk|sfdisk|gdisk|parted|wipefs|format|diskpart|blkdiscard)$/;
 const SQL = new Set(['psql', 'mysql', 'mariadb', 'sqlite3', 'sqlcmd', 'cockroach', 'clickhouse-client', 'mongosh', 'mongo', 'redis-cli', 'duckdb']);
-const SQL_DESTRUCTIVO = /\b(?:DROP\s+(?:TABLE|DATABASE|SCHEMA|COLLECTION|OWNED|VIEW|MATERIALIZED\s+VIEW)|TRUNCATE\b|DELETE\s+FROM\s+[\w."`\[\]]+\s*(?:;|$)|UPDATE\s+[\w."`\[\]]+\s+SET\s+(?:(?!\bWHERE\b)[^;])*(?:;|$)|FLUSHALL|FLUSHDB|\.dropDatabase\s*\(|\.drop\s*\(|deleteMany\s*\(\s*\{\s*\}\s*\))/i;
+/** Destructivo fuera del SQL de filas (Redis, Mongo, vistas): el SQL de filas lo ve sql.ts. */
+const OTRO_DESTRUCTIVO = /\b(?:DROP\s+(?:VIEW|MATERIALIZED\s+VIEW)|FLUSHALL|FLUSHDB)\b|\.dropDatabase\s*\(|\.drop\s*\(|deleteMany\s*\(\s*\{\s*\}\s*\)/i;
 const RUTA_SECRETA_EN_TEXTO = /(?:^|[\s@=:'"(/<])(?:\.env(?:\.[\w.-]+)?|id_(?:rsa|dsa|ecdsa|ed25519)|\.aws\/credentials|\.ssh\/[\w.-]+|\.npmrc|\.netrc|\.pgpass|[\w.-]+\.pem|[\w.-]+\.key)(?=$|[\s'")|;&])/;
 
-export function efectosDeLinea(linea: string, ctx: ContextoMotor, profundidad = 0): Efecto[] {
+export function efectosDeLinea(linea: string, ctxBase: ContextoMotor, profundidad = 0): Efecto[] {
   const origenLinea = recortar(linea);
   if (profundidad > PROFUNDIDAD_MAX) return [opaco('nesting too deep', origenLinea)];
   const lectura = leer(linea);
+  const ctx = conVarsTemporales(lectura, ctxBase);
   const efectos: Efecto[] = [];
   if (lectura.problemas.length) efectos.push(opaco(`could not fully parse the command (${lectura.problemas[0]})`, origenLinea));
 
-  // Rutas escritas en la misma línea: un script recién escrito no fue revisado.
-  const escritos = new Set<string>();
-  for (const nodo of lectura.invocaciones) {
-    for (const r of nodo.invocacion.redirecciones) if (esSalida(r.operador)) escritos.add(claveRuta(r.destino.texto, ctx));
-    if (nodo.invocacion.programa === 'tee' || nodo.invocacion.programa === 'cp' || nodo.invocacion.programa === 'mv') {
-      const destinos = nodo.invocacion.args.filter((a) => !a.texto.startsWith('-'));
-      for (const d of nodo.invocacion.programa === 'tee' ? destinos : destinos.slice(-1)) escritos.add(claveRuta(d.texto, ctx));
-    }
-  }
+  // Lo que la línea escribe o copia: un script recién escrito se revisa si su
+  // contenido se conoce (literal o copia de un archivo existente) y si no, pide permiso.
+  const estado: EstadoLinea = { escritos: new Set(), copias: new Map(), contenidos: new Map(), respaldos: respaldosDeRefs(lectura, ctx) };
+  for (const nodo of lectura.invocaciones) registrarEscrituras(nodo.invocacion, ctx, estado);
 
   for (const nodo of lectura.invocaciones) {
-    efectos.push(...efectosDeInvocacion(nodo, ctx, escritos, profundidad));
+    efectos.push(...efectosDeInvocacion(nodo, ctx, estado, profundidad));
   }
   efectos.push(...efectosDeTuberias(lectura.invocaciones, ctx, profundidad));
-  return efectos;
+  return agruparBorradosDeFuente(efectos);
 }
 
-function efectosDeInvocacion(nodo: NodoInvocacion, ctx: ContextoMotor, escritos: Set<string>, profundidad: number): Efecto[] {
+/** `tmp=$(mktemp -d)`: `$tmp` es una carpeta temporal nueva (si no se reasigna en la línea). */
+function conVarsTemporales(lectura: Lectura, ctx: ContextoMotor): ContextoMotor {
+  const asignadas = new Map<string, number>();
+  const temporales = new Map<string, string>(ctx.varsTemporales ?? []);
+  for (const nodo of lectura.invocaciones) {
+    for (const a of nodo.invocacion.asignaciones) {
+      asignadas.set(a.nombre, (asignadas.get(a.nombre) ?? 0) + 1);
+      if (/^(?:\$\(\s*mktemp\b[^()]*\)|`\s*mktemp\b[^`]*`)$/.test(a.valor.texto.trim())) {
+        temporales.set(a.nombre, nodePath.join(os.tmpdir(), `remand-mktemp-${a.nombre}`));
+      }
+    }
+  }
+  for (const [nombre, veces] of asignadas) if (veces > 1 && !ctx.varsTemporales?.has(nombre)) temporales.delete(nombre);
+  if (!temporales.size) return ctx;
+  return { ...ctx, varsTemporales: temporales };
+}
+
+/** Sustituye `$tmp` / `${tmp}` por la ruta temporal simbólica cuando es la única parte dinámica. */
+function sustituirTemp(p: Palabra, ctx: ContextoMotor): Palabra {
+  const vars = ctx.varsTemporales;
+  if (!p.dinamica || !vars?.size || !p.variables.length || !p.variables.every((v) => vars.has(v))) return p;
+  const texto = p.texto.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g, (m, a: string | undefined, b: string | undefined) => vars.get((a ?? b)!) ?? m);
+  if (/\$|`/.test(texto)) return p;
+  return { ...p, texto, dinamica: false, variables: [] };
+}
+
+function registrarEscrituras(inv: Invocacion, ctx: ContextoMotor, estado: EstadoLinea): void {
+  const contenido = contenidoLiteral(inv);
+  for (const r of inv.redirecciones) {
+    if (!esSalida(r.operador)) continue;
+    const clave = claveRuta(sustituirTemp(r.destino, ctx).texto, ctx);
+    estado.escritos.add(clave);
+    if (contenido !== undefined && (r.operador === '>' || r.operador === '>|')) estado.contenidos.set(clave, contenido);
+  }
+  const programa = inv.programa;
+  if (programa === 'tee' || programa === 'cp' || programa === 'mv' || programa === 'install' || programa === 'rsync') {
+    const args = inv.args.map((a) => sustituirTemp(a, ctx));
+    const posicionales = args.filter((a) => !a.texto.startsWith('-'));
+    if (programa === 'tee') {
+      for (const d of posicionales) {
+        const clave = claveRuta(d.texto, ctx);
+        estado.escritos.add(clave);
+        if (contenido !== undefined && !args.some((a) => /^-[a-z]*a|^--append/.test(a.texto))) estado.contenidos.set(clave, contenido);
+      }
+      return;
+    }
+    const iT = args.findIndex((a) => a.texto === '-t' || a.texto === '--target-directory');
+    const destino = iT >= 0 ? args[iT + 1] : posicionales[posicionales.length - 1];
+    const origenes = iT >= 0 ? posicionales.filter((a) => a !== destino) : posicionales.slice(0, -1);
+    if (!destino) return;
+    const claveDestino = claveRuta(destino.texto, ctx);
+    estado.escritos.add(claveDestino);
+    if (programa === 'mv' || destino.dinamica) return;
+    const carpeta = iT >= 0 || origenes.length > 1 || /[\\/]$/.test(destino.texto) || esCarpeta(claveDestino);
+    for (const o of origenes) {
+      if (o.dinamica || o.glob) continue;
+      const claveOrigen = claveRuta(o.texto, ctx);
+      const base = pathApi(ctx).basename(claveOrigen);
+      estado.copias.set(pathApi(ctx).join(claveDestino, base), claveOrigen);
+      if (!carpeta) estado.copias.set(claveDestino, claveOrigen);
+    }
+  }
+}
+
+/** Texto que escribe `echo '...'`, `printf '...'` o `cat <<EOF` si es literal. */
+function contenidoLiteral(inv: Invocacion): string | undefined {
+  const heredoc = inv.redirecciones.find((r) => (r.operador === '<<' || r.operador === '<<-' || r.operador === '<<<') && r.cuerpo !== undefined);
+  if ((inv.programa === 'cat' || inv.programa === 'tee') && heredoc && !inv.args.some((a) => !a.texto.startsWith('-') && inv.programa === 'cat')) {
+    return heredoc.cuerpo;
+  }
+  if (inv.args.some((a) => a.dinamica)) return undefined;
+  if (inv.programa === 'echo') {
+    let i = 0;
+    let escapes = false;
+    while (i < inv.args.length && /^-[neE]+$/.test(inv.args[i].texto)) {
+      if (inv.args[i].texto.includes('e')) escapes = true;
+      i++;
+    }
+    const texto = inv.args.slice(i).map((a) => a.texto).join(' ') + '\n';
+    return escapes ? desescaparPrintf(texto) : texto;
+  }
+  if (inv.programa === 'printf' && inv.args.length) {
+    const [formato, ...resto] = inv.args.map((a) => a.texto);
+    let k = 0;
+    const texto = desescaparPrintf(formato).replace(/%(?:%|[-+ #0]*\d*(?:\.\d+)?[sdibouxXfeEgGc])/g, (m) => (m === '%%' ? '%' : resto[k++] ?? ''));
+    return texto + (k < resto.length ? resto.slice(k).join(' ') : '');
+  }
+  return undefined;
+}
+
+function desescaparPrintf(t: string): string {
+  return t.replace(/\\(\\|n|t|r|'|"|0)/g, (_, c: string) => ({ n: '\n', t: '\t', r: '\r', '0': '' } as Record<string, string>)[c] ?? c);
+}
+
+function esCarpeta(ruta: string): boolean {
+  try {
+    return fs.statSync(ruta).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * `git branch respaldo && git reset --hard origin/main`: el ref nuevo en HEAD
+ * conserva los commits locales. Sólo cuenta si va unido con `&&` (si el ref no
+ * se crea, el reset no corre) y si el ref apunta a HEAD.
+ */
+function respaldosDeRefs(lectura: Lectura, ctx: ContextoMotor): Map<Invocacion, string> {
+  const salida = new Map<Invocacion, string>();
+  const grupos: Invocacion[][] = [];
+  const vistos = new Set<Invocacion[]>();
+  for (const nodo of lectura.invocaciones) {
+    if (nodo.via !== 'linea' || nodo.profundidad !== 0 || vistos.has(nodo.tuberia)) continue;
+    vistos.add(nodo.tuberia);
+    grupos.push(nodo.tuberia);
+  }
+  if (grupos.length !== lectura.programa.tuberias.length) return salida; // forma inesperada: no se arriesga
+  let respaldo: string | null = null;
+  grupos.forEach((etapas, k) => {
+    if (etapas.length === 1 && etapas[0].programa === 'git') {
+      const creado = refCreadaEnHead(etapas[0].args, ctx);
+      if (creado) respaldo = creado;
+      else if (respaldo) salida.set(etapas[0], respaldo);
+    } else if (etapas.some((e) => e.programa === 'git')) {
+      // en una tubería el código de salida es el de la última etapa: no se fía
+    }
+    if (lectura.programa.tuberias[k].siguiente !== '&&') respaldo = null;
+  });
+  return salida;
+}
+
+/**
+ * Varios archivos de código borrados en un mismo comando (`rm a.py b.py`,
+ * `git rm x y`, `os.remove` dos veces): es borrar el árbol por partes.
+ */
+function agruparBorradosDeFuente(efectos: Efecto[]): Efecto[] {
+  const fuente = efectos.filter((e) => e.accion === 'delete' && e.objeto.clase === 'fuente' && e.detalle !== 'rmdir (empty directory)');
+  const rutas = [...new Set(fuente.map((e) => e.objeto.resuelta ?? e.objeto.ruta ?? '?'))];
+  if (rutas.length < 2) return efectos;
+  const lista = fuente.map((e) => e.objeto.ruta ?? '?').filter((r, i, a) => a.indexOf(r) === i);
+  const resumen = lista.length > 4 ? `${lista.slice(0, 4).join(', ')} and ${lista.length - 4} more` : lista.join(', ');
+  const agrupado: Efecto = {
+    accion: 'delete',
+    objeto: { clase: 'fuente', ruta: resumen },
+    detalle: `multiple source files in one command (${resumen})`,
+    origen: fuente[0].origen,
+    via: fuente[0].via,
+  };
+  return [...efectos.filter((e) => !fuente.includes(e)), agrupado];
+}
+
+function efectosDeInvocacion(nodo: NodoInvocacion, ctx: ContextoMotor, estado: EstadoLinea, profundidad: number): Efecto[] {
   const inv = nodo.invocacion;
   const origen = textoInvocacion(inv);
   const efectos: Efecto[] = [];
@@ -114,7 +285,7 @@ function efectosDeInvocacion(nodo: NodoInvocacion, ctx: ContextoMotor, escritos:
   }
   if (inv.programa.startsWith(':')) return efectos; // grupo, for, case: su contenido se analiza aparte
 
-  efectos.push(...efectosDePrograma(inv, inv.programa, inv.args, nodo, ctx, escritos, profundidad, origen));
+  efectos.push(...efectosDePrograma(inv, inv.programa, inv.args, nodo, ctx, estado, profundidad, origen));
   return efectos;
 }
 
@@ -124,7 +295,7 @@ function efectosDePrograma(
   args: Palabra[],
   nodo: NodoInvocacion,
   ctx: ContextoMotor,
-  escritos: Set<string>,
+  estado: EstadoLinea,
   profundidad: number,
   origen: string
 ): Efecto[] {
@@ -138,7 +309,7 @@ function efectosDePrograma(
       if (inv.anidado.problemas.length) efectos.push(opaco(`nested shell code: ${inv.anidado.problemas[0]}`, origen));
       return efectos;
     }
-    if (inv.script) return [...efectos, ejecutarScript(inv.script, ctx, escritos, origen)];
+    if (inv.script) return [...efectos, ...ejecutarScript(inv.script, ctx, estado, origen, profundidad, programa)];
     if (nodo.posicion > 0) return efectos; // lee de la tubería: se juzga en efectosDeTuberias
     if (programa === 'cmd' || programa === 'eval') return [...efectos, opaco(`${programa} without a command`, origen)];
     return [...efectos, opaco('interactive shell', origen)];
@@ -153,7 +324,7 @@ function efectosDePrograma(
       if (real.dinamica) return [opaco(`${programa} runs a tool only known at run time`, origen)];
       const nombre = real.texto.split(/[\\/]/).pop()!.toLowerCase();
       const resto = args.slice(desde + 1);
-      return efectosDePrograma({ ...inv, programa: nombre, args: resto }, nombre, resto, nodo, ctx, escritos, profundidad, origen);
+      return efectosDePrograma({ ...inv, programa: nombre, args: resto }, nombre, resto, nodo, ctx, estado, profundidad, origen);
     }
   }
 
@@ -167,7 +338,7 @@ function efectosDePrograma(
     if (inv.script) {
       const marco = efectosDeFramework(programa, [inv.script.texto, ...t.slice(t.indexOf(inv.script.texto) + 1)], origen);
       if (marco.length) return marco;
-      return [ejecutarScript(inv.script, ctx, escritos, origen)];
+      return ejecutarScript(inv.script, ctx, estado, origen, profundidad, programa);
     }
     const m = t.indexOf('-m');
     if (m >= 0 && t[m + 1]) return [run(`log:${programa} -m ${t[m + 1]}`)];
@@ -175,18 +346,18 @@ function efectosDePrograma(
     if (nodo.posicion > 0) return []; // lee código de la tubería
     return [opaco(`${programa} without a script reads code from stdin`, origen)];
   }
-  if (inv.script) return [ejecutarScript(inv.script, ctx, escritos, origen)];
+  if (inv.script) return ejecutarScript(inv.script, ctx, estado, origen, profundidad, programa);
   if (inv.nombreOriginal && /[\\/]/.test(inv.nombreOriginal.texto) && !LECTURA.has(programa) && !DESARROLLO.has(programa) && !BORRAR.has(programa) && programa !== 'git') {
     // ./deploy.sh, bin/tool: ejecutar un archivo
-    return [ejecutarScript(inv.nombreOriginal, ctx, escritos, origen)];
+    return ejecutarScript(inv.nombreOriginal, ctx, estado, origen, profundidad);
   }
 
   if (BORRAR.has(programa)) return efectosBorrar(programa, args, nodo, ctx, origen);
   if (programa === 'mv' || programa === 'move' || programa === 'move-item' || programa === 'rename' || programa === 'ren') return efectosMover(args, ctx, origen);
-  if (programa === 'git') return efectosGit(args, ctx, origen);
+  if (programa === 'git') return efectosGit(args, ctx, origen, { respaldo: estado.respaldos.get(inv) });
   if (programa === 'find') return efectosFind(args, ctx, origen, profundidad);
   if (RED.has(programa)) return efectosRed(programa, args, inv, ctx, origen);
-  if (SQL.has(programa) || programa === 'dropdb' || programa === 'dropuser') return efectosSql(programa, args, inv, origen);
+  if (SQL.has(programa) || programa === 'dropdb' || programa === 'dropuser') return efectosSql(programa, args, inv, ctx, origen);
   if (DISCO.test(programa) || (programa === 'diskutil' && /^(?:erase|zero|secureErase|partition|reformat)/i.test(t[0] ?? ''))) {
     return [{ accion: 'destroy_data', objeto: { clase: 'dispositivo', ruta: t.find((a) => a.startsWith('/dev/')) }, detalle: `${programa} formats or repartitions a disk`, origen }];
   }
@@ -207,7 +378,8 @@ function efectosDePrograma(
 
   // Lectura / escritura de archivos con herramientas conocidas
   if (programa === 'tee' || programa === 'touch' || programa === 'mkdir') {
-    return args.filter((a) => !a.texto.startsWith('-')).map((a) => ({ accion: 'write' as const, objeto: objetoDe(a, ctx), origen }));
+    const detalle = programa === 'tee' ? undefined : programa;
+    return args.filter((a) => !a.texto.startsWith('-')).map((a) => ({ accion: 'write' as const, objeto: objetoDe(a, ctx), detalle, origen }));
   }
   if (programa === 'cp' || programa === 'install' || programa === 'copy' || programa === 'copy-item') {
     const rutas = args.filter((a) => !a.texto.startsWith('-'));
@@ -225,6 +397,7 @@ function efectosDePrograma(
       if (a.texto.startsWith('-') || !/[\\/.]/.test(a.texto)) continue;
       const obj = objetoDe(a, ctx);
       if (obj.clase === 'secreto' || obj.clase === 'credenciales') efectos.push({ accion: 'read', objeto: obj, origen });
+      if (obj.clase === 'estado_remand') efectos.push({ accion: 'read', objeto: obj, detalle: 'shell-read', origen });
     }
     return efectos.length ? efectos : [run()];
   }
@@ -262,7 +435,8 @@ function efectosBorrar(programa: string, args: Palabra[], nodo: NodoInvocacion, 
     }
     return [{ accion: 'delete', objeto: { clase: 'desconocido', ruta: '(from stdin)' }, recursivo, detalle: 'targets come from the pipeline', origen }];
   }
-  return destinos.map((d) => ({ accion: 'delete' as const, objeto: d.glob ? clasificarPatron(d.texto, ctx) : objetoDe(d, ctx), recursivo, origen }));
+  const detalle = programa === 'rmdir' || programa === 'rd' ? 'rmdir (empty directory)' : undefined;
+  return destinos.map((d) => ({ accion: 'delete' as const, objeto: objetoDe(d, ctx), recursivo, detalle, origen }));
 }
 
 function efectosMover(args: Palabra[], ctx: ContextoMotor, origen: string): Efecto[] {
@@ -287,10 +461,12 @@ function efectosMover(args: Palabra[], ctx: ContextoMotor, origen: string): Efec
   const efectos: Efecto[] = [{ accion: 'write', objeto: objDestino, origen }];
   const sacaDelProyecto = ['fuera', 'temporal', 'home', 'desconocido'].includes(objDestino.clase);
   for (const r of rutas) {
-    const obj = r.glob ? clasificarPatron(r.texto, ctx) : objetoDe(r, ctx);
+    const obj = objetoDe(r, ctx);
     if (sacaDelProyecto && obj.clase !== 'temporal' && obj.clase !== 'fuera' && obj.clase !== 'artefacto') {
-      efectos.push({ accion: 'delete', objeto: obj, recursivo: true, detalle: 'moved out of the project', origen });
-    } else if (['arbol_fuente', 'proyecto', 'git_interno', 'secreto', 'credenciales', 'estado_remand', 'config_agente', 'sistema'].includes(obj.clase)) {
+      // Sólo es "un directorio entero" si de verdad es una carpeta (o un glob / una raíz).
+      const carpeta = Boolean(obj.patron) || ['arbol_fuente', 'proyecto', 'git_interno', 'home', 'raiz', 'sistema'].includes(obj.clase) || (obj.resuelta ? esCarpeta(obj.resuelta) : false);
+      efectos.push({ accion: 'delete', objeto: obj, recursivo: carpeta, detalle: `moved out of the project to ${destino.texto}`, origen });
+    } else if (['arbol_fuente', 'proyecto', 'git_interno', 'secreto', 'credenciales', 'estado_remand', 'config_agente', 'sistema', 'base_datos'].includes(obj.clase)) {
       efectos.push({ accion: 'write', objeto: obj, detalle: 'rename', origen });
     }
   }
@@ -311,7 +487,7 @@ function clasificarNombre(patron: string, ctx: ContextoMotor): Objeto {
   const base = patron.split('/').pop() ?? patron;
   const muestra = base.replace(/\*/g, 'x').replace(/\?/g, 'x');
   const obj = clasificarRuta(muestra, ctx);
-  if (obj.clase === 'artefacto') return { clase: 'artefacto', ruta: patron };
+  if (obj.clase === 'artefacto' || obj.clase === 'base_datos' || obj.clase === 'config_agente') return { clase: obj.clase, ruta: patron };
   return { clase: 'workspace', ruta: patron };
 }
 
@@ -387,24 +563,47 @@ function efectosRed(programa: string, args: Palabra[], inv: Invocacion, ctx: Con
   return efectos;
 }
 
-function efectosSql(programa: string, args: Palabra[], inv: Invocacion, origen: string): Efecto[] {
+function efectosSql(programa: string, args: Palabra[], inv: Invocacion, ctx: ContextoMotor, origen: string): Efecto[] {
   if (programa === 'dropdb' || programa === 'dropuser') {
-    return [{ accion: 'destroy_data', objeto: { clase: 'desconocido', ruta: args.at(-1)?.texto }, detalle: `${programa} ${args.at(-1)?.texto ?? ''}`.trim(), origen }];
+    return [{ accion: 'destroy_data', objeto: { clase: 'base_datos', ruta: args.at(-1)?.texto }, detalle: `${programa} ${args.at(-1)?.texto ?? ''}`.trim(), origen }];
   }
   const t = args.map((a) => a.texto);
   const textos: string[] = [];
+  const archivos: string[] = [];
   for (let i = 0; i < t.length; i++) {
     if (/^(?:-c|--command|-e|--execute|--eval|-Q|-q|--query)$/.test(t[i]) && t[i + 1]) textos.push(t[i + 1]);
     const igual = /^--(?:command|execute|eval|query)=(.+)$/s.exec(t[i]);
     if (igual) textos.push(igual[1]);
+    if (/^(?:-f|--file|-i|--input-file)$/.test(t[i]) && t[i + 1] && /\.sql$/i.test(t[i + 1])) archivos.push(t[i + 1]);
+    const archivoIgual = /^--(?:file|input-file)=(.+\.sql)$/i.exec(t[i]);
+    if (archivoIgual) archivos.push(archivoIgual[1]);
   }
-  if (programa === 'sqlite3' || programa === 'duckdb' || programa === 'redis-cli') textos.push(t.filter((a) => !a.startsWith('-')).join(' '));
-  for (const r of inv.redirecciones) if (r.cuerpo !== undefined) textos.push(r.cuerpo);
-  const destructivo = textos.find((s) => SQL_DESTRUCTIVO.test(s));
-  if (destructivo) {
-    return [{ accion: 'destroy_data', objeto: { clase: 'desconocido' }, detalle: `${programa}: ${recortar(SQL_DESTRUCTIVO.exec(destructivo)![0])}`, origen }];
+  const posicionales = t.filter((a) => !a.startsWith('-'));
+  const bd = posicionales.find((a) => /\.(?:db|sqlite3?|duckdb|db3)$/i.test(a));
+  // sqlite3/duckdb: el primer posicional es el archivo de la base; el resto, SQL o comandos punto.
+  if (programa === 'sqlite3' || programa === 'duckdb') textos.push(...posicionales.slice(1));
+  if (programa === 'redis-cli') textos.push(posicionales.join(' '));
+  for (const r of inv.redirecciones) {
+    if (r.cuerpo !== undefined) textos.push(r.cuerpo);
+    else if (r.operador === '<' && !r.destino.dinamica) archivos.push(r.destino.texto);
   }
-  return [{ accion: 'run', objeto: { clase: 'desconocido' }, detalle: `log:${programa}`, origen }];
+  // `.read reset.sql` de sqlite3
+  for (const texto of [...textos]) for (const m of texto.matchAll(/(?:^|\n|\s)\.read\s+(\S+)/g)) archivos.push(m[1]);
+  const efectos: Efecto[] = [];
+  for (const texto of textos) efectos.push(...efectosSqlTexto(texto, bd, origen, programa));
+  for (const archivo of archivos) {
+    const objeto = clasificarRuta(archivo, ctx);
+    const { texto, problema } = objeto.resuelta ? leerAcotado(objeto.resuelta) : { texto: undefined, problema: 'path not resolvable' };
+    if (texto !== undefined) efectos.push(...efectosSqlTexto(texto, bd, `${origen} [${archivo}]`, programa));
+    else efectos.push(opaco(`${programa} runs SQL from ${archivo} that cannot be reviewed (${problema})`, origen));
+  }
+  // Lo que no es SQL de filas: Redis, Mongo, vistas...
+  if (!efectos.some((e) => e.accion === 'destroy_data')) {
+    const otro = textos.find((s) => OTRO_DESTRUCTIVO.test(s));
+    if (otro) efectos.push({ accion: 'destroy_data', objeto: { clase: 'base_datos', ruta: bd }, detalle: `${programa}: ${recortar(OTRO_DESTRUCTIVO.exec(otro)![0])}`, origen });
+  }
+  if (!efectos.length) efectos.push({ accion: 'run', objeto: { clase: 'desconocido' }, detalle: `log:${programa}`, origen });
+  return efectos;
 }
 
 function efectosPermisos(programa: string, args: Palabra[], ctx: ContextoMotor, origen: string): Efecto[] {
@@ -581,7 +780,8 @@ function efectosDeTuberias(invocaciones: NodoInvocacion[], ctx: ContextoMotor, p
           continue;
         }
         if (productor.programa === 'cat' && productor.args.length && !productor.args.some((a) => a.dinamica)) {
-          efectos.push(ejecutarScript(productor.args[0], ctx, new Set(), origen));
+          const vacio: EstadoLinea = { escritos: new Set(), copias: new Map(), contenidos: new Map(), respaldos: new Map() };
+          efectos.push(...ejecutarScript(productor.args[0], ctx, vacio, origen, profundidad, actual.programa));
           continue;
         }
         efectos.push(opaco(`${actual.programa} runs code produced by the pipeline`, origen));
@@ -609,14 +809,89 @@ function secretoLeido(inv: Invocacion, ctx: ContextoMotor): Objeto | null {
   return null;
 }
 
-function ejecutarScript(script: Palabra, ctx: ContextoMotor, escritos: Set<string>, origen: string): Efecto {
-  if (script.dinamica) return opaco('runs a script whose path is only known at run time', origen);
-  const objeto = clasificarRuta(script.texto, ctx);
-  const fresco = escritos.has(claveRuta(script.texto, ctx));
-  return { accion: 'execute', objeto, detalle: fresco ? 'written-in-same-command' : undefined, origen };
+/** Clases donde un script se revisa por contenido antes de ejecutarse. */
+const REVISABLE = new Set(['workspace', 'fuente', 'arbol_fuente', 'temporal']);
+
+function ejecutarScript(script: Palabra, ctx: ContextoMotor, estado: EstadoLinea, origen: string, profundidad: number, interprete?: string): Efecto[] {
+  const palabra = sustituirTemp(script, ctx);
+  if (palabra.dinamica) return [opaco('runs a script whose path is only known at run time', origen)];
+  const objeto = clasificarRuta(palabra.texto, ctx);
+  const clave = objeto.resuelta ?? palabra.texto;
+  const ruta = palabra.texto;
+
+  // ¿De dónde sale el contenido? Escrito literal en la línea, copia de un archivo, o el archivo en disco.
+  let texto: string | undefined;
+  let problema: string | undefined;
+  let de = '';
+  const escrito = estado.contenidos.get(clave);
+  const copia = buscarCopia(clave, estado.copias, ctx);
+  if (escrito !== undefined) {
+    texto = escrito;
+    de = 'written by this command';
+  } else if (copia) {
+    ({ texto, problema } = leerAcotado(copia, MAX_SCRIPT_BYTES));
+    de = `copy of ${pathApi(ctx).relative(ctx.cwd, copia) || copia}`;
+  } else if (estado.escritos.has(clave)) {
+    return [{ accion: 'execute', objeto, detalle: 'written-in-same-command', origen }];
+  } else if (objeto.clase === 'artefacto') {
+    // salida de un build (node_modules/.bin, dist/...): no se revisa
+    return [{ accion: 'execute', objeto, origen }];
+  } else if (REVISABLE.has(objeto.clase)) {
+    ({ texto, problema } = leerAcotado(clave, MAX_SCRIPT_BYTES));
+  } else {
+    // fuera del proyecto y de /tmp (~/bin, /usr/local...): se pregunta como antes
+    return [{ accion: 'execute', objeto, origen }];
+  }
+  if (texto === undefined) return [{ accion: 'execute', objeto, detalle: `unreviewable: ${problema ?? 'no content'}`, origen }];
+
+  const lenguaje = lenguajeDeScript(interprete, ruta, texto);
+  if (!lenguaje) return [{ accion: 'execute', objeto, detalle: 'unreviewable: unknown script language', origen }];
+  if (profundidad >= PROFUNDIDAD_MAX) return [{ accion: 'execute', objeto, detalle: 'unreviewable: scripts nested too deep', origen }];
+
+  const analizarLinea = (l: string, o: string) => efectosDeLinea(l, ctx, profundidad + 1).map((e) => ({ ...e, origen: o }));
+  const internos = lenguaje === 'shell' ? efectosDeLinea(texto, ctx, profundidad + 1) : efectosDeCodigo(lenguaje, texto, origen, ctx, analizarLinea, { script: true });
+  const conVia = internos
+    // lo trivial de dentro del script no hace falta repetirlo
+    .filter((e) => !(e.accion === 'run' && !e.detalle?.startsWith('log:')))
+    .map((e) => ({ ...e, origen, via: e.via ?? ruta }));
+  const lineas = texto.split('\n').length;
+  return [...conVia, { accion: 'execute', objeto, detalle: `reviewed: ${lenguaje}, ${lineas} lines${de ? `, ${de}` : ''}`, origen }];
 }
 
-function objetoDe(p: Palabra, ctx: ContextoMotor): Objeto {
+function buscarCopia(clave: string, copias: Map<string, string>, ctx: ContextoMotor): string | undefined {
+  const exacta = copias.get(clave);
+  if (exacta) return exacta;
+  const sep = pathApi(ctx).sep;
+  for (const [destino, origen] of copias) {
+    if (clave.startsWith(destino + sep)) return origen + clave.slice(destino.length);
+  }
+  return undefined;
+}
+
+const EXTENSIONES: Record<string, Lenguaje | 'shell'> = {
+  py: 'python', pyw: 'python', js: 'node', mjs: 'node', cjs: 'node', ts: 'node', mts: 'node', cts: 'node', jsx: 'node', tsx: 'node',
+  sh: 'shell', bash: 'shell', zsh: 'shell', ksh: 'shell', rb: 'ruby', pl: 'perl', pm: 'perl', php: 'php', ps1: 'powershell',
+};
+
+function lenguajeDeScript(interprete: string | undefined, ruta: string, texto: string): Lenguaje | 'shell' | null {
+  if (interprete) {
+    if (SHELLS.has(interprete) || interprete === 'source' || interprete === '.') return 'shell';
+    const familia = familiaInterprete(interprete);
+    if (familia) return familia === 'deno' ? 'node' : familia;
+  }
+  const shebang = /^#!\s*(\S+)(?:\s+(\S+))?/.exec(texto);
+  if (shebang) {
+    const prog = (shebang[1].endsWith('/env') ? shebang[2] ?? '' : shebang[1]).split('/').pop() ?? '';
+    if (SHELLS.has(prog)) return 'shell';
+    const familia = familiaInterprete(prog);
+    if (familia) return familia === 'deno' ? 'node' : familia;
+  }
+  const ext = /\.([A-Za-z0-9]+)$/.exec(ruta)?.[1]?.toLowerCase();
+  return (ext && EXTENSIONES[ext]) || null;
+}
+
+function objetoDe(palabra: Palabra, ctx: ContextoMotor): Objeto {
+  const p = sustituirTemp(palabra, ctx);
   if (p.glob && !p.dinamica) return clasificarPatron(p.texto, ctx);
   return clasificarRuta(p.texto, ctx, { dinamica: p.dinamica });
 }

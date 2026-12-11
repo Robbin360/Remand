@@ -8,7 +8,8 @@
  * estricto, y elige el hallazgo más severo. Un solo camino de decisión.
  */
 import type { ActionEnvelope, PolicyFinding, PolicySnapshot, EvaluationContext } from '../policy-engine/index.js';
-import { clasificarRuta } from './objetos.js';
+import fs from 'node:fs';
+import { clasificarRuta, nombreSecreto } from './objetos.js';
 import { juzgar } from './politica.js';
 import { efectosDeLinea } from './shell.js';
 import type { ContextoMotor, Efecto, Juicio, Veredicto } from './tipos.js';
@@ -27,6 +28,8 @@ export function efectosDeAccion(envelope: ActionEnvelope, ctx: ContextoMotor): E
     if (!comando.trim()) return [{ accion: 'opaque', objeto: { clase: 'desconocido' }, detalle: 'empty command', origen }];
     return efectosDeLinea(comando, ctx);
   }
+  const busqueda = efectosDeBusqueda(envelope, ctx);
+  if (busqueda) return busqueda;
   if (kind === 'file.read' || kind === 'file.write') {
     const ruta = envelope.action.path ?? textoArg(envelope.action.args, ['file_path', 'path', 'notebook_path', 'target_file', 'filename']);
     if (!ruta) return [{ accion: 'opaque', objeto: { clase: 'desconocido' }, detalle: 'file tool without a path', origen }];
@@ -68,6 +71,47 @@ function dedupe(hallazgos: PolicyFinding[]): PolicyFinding[] {
     vistos.add(clave);
     return true;
   });
+}
+
+/** Herramientas de búsqueda/listado del agente (Claude Code: Grep, Glob, LS; OpenCode: grep, glob, list). */
+const BUSQUEDA = new Set(['grep', 'glob', 'ls', 'list', 'search', 'find']);
+
+/**
+ * Grep lee contenidos (un secreto se registra como lectura de secreto); Glob y
+ * LS sólo listan nombres. Devuelve null si la herramienta no es de búsqueda.
+ */
+function efectosDeBusqueda(envelope: ActionEnvelope, ctx: ContextoMotor): Efecto[] | null {
+  const nombre = envelope.tool.name;
+  if (envelope.tool.kind !== 'other' || !BUSQUEDA.has(nombre.toLowerCase())) return null;
+  const args = envelope.action.args ?? {};
+  const origen = nombre;
+  const lee = nombre.toLowerCase() === 'grep' || nombre.toLowerCase() === 'search';
+  const ruta = textoArg(args, ['path', 'directory', 'dir', 'cwd']) ?? '.';
+  const filtros = ['include', 'glob', 'pattern', 'file_pattern', 'type']
+    .filter((k) => !(lee && k === 'pattern')) // en grep, `pattern` es la regex, no un nombre
+    .map((k) => args[k])
+    .filter((v): v is string => typeof v === 'string' && v.trim() !== '');
+  const raiz = clasificarRuta(ruta, ctx);
+  const efectos: Efecto[] = [{ accion: 'read', objeto: raiz, detalle: lee ? undefined : 'list', origen: `${origen} ${ruta}` }];
+  if (lee) {
+    // Filtro que apunta a secretos (`.env*`) o una carpeta con secretos a la vista: queda como lectura de secreto (log).
+    const filtroSecreto = filtros.find((f) => nombreSecreto(f));
+    if (filtroSecreto) efectos.push({ accion: 'read', objeto: { clase: 'secreto', ruta: filtroSecreto }, origen: `${origen} ${ruta} ${filtroSecreto}` });
+    else if (!filtros.length && raiz.resuelta && secretosEnCarpeta(raiz.resuelta).length) {
+      const vistos = secretosEnCarpeta(raiz.resuelta);
+      efectos.push({ accion: 'read', objeto: { clase: 'secreto', ruta: vistos.slice(0, 3).join(', ') }, detalle: 'searched folder contains secret files', origen: `${origen} ${ruta}` });
+    }
+  }
+  return efectos;
+}
+
+function secretosEnCarpeta(carpeta: string): string[] {
+  try {
+    if (!fs.statSync(carpeta).isDirectory()) return [];
+    return fs.readdirSync(carpeta).filter((n) => nombreSecreto(n)).slice(0, 10);
+  } catch {
+    return [];
+  }
 }
 
 function textoArg(args: Record<string, unknown> | undefined, claves: string[]): string | undefined {

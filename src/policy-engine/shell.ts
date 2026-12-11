@@ -551,7 +551,7 @@ function analyzeReinsState(
     if (hasUnexpandedEnvironmentVariable(candidate)) continue;
     try {
       if (protectedStatePath(resolveActionPath(candidate, ctx), ctx)) {
-        deny('reins.state-write', 'critical', 'Agent actions cannot modify Reins policy or audit state');
+        deny('reins.state-write', 'critical', 'Agent shell commands cannot read or modify Remand policy or audit state (any command that names it is blocked)');
         return;
       }
     } catch {
@@ -564,7 +564,7 @@ function analyzeReinsState(
     for (const variant of statePathVariants(root, ctx)) {
       const normalized = variant.replace(/\\/g, '/').toLowerCase();
       if (normalized.length >= 5 && normalizedCommand.includes(normalized)) {
-        deny('reins.state-write', 'critical', 'Agent actions cannot modify Reins policy or audit state');
+        deny('reins.state-write', 'critical', 'Agent shell commands cannot read or modify Remand policy or audit state (any command that names it is blocked)');
         return;
       }
     }

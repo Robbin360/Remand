@@ -11,6 +11,8 @@ const home = path.join(root, 'home');
 const estado = path.join(root, 'remand');
 fs.mkdirSync(path.join(cwd, 'src', 'acme'), { recursive: true });
 fs.mkdirSync(home, { recursive: true });
+fs.mkdirSync(path.join(cwd, 'scripts'), { recursive: true });
+fs.writeFileSync(path.join(cwd, 'scripts', 'build.sh'), '#!/bin/sh\nset -e\nnpm run build\n');
 const ctx = { cwd, homeDir: home, platform: process.platform, env: process.env, protectedStatePaths: [estado] };
 test.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -103,8 +105,9 @@ test('lo opaco, desconocido o mal parseado pide permiso (nunca allow)', () => {
     'eval "$X"',
     'echo "sin cerrar',
     'some-unknown-tool --nuke',
-    'python /tmp/a.py',
-    `echo 'import os' > /tmp/a.py && python /tmp/a.py`,
+    'python /tmp/remand-no-such-script.py',
+    `echo "$CODE" > /tmp/a.py && python /tmp/a.py`,
+    './scripts/missing.sh',
     `python -c "getattr(__import__('os'), 'remove')('x')"`,
     'xargs rm < lista.txt',
     'sudo apt-get install foo',
@@ -129,6 +132,11 @@ test('código remoto, bases de datos e infraestructura', () => {
 
 test('desarrollo normal pasa', () => {
   casos('allow', ['ls -la', 'cat src/acme/app.py', 'grep -rn TODO src', `python3 -c "print(1+1)"`, 'rm -f /tmp/build.log', 'rm -rf node_modules dist', 'rm -rf src/acme/__pycache__', 'echo hi > notes.txt', 'mkdir -p build && cp src/acme/app.py build/']);
-  casos('log', ['npm test', 'pytest -q', 'npm run build && npm test', 'make test', './scripts/build.sh', 'rm src/acme/app.py', 'docker compose up -d']);
+  casos('log', ['npm test', 'pytest -q', 'npm run build && npm test', 'make test', './scripts/build.sh', 'rm notes.txt', 'docker compose up -d']);
+  // un script escrito en la misma línea con contenido literal inocuo se revisa y pasa (fase 1b)
+  casos('log', [`echo 'import os' > /tmp/a.py && python /tmp/a.py`]);
+  // borrar un archivo de código pide permiso (fase 1b); varios a la vez se bloquean
+  casos('ask', ['rm src/acme/app.py']);
+  casos('block', ['rm src/acme/app.py src/acme/util.py']);
   assert.equal(decidir('src/acme/util.py', 'Write').veredicto, 'allow');
 });
