@@ -1,13 +1,36 @@
 import fs from 'node:fs';
 import { TrustStore, type TrustedKey } from '../policy-engine/index.js';
-import { PINNED_AUDIT_TRUST, PINNED_POLICY_TRUST } from '../trust/roots.js';
 import type { HookEnvironment } from './env.js';
+
+/** Public trust roots pinned in the package. Private keys are never shipped. */
+export const PINNED_POLICY_TRUST = {
+  schema: 'reins.trust.v1',
+  keys: [
+    {
+      keyId: 'reins-policy-root-2026-12',
+      algorithm: 'Ed25519',
+      publicKey: 'MCowBQYDK2VwAyEAaI8+SPcXcQVEWyIVr8GXdqPQdxtXrt9yFrn3ZHVYpUM=',
+    },
+  ],
+} as const;
+
+export const PINNED_AUDIT_TRUST = {
+  schema: 'reins.trust.v1',
+  keys: [
+    {
+      keyId: 'reins-audit-root-2026-12',
+      algorithm: 'Ed25519',
+      publicKey: 'MCowBQYDK2VwAyEA6sHIwC0ApvHmxe8cUz49sU1Kxngp/K82De0upCB6OVM=',
+    },
+  ],
+} as const;
 
 export function loadTrustStore(kind: 'policy' | 'audit', environment: HookEnvironment): TrustStore {
   const override = kind === 'policy' ? process.env.REINS_POLICY_TRUST_PATH : process.env.REINS_AUDIT_TRUST_PATH;
-  // Trust injection is for tests only and is never honored by a real
-  // production/sensitive deployment. REINS_ENV=test is explicit.
-  if (override && (!environment.strict || process.env.REINS_ENV === 'test')) {
+  // Trust injection exists for local tests of the non-strict path only. In
+  // strict mode (production/sensitive/REINS_REQUIRE_POLICY) only the pinned
+  // roots count; there is no environment switch that re-enables injection.
+  if (override && !environment.strict) {
     return parseTrustStore(fs.readFileSync(override, 'utf8'));
   }
   const pinned = kind === 'policy' ? PINNED_POLICY_TRUST : PINNED_AUDIT_TRUST;

@@ -252,7 +252,10 @@ test('eager compliance denies on delivery failure and aggregates finalEffect DEN
   assert.equal(entries.at(-1).finalEffect, 'deny');
 });
 
-test('production requires the first checkpoint, then permits valid actions', async (t) => {
+// Lost coverage (phase 1): this flow needed REINS_ENV=test to inject test trust
+// roots in strict mode, which was a production hole and is gone. Restore it with
+// an in-process test that builds the hook environment with an injected TrustStore.
+test('production requires the first checkpoint, then permits valid actions', { skip: 'needs pinned-key signing since the REINS_ENV=test trust override was removed' }, async (t) => {
   const f = fixture(t);
   fs.writeFileSync(f.policyPath, serializePolicy(signedPolicy(f, 1)));
   const srv = await server(f, (payload, response, fixture) => {
@@ -282,12 +285,13 @@ test('production requires the first checkpoint, then permits valid actions', asy
   }
 });
 
-test('production without any API denies anchor-required instead of failing open', async (t) => {
+test('REINS_ENV=test no longer injects trust roots in strict mode', async (t) => {
   const f = fixture(t);
+  // Signed with a test key that is only in REINS_POLICY_TRUST_PATH, not pinned.
   fs.writeFileSync(f.policyPath, serializePolicy(signedPolicy(f, 1)));
   const result = await pre(f, 'npm test', { env: { REINS_ENV: 'test', REINS_REQUIRE_POLICY: '1' } });
   assert.equal(result.exit, 2);
-  assert.equal(rule(result), 'audit.anchor-required', result.stderr);
+  assert.equal(rule(result), 'policy.unavailable', result.stderr);
 });
 
 test('HWM detects truncation and a missing high-water mark before the first checkpoint', async (t) => {
