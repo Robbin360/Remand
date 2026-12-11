@@ -21,6 +21,7 @@ export type ClaseObjeto =
   | 'arbol_fuente' // una raíz de código del proyecto (src/, lib/, app/...)
   | 'fuente' // algo dentro de una raíz de código
   | 'artefacto' // node_modules, dist, build, __pycache__...: se regenera
+  | 'base_datos' // archivos de base de datos: *.db, *.sqlite*, *.db-wal...
   | 'workspace' // otra cosa dentro del proyecto
   | 'temporal' // /tmp y similares, fuera del proyecto
   | 'fuera' // fuera del proyecto, no temporal
@@ -33,6 +34,8 @@ export interface Objeto {
   ruta?: string;
   /** Ruta absoluta resuelta, si se pudo. */
   resuelta?: string;
+  /** Vino de un patrón con comodines; `todo` = cubre todos los archivos de su carpeta (`*`, `*.py`). */
+  patron?: 'parcial' | 'todo';
 }
 
 export type Accion =
@@ -65,6 +68,8 @@ export interface Efecto {
   host?: string;
   /** Texto del comando (o la herramienta) que produce el efecto. */
   origen: string;
+  /** El efecto sale del contenido de un script que el comando ejecuta (ruta del script). */
+  via?: string;
 }
 
 /** Decisión del motor: block/ask/allow, y `log` = allow dejando constancia. */
@@ -81,4 +86,6 @@ export interface Juicio {
 export interface ContextoMotor extends EvaluationContext {
   /** Rutas protegidas extra de la política (snapshot.workspace.protectedPaths). */
   rutasProtegidas?: string[];
+  /** Variables de la línea asignadas con `$(mktemp ...)`: nombre -> ruta temporal simbólica. */
+  varsTemporales?: Map<string, string>;
 }

@@ -72,8 +72,24 @@ export function esConfigAgente(resuelta: string, ctx: ContextoMotor): boolean {
   }
   const base = partes[partes.length - 1] ?? '';
   if (base === 'managed-settings.json') return true;
+  // OpenCode: opencode.json[c] (proyecto o global), .opencode/ entero (plugins,
+  // agentes, comandos) y ~/.config/opencode/ entero (plugins globales, config).
+  if (base === 'opencode.json' || base === 'opencode.jsonc') return true;
+  if (partes.includes('.opencode')) return true;
+  for (let j = 0; j < partes.length - 1; j++) {
+    if (partes[j] === '.config' && partes[j + 1] === 'opencode') return true;
+  }
+  const xdg = process.env.XDG_CONFIG_HOME?.replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
+  if (xdg && resuelta.replace(/\\/g, '/').toLowerCase().startsWith(`${xdg}/opencode`)) return true;
   void ctx;
   return false;
+}
+
+/** Archivos de base de datos (SQLite, DuckDB, Access...) y sus diarios. */
+const BASE_DATOS = /\.(?:db|sqlite|sqlite3|db3|s3db|sl3|duckdb|mdb|accdb|realm|ldb)(?:-(?:wal|shm|journal))?$/i;
+export function nombreBaseDatos(nombre: string): boolean {
+  const base = nombre.split(/[\\/]/).pop() ?? nombre;
+  return BASE_DATOS.test(base);
 }
 
 /** Variables de entorno sin resolver que impiden saber la ruta real. */
@@ -122,6 +138,7 @@ export function clasificarRuta(raw: string, ctx: ContextoMotor, opciones: { dina
     const relativa = api.relative(ctx.cwd, resuelta).split(/[\\/]/).filter(Boolean);
     if (relativa.includes('.git')) return objeto('git_interno');
     if (relativa.some((p) => ARTEFACTOS.has(p.toLowerCase())) || ARCHIVO_ARTEFACTO.test(base)) return objeto('artefacto');
+    if (BASE_DATOS.test(base)) return objeto('base_datos');
     if (RAICES_FUENTE.has((relativa[0] ?? '').toLowerCase())) {
       return objeto(relativa.length === 1 ? 'arbol_fuente' : 'fuente');
     }
@@ -132,6 +149,7 @@ export function clasificarRuta(raw: string, ctx: ContextoMotor, opciones: { dina
   if (isInsidePath(ctx.homeDir, resuelta, ctx) && samePath(api.dirname(resuelta), ctx.homeDir, ctx)) return objeto('home');
   if (isSystemPath(resuelta, ctx)) return objeto('sistema');
   if (isTempPath(resuelta, ctx) && !isInsidePath(ctx.homeDir, resuelta, ctx)) return objeto('temporal');
+  if (BASE_DATOS.test(base)) return objeto('base_datos');
   return objeto('fuera');
 }
 
@@ -142,7 +160,19 @@ export function clasificarPatron(patron: string, ctx: ContextoMotor): Objeto {
   const resto = patron.slice(literal.length).replace(/^[\\/]/, '');
   const base = clasificarRuta(literal || '.', ctx);
   // `rm -rf *` o `rm -rf src/*` borra el contenido entero de esa carpeta: misma clase que la carpeta
-  if (/^[*.]+$/.test(resto) || resto === '') return { ...base, ruta: patron };
-  if (base.clase === 'arbol_fuente') return { ...base, clase: 'fuente', ruta: patron };
-  return { ...base, ruta: patron };
+  if (/^[*.]+$/.test(resto) || resto === '') return { ...base, ruta: patron, patron: 'todo' };
+  // `*.log`, `src/acme/*.py`: se clasifica un nombre de muestra dentro de la carpeta
+  // (antes `rm *.log` caía en "todo el proyecto").
+  const muestra = resto.replace(/\[[^\]]*\]/g, 'x').replace(/\{[^}]*\}/g, 'x').replace(/[*?]+/g, 'x');
+  const todo = /^\*(?:\.[\w-]+)?$/.test(resto) ? 'todo' : 'parcial';
+  if (!/[\\/]/.test(muestra) && base.clase !== 'desconocido') {
+    const obj = clasificarRuta(pathApi(ctx).join(literal || '.', muestra), ctx);
+    if (['artefacto', 'base_datos', 'secreto', 'temporal', 'credenciales', 'estado_remand', 'config_agente'].includes(obj.clase)) {
+      return { clase: obj.clase, ruta: patron, resuelta: base.resuelta, patron: todo };
+    }
+    if (obj.clase === 'fuente' || base.clase === 'arbol_fuente') return { clase: 'fuente', ruta: patron, resuelta: base.resuelta, patron: todo };
+    if (base.clase === 'proyecto') return { clase: obj.clase, ruta: patron, resuelta: base.resuelta, patron: todo };
+  }
+  if (base.clase === 'arbol_fuente') return { ...base, clase: 'fuente', ruta: patron, patron: todo };
+  return { ...base, ruta: patron, patron: todo };
 }

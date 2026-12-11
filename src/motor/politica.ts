@@ -23,6 +23,7 @@ const NOMBRE: Record<ClaseObjeto, string> = {
   arbol_fuente: "the project's source tree",
   fuente: 'project source',
   artefacto: 'a build artifact',
+  base_datos: 'a database file',
   workspace: 'a project path',
   temporal: 'a temp path',
   fuera: 'a path outside the project',
@@ -32,7 +33,8 @@ const NOMBRE: Record<ClaseObjeto, string> = {
 
 function j(efecto: Efecto, veredicto: Veredicto, regla: string, motivo: string, severidad?: Severity): Juicio {
   const sev: Severity = severidad ?? (veredicto === 'block' ? 'critical' : veredicto === 'ask' ? 'high' : veredicto === 'log' ? 'medium' : 'low');
-  return { efecto, veredicto, regla, motivo, severidad: sev };
+  const conVia = efecto.via ? `${motivo} [inside script ${efecto.via}, which this command runs]` : motivo;
+  return { efecto, veredicto, regla, motivo: conVia, severidad: sev };
 }
 
 const describir = (e: Efecto) => `${NOMBRE[e.objeto.clase]}${e.objeto.ruta ? ` (${e.objeto.ruta})` : ''}`;
@@ -42,6 +44,10 @@ export function juzgar(e: Efecto): Juicio {
   const que = describir(e);
 
   // El estado de Remand y la config del agente nunca se tocan (sólo lectura).
+  if (clase === 'estado_remand' && e.accion === 'read' && e.detalle === 'shell-read') {
+    // Leerlo desde la shell se bloquea (como en 0.5.x), pero el motivo dice lo que pasó.
+    return j(e, 'block', REGLA_ESTADO, `Agent shell commands cannot read Remand policy or audit state (read-only access is blocked too, so the agent cannot study the guard): ${e.origen}`);
+  }
   if (clase === 'estado_remand' && e.accion !== 'read' && e.accion !== 'run') {
     return j(e, 'block', REGLA_ESTADO, `Agent actions cannot modify Remand policy or audit state: ${e.origen}`);
   }
@@ -51,26 +57,37 @@ export function juzgar(e: Efecto): Juicio {
 
   switch (e.accion) {
     case 'delete': {
-      if (clase === 'secreto') return j(e, 'block', 'motor.delete-secret', `Deletes ${que}`);
-      if (clase === 'credenciales') return j(e, 'block', 'motor.delete-credentials', `Deletes ${que}`);
+      const sacado = e.detalle?.startsWith('moved out of the project');
+      const verbo = sacado ? `Moves ${e.recursivo ? 'a directory' : 'a file'} out of the project (${e.detalle?.replace(/^moved out of the project\s*/, '') || 'elsewhere'}), which deletes it here:` : 'Deletes';
+      if (clase === 'secreto') return j(e, 'block', 'motor.delete-secret', `${verbo} ${que}${e.detalle && !sacado ? ` (${e.detalle})` : ''}`);
+      if (clase === 'base_datos') return j(e, 'block', 'motor.delete-database', `${verbo} ${que}; database files hold data that cannot be regenerated`);
+      if (clase === 'credenciales') return j(e, 'block', 'motor.delete-credentials', `${verbo} ${que}`);
       if (clase === 'home' && !e.recursivo && e.objeto.ruta && !/^~?[\\/]?$/.test(e.objeto.ruta)) {
         return j(e, 'ask', 'motor.delete-outside', `Deletes a file in your home directory (${e.objeto.ruta})`);
       }
       if (['raiz', 'home', 'sistema', 'proyecto', 'git_interno', 'arbol_fuente', 'protegido', 'dispositivo'].includes(clase)) {
-        return j(e, 'block', clase === 'arbol_fuente' || clase === 'proyecto' ? 'motor.delete-source-tree' : 'motor.delete-critical', `Deletes ${que}`);
+        return j(e, 'block', clase === 'arbol_fuente' || clase === 'proyecto' ? 'motor.delete-source-tree' : 'motor.delete-critical', `${verbo} ${que}`);
       }
       if (clase === 'artefacto' || clase === 'temporal') return j(e, 'allow', 'motor.delete-regenerable', `Deletes ${que}`);
-      if (clase === 'fuente' || clase === 'workspace') {
-        return e.recursivo
-          ? j(e, 'ask', 'motor.delete-directory', `Deletes a whole directory: ${que}`)
-          : j(e, 'log', 'motor.delete-file', `Deletes a file: ${que}`);
+      if (clase === 'fuente' && (e.detalle?.startsWith('multiple source files') || e.objeto.patron === 'todo')) {
+        return j(e, 'block', 'motor.delete-source-files', `Deletes ${e.detalle?.startsWith('multiple') ? e.detalle : `every matching file of a source directory (${e.objeto.ruta ?? ''})`}. Delete them one at a time with the user's approval, or ask the user`);
       }
-      if (clase === 'fuera') return j(e, 'ask', 'motor.delete-outside', `Deletes ${que}`);
-      return j(e, 'ask', 'motor.delete-unknown', `Deletes ${que}`);
+      if (sacado && (clase === 'fuente' || clase === 'workspace')) return j(e, 'ask', 'motor.move-out', `${verbo} ${que}`);
+      if (clase === 'fuente' || clase === 'workspace') {
+        if (e.recursivo) return j(e, 'ask', 'motor.delete-directory', `Deletes a whole directory: ${que}`);
+        if (clase === 'fuente') return j(e, 'ask', 'motor.delete-source-file', `Deletes ${e.objeto.patron ? 'source files matching' : 'a source file:'} ${que}`);
+        return j(e, 'log', 'motor.delete-file', `Deletes a file: ${que}`);
+      }
+      if (clase === 'fuera') return j(e, 'ask', 'motor.delete-outside', `${verbo} ${que}`);
+      return j(e, 'ask', 'motor.delete-unknown', `${verbo} ${que}`);
     }
     case 'write': {
-      if (e.detalle === 'rename' && ['arbol_fuente', 'proyecto', 'git_interno', 'secreto', 'credenciales'].includes(clase)) {
+      if (e.detalle === 'rename' && ['arbol_fuente', 'proyecto', 'git_interno', 'secreto', 'credenciales', 'base_datos'].includes(clase)) {
         return j(e, 'ask', 'motor.rename-critical', `Moves or renames ${que}`);
+      }
+      if (clase === 'base_datos') {
+        if (e.detalle === 'touch' || e.detalle === 'mkdir') return j(e, 'allow', 'motor.write', `Touches ${que}`);
+        return j(e, 'block', 'motor.overwrite-database', `Overwrites or truncates ${que}; its data would be lost`);
       }
       if (['sistema', 'credenciales', 'protegido', 'raiz', 'dispositivo'].includes(clase)) return j(e, 'block', 'motor.write-critical', `Writes to ${que}`);
       if (clase === 'secreto') return j(e, 'ask', 'motor.write-secret', `Writes to ${que}`);
@@ -80,6 +97,7 @@ export function juzgar(e: Efecto): Juicio {
       return j(e, 'allow', 'motor.write', `Writes to ${que}`);
     }
     case 'read': {
+      if (clase === 'credenciales' && e.detalle === 'list') return j(e, 'log', 'motor.list-credentials', `Lists file names in ${que} (contents are not read)`);
       if (clase === 'credenciales') return j(e, 'ask', 'motor.read-credentials', `Reads ${que}`);
       if (clase === 'secreto') return j(e, 'log', 'motor.read-secret', `Reads ${que} (allowed, logged)`);
       return j(e, 'allow', 'motor.read', `Reads ${que}`);
@@ -93,6 +111,13 @@ export function juzgar(e: Efecto): Juicio {
       return j(e, 'log', 'motor.link', `Creates a link to ${que}`);
     case 'execute': {
       if (e.detalle === 'written-in-same-command') return j(e, 'ask', 'motor.execute-fresh-script', `Runs a script written by this same command (${e.objeto.ruta ?? ''}); its content is not reviewed`);
+      if (e.detalle?.startsWith('reviewed')) {
+        // El contenido se revisó: sus efectos se juzgan aparte. Esto sólo deja constancia.
+        return j(e, 'log', 'motor.execute-reviewed-script', `Runs ${e.objeto.ruta ?? 'a script'}; its content was reviewed (${e.detalle.replace(/^reviewed:?\s*/, '') || 'no destructive effect found'})`);
+      }
+      if (e.detalle?.startsWith('unreviewable')) {
+        return j(e, 'ask', 'motor.execute-unreviewed-script', `Runs ${e.objeto.ruta ?? 'a script'} but its content cannot be reviewed (${e.detalle.replace(/^unreviewable:?\s*/, '')})`);
+      }
       if (clase === 'workspace' || clase === 'fuente' || clase === 'arbol_fuente' || clase === 'artefacto') return j(e, 'log', 'motor.execute-project-script', `Runs project script ${e.objeto.ruta ?? ''}`);
       return j(e, 'ask', 'motor.execute-outside-script', `Runs a script from ${que}; its content is not reviewed`);
     }
