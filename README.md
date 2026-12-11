@@ -24,6 +24,16 @@ The local hook is real enforcement for the tool calls Claude Code sends through 
 - **Hosted demo** runs on a free tier: the first request after inactivity may take ~50 seconds to wake up.
 - **Not affiliated** with [reins.sh](https://www.reins.sh) (pegasi-ai/reins) or [Rein Security](https://reinsec.io).
 
+## Effect engine (phase 1, branch `refactor/motor-efecto`)
+
+Shell and file actions are now decided by effect (action × object) instead of by
+command text: `rm -rf src`, `mv src /tmp/x`, `git rm -r src` and
+`python -c "shutil.rmtree('src')"` are the same `delete(source tree)` and are blocked.
+Unknown, opaque or unparseable actions ask; nothing defaults to allow. The agent's own
+`.claude/settings*.json` and hooks cannot be written from tool calls. Details,
+decision table and the managed-settings recommendation: [docs/fase1-motor-efecto.md](docs/fase1-motor-efecto.md).
+Bench: [bench/README.md](bench/README.md).
+
 ## Local hook enforcement (new)
 
 `reins-hook` is a dependency-free Node binary. Claude Code invokes it before a tool call, writes the hook payload to stdin, and reads the exit code.
@@ -118,7 +128,7 @@ The ingest response must include a checkpoint with `schema=reins.audit-checkpoin
 ## What we still cannot fix
 
 - **`disableAllHooks: true` is a model limit, not a hook bug.** If the client disables the PreToolUse hook, Claude Code never invokes `reins-hook`. The hook cannot exit, audit, or enforce because it is not asked to run. We cannot detect this from inside the same hook. The real mitigation is server-side: require a signed heartbeat/attestation or route agent traffic through a controlled proxy. Until then, this belongs in the threat model, not in a local retry loop.
-- **A missing or deleted hook binary is also outside the hook.** If `npx` did not install the package, the binary was removed, or the configured command path is wrong, the OS reports a command-not-found style failure. The hook cannot append to the WAL from a process that never starts. Install checks and client config must be verified by the operator; server-side attestation/heartbeat is the control that closes this gap.
+- **A missing or deleted hook binary is also outside the hook.** `reins-hook install` writes `"onFailure": "block"` on the PreToolUse entry, so Claude Code v2.1.295+ blocks the tool call when the hook cannot start, fails, or times out ([docs](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)). Older clients ignore that field and still run the tool. The hook cannot append to the WAL from a process that never starts; server-side attestation/heartbeat is still the control that proves it ran.
 - **A child process that dies before writing output is not recoverable by the hook itself.** The hook controls its own decision output and its exit code, but it cannot resurrect a killed parent/client process. The current fail-closed contract covers every failure the hook process can observe: it exits `2` for malformed payloads, evaluation failures, unwritable WAL, deadline exceeded, and blocking delivery failures.
 - **Async mode with the server down applies the local decision and keeps the server update pending.** The decision is enforced locally and the record is appended to the WAL, but delivery to the server is only best-effort with retry/backoff. If the agent or host dies before the worker delivers the backlog, that entry is durable locally but is not visible server-side until a later retry.
 - **A failed async worker spawn leaves the same server-side visibility gap.** The hook still appends the local record and the PreToolUse decision stands, but the detached flush worker did not start. Delivery remains pending and may be lost server-side if the process/host never recovers.
@@ -295,7 +305,7 @@ Both hosted install options expose these same 10 tools: the stdio server is a th
 Claude Code ──PreToolUse──▶ reins-hook ──▶ @reins/policy-engine
                                   │              │
                                   │              ├─ deny-overrides rules
-                                  │              └─ built-in guards
+                                  │              └─ effect engine (src/lector + src/motor)
                                   ▼
                          hash-chained WAL (~/.remand/audit/wal.jsonl)
                                   │
