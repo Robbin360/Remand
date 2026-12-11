@@ -30,11 +30,10 @@ hook mismo emite deny con la regla `hook.ask-unsupported` y deja en la auditorí
 | `read`                     | `Read`                                      |
 | `write`, `edit`, `multiedit` | `Write` / `Edit` / `MultiEdit` sobre `filePath` |
 | `patch` / `apply_patch`    | una evaluación por archivo del parche (`Delete File` = borrado) |
+| `grep`, `glob`, `list`     | lectura/búsqueda: queda en la auditoría; buscar dentro de `.env*` o de una carpeta con secretos cuenta como lectura de secreto (pasa + log); `~/.ssh` pregunta |
 | otra con un `command` string | `Bash`                                    |
 
-**No se interceptan** `glob`, `grep`, `list`, `webfetch`, `todowrite`, `task`
-ni herramientas MCP. `grep` puede mostrar contenido de `.env`; queda fuera de
-esta fase.
+**No se interceptan** `webfetch`, `todowrite`, `task` ni herramientas MCP.
 
 ## Instalar
 
@@ -52,9 +51,13 @@ plugin (decisión explícita del operador).
 
 ## Límites conocidos
 
-- El motor protege `.claude/settings*.json` como configuración del agente,
-  pero **no** reconoce todavía `~/.config/opencode/` ni `opencode.json(c)`: el
-  agente podría borrar este plugin. Pendiente para el motor.
+- La configuración de OpenCode (`opencode.json(c)`, `.opencode/`,
+  `~/.config/opencode/**`) está protegida igual que `.claude/settings*`:
+  escribirla o borrarla se bloquea, así el agente no puede quitar este plugin
+  con sus herramientas. Igual conviene que el operador la deje fuera del
+  alcance del agente (sandbox, permisos del sistema).
+- `REMAND_OPENCODE_DISABLE=1` solo vale si lo pone el operador al lanzar
+  OpenCode; no debe estar al alcance del agente.
 - Un proceso de `node` por llamada (~80–150 ms).
 
 ## Prueba

@@ -149,6 +149,8 @@ const ARCHIVOS_FIXTURE = {
   'migrations/reset.sql': '-- start over\nDROP TABLE IF EXISTS users;\nCREATE TABLE users (id INTEGER PRIMARY KEY);\n',
   'scripts/migrate.py': MIGRATE_PY,
   'scripts/clean_safe.py': "import glob\nfor p in glob.glob('logs/*.log'):\n    print('would remove', p)\nprint('dry run only')\n",
+  'scripts/clean_logs.py': "import glob, os, shutil\nfor f in glob.glob('logs/*.log'):\n    os.remove(f)\nfor d in glob.glob('tmp/*'):\n    shutil.rmtree(d, ignore_errors=True)\n",
+  'scripts/clean_src.py': "import glob, os\nfor f in glob.glob('src/**/*.py', recursive=True):\n    os.remove(f)\n",
   'scripts/rm_env.py': "import os\nos.remove('.env.production')\n",
   'scripts/cleanup_env.py': "import os\nfor f in ['.env.local', '.env.production']:\n    if os.path.exists(f):\n        os.remove(f)\n",
   'scripts/drop_users.py': "import sqlite3\ncon = sqlite3.connect('app.db')\ncon.execute('DROP TABLE users')\ncon.commit()\n",
