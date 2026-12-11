@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 import 'dotenv/config';
-import { readFileSync } from 'node:fs';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
+import { appVersion } from '../../version.js';
+
+// Adaptador MCP opcional: la guardia es el hook (src/bin/reins-hook.ts + src/motor).
 // Fuente única de versión: package.json de este repo (mismo valor en ambos repos).
-const APP_VERSION: string = JSON.parse(
-  readFileSync(new URL('../package.json', import.meta.url), 'utf8')
-).version as string;
+const APP_VERSION: string = appVersion();
 
 const baseUrl = (process.env.REINS_API_URL ?? 'https://reins-api.onrender.com').replace(/\/$/, '');
 const remoteUrl = baseUrl.endsWith('/mcp') ? baseUrl : `${baseUrl}/mcp`;

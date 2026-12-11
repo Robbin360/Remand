@@ -3,15 +3,15 @@
   "version": "0.5.7",
   "type": "module",
   "bin": {
-    "reins-mcp": "build/index.js",
+    "reins-mcp": "build/adaptadores/mcp/index.js",
     "reins-hook": "build/bin/reins-hook.js"
   },
   "scripts": {
     "build": "tsc",
     "prepare": "tsc",
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch src/adaptadores/mcp/index.ts",
     "test:client": "tsx examples/test-client.ts",
-    "test": "npm run build && node --test tests/unit/*.test.mjs tests/integration/*.test.mjs",
+    "test": "npm run build && node --test tests/unit/*.test.mjs tests/integration/*.test.mjs bench/bench.test.mjs",
     "test:hook": "npm run build && node tests/hook-harness/run.mjs",
     "test:security": "npm run build && node --test tests/integration/security.test.mjs",
     "sync:policy-engine": "node scripts/sync-policy-engine.mjs",
