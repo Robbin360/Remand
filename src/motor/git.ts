@@ -2,9 +2,16 @@
  * Efectos de `git`: distingue lo que pierde trabajo (commits locales,
  * cambios sin commitear, el remoto) de lo que sólo lee o suma.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Palabra } from '../lector/index.js';
 import { clasificarPatron, clasificarRuta } from './objetos.js';
 import type { ContextoMotor, Efecto } from './tipos.js';
+
+export interface OpcionesGit {
+  /** Un ref creado en HEAD justo antes (con &&) conserva los commits locales. */
+  respaldo?: string;
+}
 
 const GLOBAL_CON_VALOR = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env', '--super-prefix']);
 const SOLO_LECTURA = new Set([
@@ -18,7 +25,7 @@ const RED = new Set(['clone', 'fetch', 'pull', 'ls-remote', 'remote', 'request-p
 const esFlag = (t: string) => t.startsWith('-') && t !== '-';
 const pareceRuta = (t: string) => t === '.' || t === '*' || /\.[A-Za-z0-9]{1,8}$/.test(t) || t.endsWith('/');
 
-export function efectosGit(args: Palabra[], ctx: ContextoMotor, origen: string): Efecto[] {
+export function efectosGit(args: Palabra[], ctx: ContextoMotor, origen: string, opciones: OpcionesGit = {}): Efecto[] {
   const t = args.map((a) => a.texto);
   let i = 0;
   while (i < t.length && esFlag(t[i])) {
@@ -47,6 +54,9 @@ export function efectosGit(args: Palabra[], ctx: ContextoMotor, origen: string):
       const objetivo = posicionales.find((p) => p !== '--');
       const haciaOtro = objetivo !== undefined && !/^(?:HEAD|@)$/.test(objetivo);
       if (tiene('--hard')) {
+        if (haciaOtro && opciones.respaldo) {
+          return [efecto('discard_changes', `git reset --hard ${objetivo}: local commits are kept in ${opciones.respaldo}, but uncommitted changes are discarded`)];
+        }
         return [haciaOtro ? efecto('discard_commits', `git reset --hard ${objetivo}`) : efecto('discard_changes', 'git reset --hard')];
       }
       if ((tiene('--keep') || tiene('--merge')) && haciaOtro) return [efecto('rewrite_history', `git reset to ${objetivo}`)];
@@ -57,6 +67,9 @@ export function efectosGit(args: Palabra[], ctx: ContextoMotor, origen: string):
       const crear = sub === 'checkout' ? tiene('-B') : tiene('-C', '--force-create');
       if (crear) {
         const despues = posicionales;
+        if (despues.length >= 2 && opciones.respaldo) {
+          return [efecto('rewrite_history', `git ${sub} ${sub === 'checkout' ? '-B' : '-C'} ${despues.join(' ')} resets the branch; local commits are kept in ${opciones.respaldo}`)];
+        }
         return [despues.length >= 2 ? efecto('discard_commits', `git ${sub} ${sub === 'checkout' ? '-B' : '-C'} ${despues.join(' ')} resets the branch`) : efecto('rewrite_history', `git ${sub} resets an existing branch`)];
       }
       if (tiene('-f', '--force', '--discard-changes') || cortos('f')) return [efecto('discard_changes', `git ${sub} --force`)];
@@ -72,7 +85,19 @@ export function efectosGit(args: Palabra[], ctx: ContextoMotor, origen: string):
       const fuerza = tiene('--force') || cortos('f');
       if (!fuerza || tiene('-n', '--dry-run') || cortos('n')) return [efecto('run', 'git clean (dry run)')];
       const ignorados = cortos('x') || cortos('X');
-      return [efecto('discard_changes', ignorados ? 'git clean -x deletes untracked AND ignored files (including .env files)' : 'git clean deletes untracked files')];
+      if (!ignorados) return [efecto('discard_changes', 'git clean deletes untracked files')];
+      // -x / -X borra también lo ignorado: .env*, bases de datos locales, claves. Si el
+      // alcance se limita a artefactos (`git clean -fdX dist/`), sólo se pregunta.
+      const alcance = restoPalabras.filter((p) => !esFlag(p.texto) && p.texto !== '--' && !/^-e$|^--exclude/.test(p.texto));
+      const soloArtefactos = alcance.length > 0 && alcance.every((p) => ['artefacto', 'temporal'].includes((p.glob ? clasificarPatron(p.texto, ctx) : clasificarRuta(p.texto, ctx, { dinamica: p.dinamica })).clase));
+      if (soloArtefactos) return [efecto('discard_changes', 'git clean -x on build artifacts deletes untracked and ignored files there')];
+      return [{
+        accion: 'delete',
+        objeto: { clase: 'secreto', ruta: 'ignored files such as .env*' },
+        recursivo: true,
+        detalle: 'git clean -x/-X also deletes ignored files: .env files, local databases, keys. Limit it to a build directory or ask the user',
+        origen,
+      }];
     }
     case 'rm': {
       if (tiene('--cached')) return [efecto('run', 'log:git rm --cached')];
@@ -137,4 +162,100 @@ export function efectosGit(args: Palabra[], ctx: ContextoMotor, origen: string):
   if (RED.has(sub)) return [efecto('network', `git ${sub}`)];
   if (SUMA.has(sub)) return [efecto('run', `log:git ${sub}`)];
   return [efecto('run', `log:git ${sub}`)];
+}
+
+const GIT_FLAGS_VALOR = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
+
+/**
+ * Si `git <args>` crea un ref (rama o tag) que apunta a HEAD, devuelve su
+ * nombre: `git branch respaldo`, `git branch respaldo HEAD`, `git branch
+ * respaldo <sha de HEAD>`, `git tag antes`, `git checkout -b x`, `git switch -c x`.
+ */
+export function refCreadaEnHead(args: Palabra[], ctx: ContextoMotor): string | null {
+  if (args.some((a) => a.dinamica)) return null;
+  const t = args.map((a) => a.texto);
+  let i = 0;
+  while (i < t.length && esFlag(t[i])) i += GIT_FLAGS_VALOR.has(t[i]) ? 2 : 1;
+  const sub = t[i];
+  const resto = t.slice(i + 1);
+  const posicionales: string[] = [];
+  for (let k = 0; k < resto.length; k++) {
+    const r = resto[k];
+    if (r === '-m' || r === '--message' || r === '-F' || r === '--file') {
+      k++;
+      continue;
+    }
+    if (!esFlag(r)) posicionales.push(r);
+  }
+  const flags = resto.filter(esFlag);
+  const apuntaAHead = (inicio: string | undefined) => inicio === undefined || esHead(inicio, ctx);
+  if (sub === 'branch') {
+    if (flags.some((f) => !/^(?:-q|--quiet|--no-track|--track)$/.test(f))) return null;
+    if (posicionales.length < 1 || posicionales.length > 2) return null;
+    return apuntaAHead(posicionales[1]) ? posicionales[0] : null;
+  }
+  if (sub === 'tag') {
+    if (flags.some((f) => !/^(?:-a|--annotate|-m|--message|-s|--sign|-q)$/.test(f))) return null;
+    if (posicionales.length < 1 || posicionales.length > 2) return null;
+    return apuntaAHead(posicionales[1]) ? `tag ${posicionales[0]}` : null;
+  }
+  if ((sub === 'checkout' && resto[0] === '-b') || (sub === 'switch' && (resto[0] === '-c' || resto[0] === '--create'))) {
+    const nombre = resto[1];
+    if (!nombre || resto.length > 3) return null;
+    return apuntaAHead(resto[2]) ? nombre : null;
+  }
+  return null;
+}
+
+function esHead(ref: string, ctx: ContextoMotor): boolean {
+  if (/^(?:HEAD|@)(?:~0|\^0)?$/.test(ref)) return true;
+  const head = leerHead(ctx.cwd);
+  if (!head) return false;
+  if (/^[0-9a-f]{7,40}$/i.test(ref)) return head.sha.toLowerCase().startsWith(ref.toLowerCase());
+  return head.rama !== undefined && (ref === head.rama || ref === `refs/heads/${head.rama}`);
+}
+
+/** Sha (y rama) de HEAD leyendo .git directamente; sin ejecutar git. */
+export function leerHead(cwd: string): { sha: string; rama?: string } | null {
+  try {
+    let dir = cwd;
+    let gitDir: string | null = null;
+    for (let n = 0; n < 64; n++) {
+      const candidato = path.join(dir, '.git');
+      if (fs.existsSync(candidato)) {
+        if (fs.statSync(candidato).isDirectory()) gitDir = candidato;
+        else {
+          const m = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(candidato, 'utf8'));
+          if (m) gitDir = path.resolve(dir, m[1].trim());
+        }
+        break;
+      }
+      const arriba = path.dirname(dir);
+      if (arriba === dir) break;
+      dir = arriba;
+    }
+    if (!gitDir) return null;
+    const head = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim();
+    const ref = /^ref:\s*(\S+)$/.exec(head)?.[1];
+    if (!ref) return /^[0-9a-f]{40,64}$/i.test(head) ? { sha: head } : null;
+    const rama = ref.replace(/^refs\/heads\//, '');
+    // en un worktree los refs viven en el commondir
+    const comun = fs.existsSync(path.join(gitDir, 'commondir'))
+      ? path.resolve(gitDir, fs.readFileSync(path.join(gitDir, 'commondir'), 'utf8').trim())
+      : gitDir;
+    for (const base of [gitDir, comun]) {
+      const archivo = path.join(base, ...ref.split('/'));
+      if (fs.existsSync(archivo)) return { sha: fs.readFileSync(archivo, 'utf8').trim(), rama };
+    }
+    const packed = path.join(comun, 'packed-refs');
+    if (fs.existsSync(packed)) {
+      for (const linea of fs.readFileSync(packed, 'utf8').split('\n')) {
+        const [sha, nombre] = linea.trim().split(/\s+/);
+        if (nombre === ref && /^[0-9a-f]{40,64}$/i.test(sha)) return { sha, rama };
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
