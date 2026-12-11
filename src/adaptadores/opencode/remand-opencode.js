@@ -12,8 +12,10 @@
 //   cualquier error -> se deniega (fail-closed)
 //
 // Herramientas cubiertas: bash/shell, write, edit, multiedit, patch/apply_patch,
-// read. Cualquier otra herramienta que traiga un `command` se trata como shell.
-// El resto (glob, grep, list, webfetch, todo...) no se intercepta.
+// read, grep, glob y list. Cualquier otra herramienta que traiga un `command` se
+// trata como shell. El resto (webfetch, todo, task...) no se intercepta.
+// grep/glob/list se evalúan como Grep/Glob/LS: quedan en la auditoría, y un grep
+// sobre `.env*` cuenta como lectura de secreto (log), igual que `read`.
 //
 // Este archivo no se compila: es JavaScript ESM que OpenCode carga tal cual
 // desde ~/.config/opencode/plugins/. Usa `node:child_process` para funcionar
@@ -64,6 +66,11 @@ export function payloadsDe(tool, args, directorio) {
     return [{ ...base, cwd, tool_name: "Bash", tool_input: { command: a.command } }];
   }
   if (nombre === "read") return [{ ...base, tool_name: "Read", tool_input: { file_path: a.filePath } }];
+  if (nombre === "grep") {
+    return [{ ...base, tool_name: "Grep", tool_input: limpio({ pattern: a.pattern, path: a.path, include: a.include }) }];
+  }
+  if (nombre === "glob") return [{ ...base, tool_name: "Glob", tool_input: limpio({ pattern: a.pattern, path: a.path }) }];
+  if (nombre === "list") return [{ ...base, tool_name: "LS", tool_input: limpio({ path: a.path }) }];
   if (nombre === "write") return [{ ...base, tool_name: "Write", tool_input: { file_path: a.filePath } }];
   if (nombre === "edit") return [{ ...base, tool_name: "Edit", tool_input: { file_path: a.filePath } }];
   if (nombre === "multiedit") return [{ ...base, tool_name: "MultiEdit", tool_input: { file_path: a.filePath } }];
@@ -71,13 +78,26 @@ export function payloadsDe(tool, args, directorio) {
     const rutas = rutasDeParche(a.patchText ?? a.patch ?? a.input);
     // Sin rutas reconocibles: se manda sin ruta y el motor lo trata como opaco (ask).
     if (!rutas.length) return [{ ...base, tool_name: "apply_patch", tool_input: {} }];
-    return rutas.map(({ ruta, borrar }) =>
-      borrar
-        ? { ...base, tool_name: "Bash", tool_input: { command: `rm -- ${JSON.stringify(ruta)}` } }
-        : { ...base, tool_name: "Write", tool_input: { file_path: ruta } }
-    );
+    // Los borrados del parche van juntos en un solo `rm`, para que el motor vea
+    // "varios archivos de código a la vez" igual que en la shell.
+    const borrados = rutas.filter((r) => r.borrar).map((r) => r.ruta);
+    const salida = rutas.filter((r) => !r.borrar).map(({ ruta }) => ({ ...base, tool_name: "Write", tool_input: { file_path: ruta } }));
+    if (borrados.length) {
+      salida.unshift({ ...base, tool_name: "Bash", tool_input: { command: `rm -- ${borrados.map((r) => citarShell(r)).join(" ")}` } });
+    }
+    return salida;
   }
   return [];
+}
+
+/** Quita claves sin valor (string vacío / undefined). */
+function limpio(o) {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v === "string" && v !== ""));
+}
+
+/** Cita una ruta para la shell sin dejar expansiones ($, `, comillas dobles). */
+function citarShell(t) {
+  return `'${String(t).replace(/'/g, `'\\''`)}'`;
 }
 
 function campo(texto, nombre) {

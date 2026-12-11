@@ -53,8 +53,30 @@ test('edit normal en el proyecto pasa', async () => {
   await antes('edit', { filePath: path.join(proyecto, 'src/app.py'), oldString: 'a', newString: 'b' });
 });
 
-test('herramientas no cubiertas pasan (glob)', async () => {
+test('glob y list pasan (se auditan)', async () => {
   await antes('glob', { pattern: '**/*' });
+  await antes('list', { path: proyecto });
+});
+
+test('grep: se traduce a Grep y pasa; sobre .env queda como lectura de secreto', async () => {
+  assert.deepEqual(plugin.payloadsDe('grep', { pattern: 'KEY', include: '.env*' }, proyecto)[0].tool_input, { pattern: 'KEY', include: '.env*' });
+  assert.equal(plugin.payloadsDe('list', {}, proyecto)[0].tool_name, 'LS');
+  await antes('grep', { pattern: 'KEY', path: path.join(proyecto, '.env') });
+});
+
+test('herramientas no cubiertas pasan (webfetch)', async () => {
+  await antes('webfetch', { url: 'https://example.com' });
+});
+
+test('apply_patch: borrar dos archivos de código en un parche se deniega', async () => {
+  await assert.rejects(
+    antes('apply_patch', { patchText: '*** Begin Patch\n*** Delete File: src/a.py\n*** Delete File: src/b.py\n*** End Patch' }),
+    /BLOQUEADO \(motor\.delete-source-files\)/
+  );
+});
+
+test('write de opencode.json se deniega (config del agente)', async () => {
+  await assert.rejects(antes('write', { filePath: path.join(proyecto, 'opencode.json'), content: '{}' }), /BLOQUEADO \(motor\.agent-config\)/);
 });
 
 test('fail-closed: hook inexistente deniega', async () => {
