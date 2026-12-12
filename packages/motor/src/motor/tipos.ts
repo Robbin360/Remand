@@ -11,6 +11,7 @@ export type ClaseObjeto =
   | 'secreto' // .env*, *.pem, *.key, credentials.json... dentro o fuera del proyecto
   | 'credenciales' // almacenes del usuario: ~/.ssh, ~/.aws, ~/.kube, ~/.docker...
   | 'estado_remand' // política, auditoría y estado de Remand
+  | 'boveda' // la bóveda de credenciales (carpeta, llave, entradas del llavero con servicio `remand`)
   | 'config_agente' // .claude/settings*.json, .claude/hooks: lo que puede apagar la guardia
   | 'raiz' // `/`, `C:\`
   | 'home' // el home del usuario o una carpeta de primer nivel dentro de él
@@ -57,6 +58,7 @@ export type Accion =
   | 'destroy_data' // DROP TABLE, terraform destroy, kubectl delete ns...
   | 'cloud_change' // borrados de nube no catastróficos, publicar paquetes
   | 'privilege' // sudo, doas
+  | 'usar_secretos' // `remand run -- cmd`: corre un comando con los secretos de la bóveda en su entorno
   | 'opaque'; // no se puede saber qué hace sin ejecutarlo
 
 export interface Efecto {

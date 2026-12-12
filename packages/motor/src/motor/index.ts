@@ -10,6 +10,7 @@
 import type { ActionEnvelope, PolicyFinding, PolicySnapshot, EvaluationContext } from '../policy-engine/index.js';
 import fs from 'node:fs';
 import { clasificarRuta, nombreSecreto } from './objetos.js';
+import { esArchivoEnv, inspeccionarEnv } from './boveda.js';
 import { juzgar } from './politica.js';
 import { efectosDeLinea } from './shell.js';
 import type { ContextoMotor, Efecto, Juicio, Veredicto } from './tipos.js';
@@ -42,8 +43,22 @@ export function analizar(envelope: ActionEnvelope, ctx: ContextoMotor): Analisis
   const efectos = efectosDeAccion(envelope, ctx);
   if (!efectos) return null;
   // Sin efectos (p. ej. sólo `x=1`): se registra como ejecución trivial.
-  const lista = efectos.length ? efectos : [{ accion: 'run' as const, objeto: { clase: 'desconocido' as const }, origen: envelope.tool.name }];
+  const lista = (efectos.length ? efectos : [{ accion: 'run' as const, objeto: { clase: 'desconocido' as const }, origen: envelope.tool.name }]).map(conEstadoEnv);
   return { efectos: lista, juicios: lista.map(juzgar) };
+}
+
+/**
+ * Capa 3: leer un `.env` que sólo tiene referencias `remand://` (o valores que
+ * no parecen secretos) no expone nada; si quedan valores reales, se registra
+ * como siempre y se sugiere `remand boveda importar`.
+ */
+function conEstadoEnv(e: Efecto): Efecto {
+  if (e.accion !== 'read' || e.objeto.clase !== 'secreto' || e.detalle || !e.objeto.resuelta || !esArchivoEnv(e.objeto.resuelta)) return e;
+  const r = inspeccionarEnv(e.objeto.resuelta);
+  if (!r) return e;
+  if (r.estado === 'referencias') return { ...e, detalle: 'env:referencias' };
+  const claves = r.claves.slice(0, 5).join(', ') + (r.claves.length > 5 ? ', ...' : '');
+  return { ...e, detalle: `env:valores:${claves}` };
 }
 
 const EFECTO_ENGINE: Record<Veredicto, PolicyFinding['effect']> = { block: 'deny', ask: 'ask', allow: 'allow', log: 'allow' };
@@ -126,3 +141,4 @@ export { juzgar } from './politica.js';
 export { efectosDeLinea } from './shell.js';
 export { clasificarRuta, clasificarPatron, nombreSecreto } from './objetos.js';
 export * from './tipos.js';
+export * as boveda from './boveda.js';

@@ -15,6 +15,7 @@ import {
   samePath,
   secretPathKind,
 } from '../policy-engine/index.js';
+import { dirBoveda, esEntornoDeProceso } from './boveda.js';
 import type { ClaseObjeto, ContextoMotor, Objeto } from './tipos.js';
 
 /** Raíces de código habituales en la raíz del proyecto. */
@@ -113,6 +114,8 @@ function rutaDinamica(raw: string): boolean {
 
 export function clasificarRuta(raw: string, ctx: ContextoMotor, opciones: { dinamica?: boolean } = {}): Objeto {
   const ruta = raw;
+  // El entorno de otro proceso (`/proc/<pid>/environ`) puede tener los secretos que inyectó `remand run`.
+  if (esEntornoDeProceso(raw)) return { clase: 'credenciales', ruta, resuelta: raw };
   if (!raw || opciones.dinamica || rutaDinamica(raw)) {
     // Aun dinámica, si el nombre delata un secreto o la config del agente, se dice.
     if (raw && nombreSecreto(raw)) return { clase: 'secreto', ruta };
@@ -131,6 +134,8 @@ export function clasificarRuta(raw: string, ctx: ContextoMotor, opciones: { dina
   const objeto = (clase: ClaseObjeto): Objeto => ({ clase, ruta, resuelta });
   const api = pathApi(ctx);
 
+  // La bóveda va antes que el estado de Remand: por defecto vive dentro de ~/.remand.
+  if (isInsidePath(dirBoveda(ctx), resuelta, ctx)) return objeto('boveda');
   if (protectedStatePath(resuelta, ctx) || esAlmacenDeshacer(resuelta)) return objeto('estado_remand');
   if (esConfigAgente(resuelta, ctx)) return objeto('config_agente');
   if (isRootPath(resuelta, ctx) || isRootPath(raw, ctx)) return objeto('raiz');
@@ -169,6 +174,7 @@ export function clasificarRuta(raw: string, ctx: ContextoMotor, opciones: { dina
 
 /** Clasifica un patrón (glob) usando su parte literal. `*` en la raíz = todo el proyecto. */
 export function clasificarPatron(patron: string, ctx: ContextoMotor): Objeto {
+  if (esEntornoDeProceso(patron)) return { clase: 'credenciales', ruta: patron, patron: 'todo' };
   if (nombreSecreto(patron)) return { clase: 'secreto', ruta: patron };
   const literal = patron.replace(/[\\/]?[^\\/]*[*?[{][^\\/]*$/, '');
   const resto = patron.slice(literal.length).replace(/^[\\/]/, '');
