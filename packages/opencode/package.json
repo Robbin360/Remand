@@ -2,7 +2,7 @@
   "name": "@remand/opencode",
   "version": "0.6.0",
   "type": "module",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "private": true,
   "description": "Plugin de OpenCode que pide el veredicto al hook de Remand (remand pre).",
   "main": "./remand-opencode.js",

@@ -2,7 +2,7 @@
   "name": "@remand/deshacer",
   "version": "0.6.0",
   "type": "module",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "private": true,
   "description": "Respaldos antes de acciones destructivas y restauración (deshacer).",
   "main": "./build/index.js",

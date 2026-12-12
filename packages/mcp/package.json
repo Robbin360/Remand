@@ -2,7 +2,7 @@
   "name": "@remand/mcp",
   "version": "0.6.0",
   "type": "module",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "private": true,
   "description": "Puerta MCP opcional (no es el núcleo): proxy que consulta la plataforma de gobierno.",
   "bin": {

@@ -53,7 +53,7 @@ export function deliverDecision(emission: DecisionEmission): DecisionEmission {
   if (emission.emittedEffect === 'deny') {
     writeStderr(
       [
-        'Reins blocked this action.',
+        'Remand blocked this action.',
         `  Rule:   ${emission.ruleId}`,
         `  Reason: ${emission.reason}`,
         '',
@@ -63,7 +63,7 @@ export function deliverDecision(emission: DecisionEmission): DecisionEmission {
     return emission;
   }
   if (emission.emittedEffect === 'ask') {
-    const reason = `Reins requires approval (${emission.ruleId}): ${emission.reason}`;
+    const reason = `Remand requires approval (${emission.ruleId}): ${emission.reason}`;
     const payload = {
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
@@ -87,7 +87,7 @@ export function deliverDecision(emission: DecisionEmission): DecisionEmission {
         deliveryError,
       };
       writeStderr(
-        `Reins blocked this action.\n  Rule:   hook.ask-delivery-failed\n  Reason: ${denied.reason}\n`
+        `Remand blocked this action.\n  Rule:   hook.ask-delivery-failed\n  Reason: ${denied.reason}\n`
       );
       return denied;
     }
@@ -98,7 +98,7 @@ export function deliverDecision(emission: DecisionEmission): DecisionEmission {
 export function emitInternalDeny(reason: string): void {
   writeStderr(
     [
-      'Reins blocked this action (fail-closed).',
+      'Remand blocked this action (fail-closed).',
       `  Rule:   hook.internal-error`,
       `  Reason: ${reason}`,
       '',

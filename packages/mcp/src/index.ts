@@ -17,7 +17,7 @@ const remoteUrl = baseUrl.endsWith('/mcp') ? baseUrl : `${baseUrl}/mcp`;
 const apiKey = process.env.REINS_API_KEY ?? '';
 
 // Nunca imprimir la key: solo si está configurada.
-console.error(`Reins MCP v${APP_VERSION} proxy → ${remoteUrl} keySet=${Boolean(apiKey)}`);
+console.error(`Remand MCP v${APP_VERSION} proxy → ${remoteUrl} keySet=${Boolean(apiKey)}`);
 
 let remoteClient: Client | null = null;
 let connecting: Promise<Client> | null = null;
@@ -55,14 +55,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     return await client.callTool(request.params);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { content: [{ type: 'text', text: `Reins proxy error: ${message}` }], isError: true };
+    return { content: [{ type: 'text', text: `Remand proxy error: ${message}` }], isError: true };
   }
 });
 
 async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  console.error(`Reins MCP v${APP_VERSION} running on stdio (proxy)`);
+  console.error(`Remand MCP v${APP_VERSION} running on stdio (proxy)`);
 }
 
 main().catch((err) => {

@@ -69,7 +69,7 @@ const paquete = {
   version,
   description: 'Remand: capa de seguridad para agentes de código (Claude Code, OpenCode, Cursor, Codex). Hook, sandbox, bóveda, git-guard y deshacer.',
   type: 'module',
-  license: cli.license ?? 'MIT',
+  license: cli.license ?? 'Apache-2.0',
   private: true,
   bin: { remand: 'dist/remand.js', 'reins-hook': 'dist/remand.js' },
   files: ['dist', 'README.md', 'LICENSE', 'NOTICE'],

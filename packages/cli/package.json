@@ -2,7 +2,7 @@
   "name": "@remand/cli",
   "version": "0.6.0",
   "type": "module",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "private": true,
   "description": "Binario remand (alias reins-hook): pre/post, install, policy, audit, deshacer.",
   "bin": {

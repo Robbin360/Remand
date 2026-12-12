@@ -648,7 +648,7 @@ async function runInstall(args: string[]): Promise<void> {
       [result.settingsPath, ...environment.protectedStatePaths].filter((candidate) => fs.existsSync(candidate))
     );
     if (!acl.ok) throw new Error(`could not harden Windows ACLs: ${acl.errors.join('; ')}`);
-    writeStdout(`installed Reins hooks in ${result.settingsPath}\n`);
+    writeStdout(`installed Remand hooks in ${result.settingsPath}\n`);
     writeStdout(`  PreToolUse:  ${result.preCommand}\n`);
     writeStdout(`  PostToolUse: ${result.postCommand}\n`);
     writeStdout(`\nNext:\n  reins-hook policy init\n  reins-hook policy verify\n  reins-hook audit verify\n`);
@@ -707,7 +707,7 @@ function runUninstall(args: string[]): void {
     const scope = args.includes('--global') || args.includes('--user') ? 'user' : 'project';
     const result = uninstallHook({ scope, settingsPath });
     writeStdout(
-      `${result.written ? 'removed' : 'no Reins entries found'}: ${result.settingsPath}\n` +
+      `${result.written ? 'removed' : 'no Remand entries found'}: ${result.settingsPath}\n` +
         `PreToolUse removed=${result.removedPre} PostToolUse removed=${result.removedPost}\n`
     );
     process.exit(0);

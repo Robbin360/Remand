@@ -2,7 +2,7 @@
   "name": "@remand/motor",
   "version": "0.6.0",
   "type": "module",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "private": true,
   "description": "Lector de shell, motor de efectos y policy engine de Remand (sin dependencias).",
   "main": "./build/motor/index.js",

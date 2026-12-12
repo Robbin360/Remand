@@ -71,7 +71,7 @@ export function interpretarSalidaPre(status: number | null, stdout: string, stde
       const d = j?.hookSpecificOutput?.permissionDecision;
       const texto = j?.hookSpecificOutput?.permissionDecisionReason ?? '';
       if (d === 'ask') {
-        const m = /^Reins requires approval \(([^)]+)\): (.*)$/s.exec(texto);
+        const m = /^(?:Remand|Reins) requires approval \(([^)]+)\): (.*)$/s.exec(texto);
         return { efecto: 'ask', regla: m ? m[1] : 'ask', motivo: m ? m[2] : texto };
       }
       if (d === 'allow') return { efecto: 'allow', regla: 'allow', motivo: texto };

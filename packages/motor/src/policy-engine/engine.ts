@@ -284,7 +284,7 @@ function evaluateFilePath(
   const findings: PolicyFinding[] = [];
   const resolved = resolveActionPath(rawPath, ctx);
   if (kind === 'file.write' && protectedStatePath(resolved, ctx)) {
-    findings.push(deny('reins.state-write', 'critical', 'Agent actions cannot modify Reins policy or audit state'));
+    findings.push(deny('reins.state-write', 'critical', 'Agent actions cannot modify Remand policy or audit state'));
   }
   const base = path.basename(resolved).toLowerCase();
   const outside = !isInsidePath(ctx.cwd, resolved, ctx) && !samePath(ctx.cwd, resolved, ctx);

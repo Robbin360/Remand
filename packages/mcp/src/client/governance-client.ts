@@ -50,12 +50,12 @@ export class ReinsClient {
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
-        console.error(`Reins API error: ${res.status}`);
+        console.error(`Remand API error: ${res.status}`);
         return null;
       }
       return res.json();
     } catch (error) {
-      console.error('Failed to connect to Reins API:', error);
+      console.error('Failed to connect to Remand API:', error);
       return null;
     }
   }
@@ -79,12 +79,12 @@ export class ReinsClient {
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
-        console.error(`Reins API error: ${res.status}`);
+        console.error(`Remand API error: ${res.status}`);
         return null;
       }
       return res.json();
     } catch (error) {
-      console.error('Failed to connect to Reins API:', error);
+      console.error('Failed to connect to Remand API:', error);
       return null;
     }
   }
