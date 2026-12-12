@@ -28,6 +28,9 @@
     },
     {
       "path": "../boveda"
+    },
+    {
+      "path": "../sandbox"
     }
   ]
 }

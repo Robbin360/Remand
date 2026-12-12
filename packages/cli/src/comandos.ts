@@ -17,6 +17,7 @@ import { hookEnvironment } from '@remand/hook-claude/env';
 import { hookCommand } from '@remand/hook-claude/install';
 import { initPolicy } from '@remand/hook-claude/policy-store';
 import './capas.js';
+import './capa-sandbox.js';
 import './capa-boveda.js';
 import './integraciones/index.js';
 import { buscarIntegracion, listarCapas, listarIntegraciones, type Cambio, type Chequeo, type Contexto, type EstadoChequeo } from './registro.js';

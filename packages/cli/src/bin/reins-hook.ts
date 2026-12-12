@@ -125,6 +125,19 @@ async function main(): Promise<void> {
       const { cliRun } = await import('@remand/boveda/cli');
       process.exit(await cliRun(args.slice(1)));
     }
+    case 'sandbox': {
+      // import dinámico: `remand pre` no carga sandbox-runtime y su latencia no cambia
+      let codigo: number;
+      try {
+        const { correrSandbox } = await import('../sandbox.js');
+        codigo = await correrSandbox(args.slice(1));
+      } catch (error) {
+        writeStderr(`remand sandbox: ${message(error)}\n`);
+        codigo = 2;
+      }
+      // srt deja temporizadores propios; se sale explícitamente con el código del agente.
+      process.exit(codigo);
+    }
     case 'version':
     case '--version':
     case '-v':
@@ -805,6 +818,11 @@ Deshacer:
 Bóveda de credenciales (capa 3):
   remand boveda iniciar|estado|lista|agregar|quitar|importar|exportar|permitir|permitidos
   remand run [--env-file F] -- <cmd> [args]   Corre <cmd> con las referencias remand:// resueltas (salida redactada)
+
+Sandbox (capa 2):
+  remand sandbox [--agente A] [--permitir-host H] -- <comando>   Corre el agente dentro del sandbox del sistema
+  remand sandbox verificar|mostrar [-- <comando>]                ¿Se puede armar? / qué permitiría (no ejecuta)
+  remand sandbox config <archivo.json>                           Guarda la sección "sandbox" en la política local
 
 Hook y auditoría:
   remand [pre]                     Evalúa un payload PreToolUse por stdin

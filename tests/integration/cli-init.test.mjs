@@ -144,7 +144,7 @@ test('doctor: 0 después de init, 1 sin instalar o con el hook roto; estado siem
   assert.equal(f.remand(['init']).code, 0);
   const ok = f.remand(['doctor']);
   assert.equal(ok.code, 0, ok.out + ok.err);
-  for (const esperado of [/✓ hook instalado/, /✓ falla cerrado: onFailure: block/, /✓ el hook responde: 'git status' pasa/, /✓ el hook bloquea: 'rm -rf \/' bloqueado/, /✓ almacén escribible/, /✓ pre-push/, /✓ pre-commit/, /sandbox: no instalado/, /· bóveda: sin iniciar/, /✓ política/]) {
+  for (const esperado of [/✓ hook instalado/, /✓ falla cerrado: onFailure: block/, /✓ el hook responde: 'git status' pasa/, /✓ el hook bloquea: 'rm -rf \/' bloqueado/, /✓ almacén escribible/, /✓ pre-push/, /✓ pre-commit/, /sandbox\n  [✓!] disponible: /, /· bóveda: sin iniciar/, /✓ política/]) {
     assert.match(ok.out, esperado);
   }
   const json = JSON.parse(f.remand(['doctor', '--json']).out);
@@ -288,5 +288,18 @@ test('doctor revisa la bóveda de verdad: sin iniciar, .env con valores, archivo
     d = f.remand(['doctor']);
     assert.equal(d.code, 1);
     assert.match(d.out, /legible por otros usuarios/);
+  }
+});
+
+test('doctor arma el sandbox de verdad cuando hay bubblewrap/socat/rg (si no, avisa sin fallar)', (t) => {
+  const f = fixture(t);
+  assert.equal(f.remand(['init']).code, 0);
+  const extra = (process.env.PATH ?? '').split(path.delimiter).filter((d) => ['bwrap', 'socat', 'rg'].some((p) => fs.existsSync(path.join(d, p))));
+  const d = f.remand(['doctor'], { env: { PATH: [...extra, f.env.PATH].join(path.delimiter) } });
+  assert.equal(d.code, 0, d.out + d.err);
+  if (process.platform === 'linux' && ['bwrap', 'socat', 'rg'].every((p) => extra.some((dir) => fs.existsSync(path.join(dir, p))))) {
+    assert.match(d.out, /sandbox\n  (✓ disponible: se arma de verdad|! disponible: no se puede armar)/);
+  } else {
+    assert.match(d.out, /sandbox\n  [✓!·] disponible: /);
   }
 });

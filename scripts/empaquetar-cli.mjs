@@ -27,6 +27,10 @@ const destino = path.resolve(arg('--destino') ?? raiz);
 const cli = JSON.parse(fs.readFileSync(path.join(raiz, 'packages', 'cli', 'package.json'), 'utf8'));
 const version = cli.version;
 const staging = path.join(raiz, 'packages', 'cli', 'paquete');
+// sandbox-runtime no se mete en el bundle: busca sus binarios (seccomp) junto a su
+// paquete. Queda como dependencia normal del tarball (Apache-2.0, versión fija).
+const sandbox = JSON.parse(fs.readFileSync(path.join(raiz, 'packages', 'sandbox', 'package.json'), 'utf8'));
+const externas = { '@anthropic-ai/sandbox-runtime': sandbox.dependencies['@anthropic-ai/sandbox-runtime'] };
 
 if (!process.argv.includes('--sin-compilar')) {
   execFileSync(process.execPath, [path.join(raiz, 'node_modules', 'typescript', 'bin', 'tsc'), '-b'], { cwd: raiz, stdio: 'inherit' });
@@ -39,6 +43,7 @@ await build({
   entryPoints: [path.join(raiz, 'packages', 'cli', 'build', 'bin', 'reins-hook.js')],
   outfile: path.join(staging, 'dist', 'remand.js'),
   bundle: true,
+  external: Object.keys(externas),
   platform: 'node',
   format: 'esm',
   target: 'node18',
@@ -62,13 +67,15 @@ for (const f of ['README.md', 'LICENSE', 'NOTICE']) {
 const paquete = {
   name: 'remand',
   version,
-  description: 'Remand: capa de seguridad para agentes de código (Claude Code, OpenCode). Hook, git-guard y deshacer.',
+  description: 'Remand: capa de seguridad para agentes de código (Claude Code, OpenCode, Cursor, Codex). Hook, sandbox, bóveda, git-guard y deshacer.',
   type: 'module',
   license: cli.license ?? 'MIT',
   private: true,
   bin: { remand: 'dist/remand.js', 'reins-hook': 'dist/remand.js' },
   files: ['dist', 'README.md', 'LICENSE', 'NOTICE'],
-  engines: { node: '>=18' },
+  dependencies: externas,
+  // remand sandbox (sandbox-runtime) pide Node 22.12+; el resto anda desde Node 20.
+  engines: { node: '>=20' },
 };
 fs.writeFileSync(path.join(staging, 'package.json'), `${JSON.stringify(paquete, null, 2)}\n`);
 

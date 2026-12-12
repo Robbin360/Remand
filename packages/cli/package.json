@@ -19,7 +19,8 @@
     "@remand/git-guard": "0.6.0",
     "@remand/hook-cursor": "0.6.0",
     "@remand/hook-codex": "0.6.0",
-    "@remand/boveda": "0.6.0"
+    "@remand/boveda": "0.6.0",
+    "@remand/sandbox": "0.6.0"
   },
   "scripts": {
     "build": "tsc -b",

@@ -15,6 +15,7 @@
     "packages/hook-codex",
     "packages/cli",
     "packages/opencode",
+    "packages/sandbox",
     "packages/mcp"
   ],
   "scripts": {

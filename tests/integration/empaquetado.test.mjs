@@ -1,5 +1,7 @@
 // El tarball del CLI se instala con `npm install -g` en un prefijo temporal, sin
-// red ni paquetes @remand/* publicados, y `remand doctor` / `remand init` corren.
+// paquetes @remand/* publicados (van en el bundle), y `remand doctor` / `remand init`
+// corren. Su única dependencia es @anthropic-ai/sandbox-runtime (se baja de npm o de
+// la caché local: --prefer-offline).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -24,16 +26,17 @@ test('npm pack del CLI -> npm install -g en un prefijo temporal -> remand funcio
   assert.deepEqual(lista, ['package/LICENSE', 'package/NOTICE', 'package/README.md', 'package/dist/remand-opencode.js', 'package/dist/remand.js', 'package/package.json']);
   const pkg = JSON.parse(spawnSync('tar', ['-xzOf', tgz, 'package/package.json'], { encoding: 'utf8' }).stdout);
   assert.equal(pkg.private, true, 'no se puede publicar por accidente');
-  assert.equal(pkg.dependencies, undefined, 'todo va dentro del bundle');
+  assert.deepEqual(Object.keys(pkg.dependencies ?? {}), ['@anthropic-ai/sandbox-runtime'], 'todo lo de Remand va en el bundle; sólo sandbox-runtime queda como dependencia');
+  assert.match(pkg.dependencies['@anthropic-ai/sandbox-runtime'], /^\d+\.\d+\.\d+$/, 'versión fija');
 
   const prefijo = path.join(base, 'prefijo');
   const home = path.join(base, 'home');
   const proyecto = path.join(base, 'proyecto');
   fs.mkdirSync(home);
   fs.mkdirSync(proyecto);
-  const env = { ...process.env, HOME: home, USERPROFILE: home, npm_config_cache: path.join(base, 'npm-cache'), npm_config_update_notifier: 'false' };
+  const env = { ...process.env, HOME: home, USERPROFILE: home, npm_config_cache: process.env.npm_config_cache || path.join(os.homedir(), '.npm'), npm_config_update_notifier: 'false' };
   for (const m of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'OPENCODE', 'REINS_HOME', 'REINS_POLICY_PATH', 'REINS_AUDIT_PATH']) delete env[m];
-  const inst = spawnSync(npm, ['install', '-g', '--prefix', prefijo, '--offline', '--no-audit', '--no-fund', tgz], { env, encoding: 'utf8', timeout: 90_000 });
+  const inst = spawnSync(npm, ['install', '-g', '--prefix', prefijo, '--prefer-offline', '--no-audit', '--no-fund', tgz], { env, encoding: 'utf8', timeout: 90_000 });
   assert.equal(inst.status, 0, inst.stderr);
 
   const bin = process.platform === 'win32' ? path.join(prefijo, 'remand.cmd') : path.join(prefijo, 'bin', 'remand');
@@ -50,6 +53,7 @@ test('npm pack del CLI -> npm install -g en un prefijo temporal -> remand funcio
   const despues = remand(['doctor']);
   assert.equal(despues.status, 0, despues.stdout + despues.stderr);
   assert.match(despues.stdout, /✓ el hook bloquea/);
+  assert.match(despues.stdout, /sandbox\n  [✓!] disponible: /, 'doctor carga sandbox-runtime desde la instalación');
   const settings = fs.readFileSync(path.join(proyecto, '.claude', 'settings.local.json'), 'utf8');
   assert.ok(settings.includes(path.join('node_modules', 'remand', 'dist', 'remand.js')), 'el hook apunta al binario instalado');
 });

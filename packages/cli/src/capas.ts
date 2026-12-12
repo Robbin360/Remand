@@ -1,7 +1,6 @@
 /**
  * Chequeos de las capas que no son un agente: política, auditoría, deshacer,
- * git-guard, y los lugares para sandbox y bóveda (otros paquetes los reemplazan
- * registrando una Capa con el mismo id).
+ * git-guard. Sandbox y bóveda están en capa-sandbox.ts y capa-boveda.ts.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -111,11 +110,5 @@ function desactivadoEnInit(ctx: Contexto): boolean {
   }
 }
 
-/** Lugar reservado: el paquete de sandbox registra su propia capa con id 'sandbox'. */
-registrarCapa({
-  id: 'sandbox',
-  nombre: 'sandbox (capa 2)',
-  verificar: () => [{ capa: 'sandbox', nombre: 'sandbox', estado: 'no-instalado', detalle: 'no instalado en esta versión' }],
-});
-
+// La capa 2 (sandbox) se registra en capa-sandbox.ts.
 // La capa 3 (bóveda) se registra en capa-boveda.ts.

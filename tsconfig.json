@@ -23,6 +23,9 @@
       "path": "packages/hook-codex"
     },
     {
+      "path": "packages/sandbox"
+    },
+    {
       "path": "packages/cli"
     },
     {
