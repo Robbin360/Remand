@@ -9,6 +9,7 @@
     "packages/motor",
     "packages/deshacer",
     "packages/git-guard",
+    "packages/boveda",
     "packages/hook-claude",
     "packages/hook-cursor",
     "packages/hook-codex",

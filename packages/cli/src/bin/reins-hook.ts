@@ -115,6 +115,16 @@ async function main(): Promise<void> {
     case 'undo':
       runDeshacer(args.slice(1));
       return;
+    case 'boveda':
+    case 'vault': {
+      // import dinámico: el hook (`remand pre`) no carga la bóveda y su latencia no cambia
+      const { cliBoveda } = await import('@remand/boveda/cli');
+      process.exit(await cliBoveda(args.slice(1)));
+    }
+    case 'run': {
+      const { cliRun } = await import('@remand/boveda/cli');
+      process.exit(await cliRun(args.slice(1)));
+    }
     case 'version':
     case '--version':
     case '-v':
@@ -792,6 +802,10 @@ Instalar y revisar:
 Deshacer:
   remand deshacer lista|ver <id>|<id>|limpiar [--mas-viejos-que 7d]
 
+Bóveda de credenciales (capa 3):
+  remand boveda iniciar|estado|lista|agregar|quitar|importar|exportar|permitir|permitidos
+  remand run [--env-file F] -- <cmd> [args]   Corre <cmd> con las referencias remand:// resueltas (salida redactada)
+
 Hook y auditoría:
   remand [pre]                     Evalúa un payload PreToolUse por stdin
   remand post                      Registra un PostToolUse
@@ -811,6 +825,8 @@ Variables:
   REMAND_DESHACER_MAX_MB       Tamaño máximo de un respaldo (200); por encima, pregunta
   REMAND_DESHACER_AL_FALLAR    ask (por defecto) o deny si no se puede respaldar
   REMAND_GIT_CONFIRMAR=1       Confirmación humana para git-guard (nunca desde el agente)
+  REMAND_BOVEDA_DIR            Carpeta de la bóveda (por defecto ~/.remand/boveda)
+  REMAND_BOVEDA_LLAVE          Llave de la bóveda en archivo cifrado (por defecto <bóveda>/llave)
 
 Contrato del hook: allow = exit 0; ask = exit 0 con permissionDecision "ask";
 deny = exit 2 con el motivo en stderr. Errores, JSON roto o timeouts: deny.

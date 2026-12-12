@@ -118,9 +118,4 @@ registrarCapa({
   verificar: () => [{ capa: 'sandbox', nombre: 'sandbox', estado: 'no-instalado', detalle: 'no instalado en esta versión' }],
 });
 
-/** Lugar reservado: el paquete de la bóveda registra su propia capa con id 'boveda'. */
-registrarCapa({
-  id: 'boveda',
-  nombre: 'bóveda (capa 3)',
-  verificar: () => [{ capa: 'bóveda', nombre: 'bóveda', estado: 'no-instalado', detalle: 'no instalada en esta versión' }],
-});
+// La capa 3 (bóveda) se registra en capa-boveda.ts.

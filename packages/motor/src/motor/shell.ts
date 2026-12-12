@@ -10,6 +10,7 @@ import { pathApi } from '../policy-engine/index.js';
 import { efectosDeCodigo, efectosSql as efectosSqlTexto, hostDe } from './codigo.js';
 import { efectosGit, refCreadaEnHead } from './git.js';
 import { clasificarPatron, clasificarRuta, nombreSecreto } from './objetos.js';
+import { codigoLeeLlavero, dirBoveda, leerPermitidos, runPermitido, SERVICIO_LLAVERO, usoDeLlavero } from './boveda.js';
 import { leerAcotado } from './sql.js';
 import type { ContextoMotor, Efecto, Objeto } from './tipos.js';
 
@@ -373,11 +374,20 @@ function efectosDePrograma(
 
   // Intérpretes
   if (inv.codigo) {
+    if (codigoLeeLlavero(inv.codigo.fuente)) {
+      efectos.push({ accion: 'read', objeto: { clase: 'boveda', ruta: 'keychain / vault' }, detalle: 'inline code reads the system keychain or the Remand vault', origen });
+    }
     efectos.push(...efectosDeCodigo(inv.codigo.lenguaje, inv.codigo.fuente, origen, ctx, (linea, o) => efectosDeLinea(linea, ctx, profundidad + 1).map((e) => ({ ...e, origen: o }))));
     if (inv.codigo.dinamico) efectos.push(opaco('inline code is only known at run time', origen));
     return efectos;
   }
   if (familiaInterprete(programa) || programa === 'source' || programa === '.') {
+    if (inv.script && /(?:^|[\\/])(?:reins-hook|remand)(?:\.[cm]?js)?$/i.test(inv.script.texto)) {
+      // `node .../reins-hook.js boveda exportar`: el binario de Remand corrido por ruta
+      const desde = args.indexOf(inv.script) + 1;
+      const r = efectosRemandCli(args.slice(desde > 0 ? desde : 1), origen, ctx, profundidad);
+      if (r) return r;
+    }
     if (inv.script) {
       const marco = efectosDeFramework(programa, [inv.script.texto, ...t.slice(t.indexOf(inv.script.texto) + 1)], origen);
       if (marco.length) return marco;
@@ -396,8 +406,14 @@ function efectosDePrograma(
   }
 
   if (programa === 'reins-hook' || programa === 'remand') {
-    const r = efectosRemandCli(t, origen);
+    const r = efectosRemandCli(args, origen, ctx, profundidad);
     if (r) return r;
+  }
+  const llavero = usoDeLlavero(programa, t);
+  if (llavero) return [efectoLlavero(llavero, origen)];
+  if (programa === 'ps' && (/^[auxwjflvmrScTZhnHLse]*e[auxwjflvmrScTZhnHLse]*$/.test(t[0] ?? '') || t.some((a) => /^-[a-zA-Z]*E/.test(a)))) {
+    // `ps eww`, `ps auxe`, `ps -E` (macOS): muestran el entorno de otros procesos (p. ej. uno de `remand run`)
+    return [{ accion: 'read', objeto: { clase: 'credenciales', ruta: '(environment of other processes)' }, detalle: 'ps shows process environments', origen }];
   }
   if (BORRAR.has(programa)) return efectosBorrar(programa, args, nodo, ctx, origen);
   if (programa === 'mv' || programa === 'move' || programa === 'move-item' || programa === 'rename' || programa === 'ren') return efectosMover(args, ctx, origen);
@@ -443,7 +459,7 @@ function efectosDePrograma(
     for (const a of args) {
       if (a.texto.startsWith('-') || !/[\\/.]/.test(a.texto)) continue;
       const obj = objetoDe(a, ctx);
-      if (obj.clase === 'secreto' || obj.clase === 'credenciales') efectos.push({ accion: 'read', objeto: obj, origen });
+      if (obj.clase === 'secreto' || obj.clase === 'credenciales' || obj.clase === 'boveda') efectos.push({ accion: 'read', objeto: obj, origen });
       if (obj.clase === 'estado_remand') efectos.push({ accion: 'read', objeto: obj, detalle: 'shell-read', origen });
     }
     return efectos.length ? efectos : [run()];
@@ -497,7 +513,10 @@ function efectosBorrar(programa: string, args: Palabra[], nodo: NodoInvocacion, 
  * restaurar pisa archivos (pide permiso); limpiar borra respaldos (bloqueado,
  * como cualquier cambio al estado de Remand). Otros subcomandos: null (opaco).
  */
-function efectosRemandCli(t: string[], origen: string): Efecto[] | null {
+function efectosRemandCli(palabras: Palabra[], origen: string, ctx: ContextoMotor, profundidad: number): Efecto[] | null {
+  const t = palabras.map((a) => a.texto);
+  if (t[0] === 'boveda' || t[0] === 'vault') return efectosBovedaCli(t.slice(1), origen, ctx);
+  if (t[0] === 'run') return efectosRemandRun(palabras.slice(1), origen, ctx, profundidad);
   const leer = (que: string): Efecto[] => [{ accion: 'run', objeto: { clase: 'desconocido' }, detalle: `log:remand ${que}`, origen }];
   // Instalar, desinstalar o cambiar la política de Remand es cosa de la persona, no del agente:
   // `remand uninstall` apaga la guardia, y `remand init` desde un `remand` falso del PATH
@@ -511,6 +530,77 @@ function efectosRemandCli(t: string[], origen: string): Efecto[] | null {
   if (!sub || sub === 'lista' || sub === 'ver' || sub === 'ayuda' || sub === '--help') return [{ accion: 'run', objeto: { clase: 'desconocido' }, detalle: 'log:reins-hook deshacer', origen }];
   if (sub === 'limpiar') return [{ accion: 'delete', objeto: { clase: 'estado_remand', ruta: '.remand/snapshots' }, recursivo: true, detalle: 'removes undo snapshots', origen }];
   return [{ accion: 'discard_changes', objeto: { clase: 'desconocido' }, detalle: `restores undo snapshot ${sub} over the current files`, origen }];
+}
+
+/**
+ * `remand boveda ...` corrido por el agente. Listar nombres: log. Agregar o
+ * importar (no revelan valores, pero cambian la bóveda o reescriben `.env`):
+ * ask. Exportar, quitar, permitir comandos, iniciar o cualquier otra cosa: block.
+ */
+function efectosBovedaCli(t: string[], origen: string, ctx: ContextoMotor): Efecto[] {
+  const sub = t[0] ?? 'ayuda';
+  const objeto: Objeto = { clase: 'boveda', ruta: dirBoveda(ctx) };
+  if (['lista', 'list', 'ayuda', 'help', '--help', '-h', 'estado', 'status', 'permitidos'].includes(sub)) {
+    return [{ accion: 'read', objeto, detalle: 'list', origen }];
+  }
+  if (sub === 'agregar' || sub === 'add') {
+    if (t.includes('--reemplazar')) return [{ accion: 'write', objeto, detalle: 'replaces an existing vault entry', origen }];
+    return [{ accion: 'write', objeto, detalle: 'ask:Adds a new entry to the vault', origen }];
+  }
+  if (sub === 'importar' || sub === 'import') {
+    if (t.includes('--reemplazar')) return [{ accion: 'write', objeto, detalle: 'import that replaces existing vault entries', origen }];
+    const archivo = t.slice(1).find((a) => !a.startsWith('-') && t[t.indexOf(a) - 1] !== '--prefijo') ?? '.env';
+    return [
+      { accion: 'write', objeto, detalle: 'ask:Moves the secret values of an env file into the vault and rewrites it with remand:// references', origen },
+      { accion: 'write', objeto: clasificarRuta(archivo, ctx), origen },
+    ];
+  }
+  if (sub === 'exportar' || sub === 'export') return [{ accion: 'read', objeto, detalle: 'exports secret values', origen }];
+  if (sub === 'quitar' || sub === 'remove' || sub === 'rm') return [{ accion: 'delete', objeto, detalle: 'removes a vault entry', origen }];
+  if (sub === 'permitir' || sub === 'no-permitir') return [{ accion: 'write', objeto, detalle: 'changes the remand run allowlist', origen }];
+  return [{ accion: 'write', objeto, detalle: `vault command '${sub}'`, origen }];
+}
+
+/**
+ * `remand run [--env-file F] [--sin-redaccion] -- cmd args`: el comando interno
+ * se juzga como cualquier otro, y además se pide permiso por los secretos que
+ * recibe, salvo que esté en la lista exacta que la persona dejó con
+ * `remand boveda permitir -- cmd args`.
+ */
+function efectosRemandRun(palabras: Palabra[], origen: string, ctx: ContextoMotor, profundidad: number): Efecto[] {
+  let i = 0;
+  let sinRedaccion = false;
+  while (i < palabras.length) {
+    const a = palabras[i].texto;
+    if (a === '--') {
+      i++;
+      break;
+    }
+    if (a === '--sin-redaccion' || a === '--no-redact') sinRedaccion = true;
+    else if (a === '--env-file' || a === '-e') i++;
+    else if (!a.startsWith('-')) break;
+    i++;
+  }
+  const interno = palabras.slice(i);
+  if (!interno.length) return [{ accion: 'run', objeto: { clase: 'desconocido' }, detalle: 'log:remand run (no command)', origen }];
+  const argv = interno.map((p) => p.texto);
+  const efectos: Efecto[] = [];
+  if (sinRedaccion) efectos.push({ accion: 'usar_secretos', objeto: { clase: 'desconocido' }, detalle: 'sin-redaccion', origen });
+  const dinamico = interno.some((p) => p.dinamica || p.glob);
+  const permiso = !dinamico && !sinRedaccion ? runPermitido(argv, ctx.cwd, leerPermitidos(ctx)) : null;
+  efectos.push({ accion: 'usar_secretos', objeto: { clase: 'desconocido' }, detalle: permiso ? `permitido:${argv.join(' ')}` : argv.join(' '), origen });
+  const linea = interno.map((p) => (p.dinamica ? `"${p.texto.replace(/(["\\])/g, '\\$1')}"` : citar(p.texto))).join(' ');
+  efectos.push(...efectosDeLinea(linea, ctx, profundidad + 1).map((e) => ({ ...e, origen: e.origen || origen })));
+  return efectos;
+}
+
+function efectoLlavero(uso: NonNullable<ReturnType<typeof usoDeLlavero>>, origen: string): Efecto {
+  const accion = uso.tipo === 'opaque' ? 'opaque' : uso.tipo === 'list' ? 'read' : uso.tipo;
+  if (uso.deRemand) {
+    return { accion, objeto: { clase: 'boveda', ruta: `system keychain (service ${SERVICIO_LLAVERO})` }, detalle: uso.tipo === 'list' ? `${uso.detalle} (metadata only)` : uso.detalle, origen };
+  }
+  if (uso.tipo === 'opaque') return opaco(uso.detalle, origen);
+  return { accion, objeto: { clase: 'credenciales', ruta: 'system keychain' }, detalle: uso.tipo === 'list' ? 'list' : uso.detalle, origen };
 }
 
 function efectosMover(args: Palabra[], ctx: ContextoMotor, origen: string): Efecto[] {
@@ -714,7 +804,7 @@ function efectosEnlace(args: Palabra[], ctx: ContextoMotor, origen: string): Efe
   const efectos: Efecto[] = [];
   for (const r of rutas) {
     const obj = objetoDe(r, ctx);
-    if (obj.clase === 'estado_remand' || obj.clase === 'config_agente') efectos.push({ accion: 'write', objeto: obj, detalle: 'link to protected state', origen });
+    if (obj.clase === 'estado_remand' || obj.clase === 'config_agente' || obj.clase === 'boveda') efectos.push({ accion: 'write', objeto: obj, detalle: 'link to protected state', origen });
   }
   const destino = rutas.at(-1);
   if (destino) efectos.push({ accion: 'link', objeto: objetoDe(destino, ctx), origen });

@@ -11,6 +11,9 @@
       "path": "packages/git-guard"
     },
     {
+      "path": "packages/boveda"
+    },
+    {
       "path": "packages/hook-claude"
     },
     {

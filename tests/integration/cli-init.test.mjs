@@ -144,7 +144,7 @@ test('doctor: 0 después de init, 1 sin instalar o con el hook roto; estado siem
   assert.equal(f.remand(['init']).code, 0);
   const ok = f.remand(['doctor']);
   assert.equal(ok.code, 0, ok.out + ok.err);
-  for (const esperado of [/✓ hook instalado/, /✓ falla cerrado: onFailure: block/, /✓ el hook responde: 'git status' pasa/, /✓ el hook bloquea: 'rm -rf \/' bloqueado/, /✓ almacén escribible/, /✓ pre-push/, /✓ pre-commit/, /sandbox: no instalado/, /bóveda: no instalada/, /✓ política/]) {
+  for (const esperado of [/✓ hook instalado/, /✓ falla cerrado: onFailure: block/, /✓ el hook responde: 'git status' pasa/, /✓ el hook bloquea: 'rm -rf \/' bloqueado/, /✓ almacén escribible/, /✓ pre-push/, /✓ pre-commit/, /sandbox: no instalado/, /· bóveda: sin iniciar/, /✓ política/]) {
     assert.match(ok.out, esperado);
   }
   const json = JSON.parse(f.remand(['doctor', '--json']).out);
@@ -266,4 +266,27 @@ test('install/uninstall --settings siguen como en 0.5.x', (t) => {
   const u = f.remand(['uninstall', '--settings', s]);
   assert.equal(u.code, 0);
   assert.match(u.out, /PreToolUse removed=1/);
+});
+
+test('doctor revisa la bóveda de verdad: sin iniciar, .env con valores, archivo cifrado que abre, permisos', (t) => {
+  const f = fixture(t);
+  fs.writeFileSync(path.join(f.proyecto, '.env'), 'STRIPE_SECRET_KEY=sk_' + 'live_51HxQxQxQxQxQxQxQxQxQxQxQx\nPORT=3000\n');
+  assert.equal(f.remand(['init']).code, 0);
+  assert.match(f.remand(['estado']).out, /bóveda +no instalado, con avisos/);
+  let d = f.remand(['doctor']);
+  assert.match(d.out, /bóveda[\s\S]*sin iniciar[\s\S]*remand boveda iniciar/);
+  assert.match(d.out, /\.env \(1\) tienen valores en texto plano/);
+  const i = f.remand(['boveda', 'iniciar', '--backend', 'archivo']);
+  assert.equal(i.code, 0, i.out + i.err);
+  d = f.remand(['doctor']);
+  assert.equal(d.code, 0, d.out + d.err);
+  assert.match(d.out, /✓ almacén: archivo cifrado \(AES-256-GCM\).*se abre bien, 0 secreto/);
+  assert.doesNotMatch(d.out, /bóveda: no instalada en esta versión/);
+  if (process.platform !== 'win32') {
+    const llave = path.join(f.home, '.remand', 'boveda', 'llave');
+    fs.chmodSync(llave, 0o644);
+    d = f.remand(['doctor']);
+    assert.equal(d.code, 1);
+    assert.match(d.out, /legible por otros usuarios/);
+  }
 });

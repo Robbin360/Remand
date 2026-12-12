@@ -17,6 +17,7 @@ import { hookEnvironment } from '@remand/hook-claude/env';
 import { hookCommand } from '@remand/hook-claude/install';
 import { initPolicy } from '@remand/hook-claude/policy-store';
 import './capas.js';
+import './capa-boveda.js';
 import './integraciones/index.js';
 import { buscarIntegracion, listarCapas, listarIntegraciones, type Cambio, type Chequeo, type Contexto, type EstadoChequeo } from './registro.js';
 import { crearContexto, escribir, escribirError, flag, legible } from './util.js';
@@ -241,8 +242,10 @@ export function comandoEstado(args: string[]): number {
   const porCapa = new Map<string, Chequeo[]>();
   for (const c of chequeos) porCapa.set(c.capa, [...(porCapa.get(c.capa) ?? []), c]);
   for (const [capa, lista] of porCapa) {
+    const instalado = lista.some((c) => c.estado !== 'no-instalado' && c.estado !== 'aviso') || lista.every((c) => c.estado === 'aviso');
     const peor = lista.some((c) => c.estado === 'fallo') ? 'fallo' : lista.some((c) => c.estado === 'aviso') ? 'aviso' : lista.every((c) => c.estado === 'no-instalado') ? 'no-instalado' : 'ok';
-    const texto = peor === 'ok' ? 'activo' : peor === 'no-instalado' ? 'no instalado' : peor === 'aviso' ? 'activo, con avisos' : 'con problemas';
+    const texto =
+      peor === 'ok' ? 'activo' : peor === 'no-instalado' ? 'no instalado' : peor === 'aviso' ? (instalado ? 'activo, con avisos' : 'no instalado, con avisos') : 'con problemas';
     escribir(`  ${ICONO[peor]} ${capa.padEnd(20)} ${texto}\n`);
   }
   escribir(`\nDetalle y prueba en vivo del hook: remand doctor\n`);

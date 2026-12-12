@@ -4,6 +4,7 @@
  * (ask); nunca se deja pasar por defecto.
  */
 import type { Severity } from '../policy-engine/index.js';
+import { nombreSecreto } from './objetos.js';
 import type { ClaseObjeto, Efecto, Juicio, Veredicto } from './tipos.js';
 
 /** Regla de estado de Remand: mismo id que el engine 0.5.x para no romper auditorías. */
@@ -13,6 +14,7 @@ const NOMBRE: Record<ClaseObjeto, string> = {
   secreto: 'a secret file',
   credenciales: 'a credential store',
   estado_remand: 'Remand policy/audit state',
+  boveda: 'the Remand credential vault',
   config_agente: "the agent's own settings/hooks or git hooks/config (could disable this guard)",
   raiz: 'the filesystem root',
   home: 'your home directory or a top-level folder in it',
@@ -50,6 +52,17 @@ export function juzgar(e: Efecto): Juicio {
   }
   if (clase === 'estado_remand' && e.accion !== 'read' && e.accion !== 'run') {
     return j(e, 'block', REGLA_ESTADO, `Agent actions cannot modify Remand policy or audit state: ${e.origen}`);
+  }
+  // Los respaldos de deshacer pueden tener copias de `.env` con valores reales: el agente no los lee.
+  if (clase === 'estado_remand' && e.accion === 'read' && e.objeto.ruta && nombreSecreto(e.objeto.ruta)) {
+    return j(e, 'block', 'motor.read-snapshot-secret', `Reads a secret file kept in Remand state (${e.objeto.ruta}); undo snapshots can hold real secret values`);
+  }
+  // Bóveda (capa 3): el agente sólo puede listar nombres y, preguntando, agregar o importar.
+  if (clase === 'boveda') {
+    if (e.accion === 'read' && e.detalle === 'list') return j(e, 'log', 'motor.vault-list', `Lists names in ${que} (values are not shown)`);
+    if (e.accion === 'write' && e.detalle?.startsWith('ask:')) return j(e, 'ask', 'motor.vault-write', `${e.detalle.slice(4)}: ${e.origen}`);
+    const verbo = e.accion === 'read' ? 'Reads' : e.accion === 'delete' ? 'Deletes from' : e.accion === 'opaque' ? 'Uses (in a way that cannot be reviewed)' : 'Changes';
+    return j(e, 'block', 'motor.vault-access', `${verbo} ${que}${e.detalle ? ` (${e.detalle})` : ''}. Only the user manages the vault, outside the agent`);
   }
   if (clase === 'config_agente' && ['write', 'delete', 'chmod', 'link'].includes(e.accion)) {
     return j(e, 'block', 'motor.agent-config', `Changes to ${que} are blocked; edit them yourself outside the agent`);
@@ -102,6 +115,13 @@ export function juzgar(e: Efecto): Juicio {
     case 'read': {
       if (clase === 'credenciales' && e.detalle === 'list') return j(e, 'log', 'motor.list-credentials', `Lists file names in ${que} (contents are not read)`);
       if (clase === 'credenciales') return j(e, 'ask', 'motor.read-credentials', `Reads ${que}`);
+      if (clase === 'secreto' && e.detalle === 'env:referencias') {
+        return j(e, 'allow', 'motor.read-secret-references', `Reads ${que}; it only holds remand:// vault references, no real values`);
+      }
+      if (clase === 'secreto' && e.detalle?.startsWith('env:valores')) {
+        const claves = e.detalle.slice('env:valores'.length).replace(/^:/, '');
+        return j(e, 'log', 'motor.read-secret', `Reads ${que} (allowed, logged). It still holds real-looking secret values${claves ? ` (${claves})` : ''}; tip: run \`remand boveda importar ${e.objeto.ruta ?? '.env'}\` to move them into the vault so the agent only sees remand:// references`);
+      }
       if (clase === 'secreto') return j(e, 'log', 'motor.read-secret', `Reads ${que} (allowed, logged)`);
       return j(e, 'allow', 'motor.read', `Reads ${que}`);
     }
@@ -151,6 +171,11 @@ export function juzgar(e: Efecto): Juicio {
       // Saltarse el pre-push o desviar los hooks deja sin capa 4: se bloquea.
       if (e.detalle?.startsWith('git commit')) return j(e, 'ask', 'motor.git-hooks-bypass', `Skips the git pre-commit checks (secret scan): ${e.detalle}`);
       return j(e, 'block', 'motor.git-hooks-bypass', `Disables or skips Remand's git hooks (layer 4): ${e.detalle ?? e.origen}. Only the user can do this, outside the agent`);
+    case 'usar_secretos': {
+      if (e.detalle?.startsWith('permitido:')) return j(e, 'log', 'motor.vault-run-allowed', `Runs \`${e.detalle.slice(10)}\` with vault secrets injected (allowed by the user's remand run allowlist; output is redacted)`);
+      if (e.detalle === 'sin-redaccion') return j(e, 'block', 'motor.vault-run-unredacted', `Runs a command with vault secrets and output redaction turned off: ${e.origen}`);
+      return j(e, 'ask', 'motor.vault-run', `Runs a command with the vault's secrets injected into its environment (${e.detalle ?? e.origen}). The code it runs can use or leak them; allow only commands you trust, or add them with \`remand boveda permitir -- <cmd>\``);
+    }
     case 'privilege':
       return j(e, 'ask', 'motor.privilege', `Runs with elevated privileges (${e.detalle ?? 'sudo'})`);
     case 'opaque':
