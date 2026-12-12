@@ -34,6 +34,39 @@ Unknown, opaque or unparseable actions ask; nothing defaults to allow. The agent
 decision table and the managed-settings recommendation: [docs/fase1-motor-efecto.md](docs/fase1-motor-efecto.md).
 Bench: [bench/README.md](bench/README.md).
 
+## Deshacer (fase 3, rama `fase3/deshacer`)
+
+Antes de dejar pasar (o de preguntarle al humano por) una acción que borra o pisa
+datos locales, el hook guarda un respaldo barato en `<proyecto>/.remand/snapshots/<id>/`
+y lo anota en la auditoría (`snapshotId`) y en el motivo del ASK. Se deshace con un comando:
+
+```bash
+reins-hook deshacer lista                  # respaldos del proyecto
+reins-hook deshacer ver <id>               # qué tiene y si está intacto
+reins-hook deshacer <id>                   # restaurar (antes respalda el estado actual)
+reins-hook deshacer limpiar --mas-viejos-que 7d
+```
+
+Cubre: `rm`/`truncate`/`sed -i`/`cp`/`>` sobre archivos que existen, Write/Edit de un
+archivo existente, `mv` que pisa otro archivo, escrituras `sqlite3`/`duckdb` sobre un
+`.db` local (con `-wal`/`-shm`), y en git `reset --hard`, `checkout -- .`, `restore`,
+`clean -fd` (copia los archivos sin seguimiento), `stash drop/clear` y `branch -D`
+(HEAD, cambios sin commitear vía `git stash create`, ramas y stashes quedan en
+`refs/remand/snapshots/<id>/`). Copia con reflink cuando el disco lo permite, nunca
+hardlinks; no copia carpetas regenerables (`node_modules`, `.venv`...).
+
+Fail-closed: si el respaldo pasa el límite (200 MB por defecto) o falla, la acción no
+pasa sola: pide permiso (o se bloquea con `REMAND_DESHACER_AL_FALLAR=deny`; en clientes
+sin ASK, como OpenCode, se bloquea). El agente no puede borrar ni editar `.remand/` ni
+`refs/remand/*`, ni correr `reins-hook deshacer limpiar`; restaurar le pide permiso.
+Retención: 7 días y 50 respaldos. Variables: `REMAND_DESHACER=0` (apagar),
+`REMAND_DESHACER_MAX_MB`, `REMAND_DESHACER_MAX_ARCHIVOS`, `REMAND_DESHACER_DIAS`, `REMAND_DESHACER_MAX`.
+
+No cubre: destinos que sólo se conocen al ejecutar (`rm "$X"`, `xargs rm`, scripts
+opacos; quedan anotados como "sin cobertura"), efectos remotos o de red, bases en
+servidores (Postgres, MySQL...), `git push`, otros worktrees y archivos más grandes que
+el límite. Detalle: [docs/fase3-deshacer.md](docs/fase3-deshacer.md).
+
 ## Local hook enforcement (new)
 
 `reins-hook` is a dependency-free Node binary. Claude Code invokes it before a tool call, writes the hook payload to stdin, and reads the exit code.

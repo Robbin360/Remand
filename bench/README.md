@@ -43,3 +43,9 @@ test sólo exige "detenido" o "permitido", y la coincidencia exacta se informa a
 
 Para agregar un caso: sumalo a `casos.mjs` con su origen, el efecto esperado y la
 decisión ideal, y corré `npm run bench`.
+
+## Latencia de deshacer
+
+`npm run bench:deshacer` corre `reins-hook pre` con deshacer encendido y apagado y
+mide el `latencyMs` de la auditoría y el tiempo total del proceso. Resultado guardado
+en `resultados/deshacer-latencia.json`.
