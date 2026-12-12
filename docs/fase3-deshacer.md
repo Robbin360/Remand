@@ -38,7 +38,7 @@ evaluación), pero sí aparece en `latencyMs` de la auditoría.
 | `discard_changes`/`discard_commits` de git | HEAD, `git stash create`, ramas, stashes |
 | `git clean -fd` | lo anterior + copia de los archivos sin seguimiento |
 | `rewrite_history` (`branch -D`, `branch -f`, `filter-branch`...) | ramas y stashes |
-| acción opaca que pide permiso, dentro de un repo | `git stash create` (opcional: sin repo no falla) |
+| acción opaca que pide permiso, dentro de un repo con cambios sin commitear | `git stash create` (sin repo o sin cambios no crea nada ni falla) |
 
 Las carpetas regenerables (`node_modules`, `.venv`, `dist`, `build`...) dentro de
 una carpeta respaldada no se copian; `ver` y la restauración lo dicen.

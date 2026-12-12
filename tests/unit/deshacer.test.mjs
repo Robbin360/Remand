@@ -265,6 +265,18 @@ test('git branch -D y git stash drop: la rama y el stash vuelven', () => {
   assert.equal(git(p.cwd, 'rev-parse', 'stash@{0}'), stash);
 });
 
+test('acción opaca con permiso: respaldo git sólo si hay cambios sin commitear', () => {
+  const p = proyecto();
+  assert.equal(respaldarAntes(juicios(p, '$CMD foo'), meta(p, '$CMD foo'), config()).estado, 'no-aplica');
+  fs.writeFileSync(path.join(p.cwd, 'notas.txt'), 'sin commitear\n');
+  const r = respaldarAntes(juicios(p, '$CMD foo'), meta(p, '$CMD foo'), config());
+  assert.equal(r.estado, 'creado');
+  assert.ok(r.manifiesto.git.wip);
+  // fuera de un repo no es un fallo
+  const q = proyecto({ conGit: false });
+  assert.equal(respaldarAntes(juicios(q, '$CMD foo'), meta(q, '$CMD foo'), config()).estado, 'no-aplica');
+});
+
 // ---------------------------------------------------------------- límites y fallos
 
 test('límite de tamaño: no se copia nada y el resultado es "limite"', () => {

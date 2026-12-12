@@ -15,6 +15,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { performance } from 'node:perf_hooks';
 import { ARTEFACTOS } from '../motor/objetos.js';
 import { borrarRefs, guardarRefs, leerEstadoGit, listarSinSeguimiento, raizRepo, restaurarGit, type RespaldoGit } from './git.js';
 import type { Plan } from './plan.js';
@@ -261,6 +262,13 @@ export function crearRespaldo(plan: Plan, meta: MetaRespaldo, raiz: string, conf
   const rutas = [...plan.rutas];
   if (repo) for (const rel of sinSeguimiento) rutas.push({ absoluta: path.join(repo, ...rel.split('/')), motivo: 'untracked file (git clean)' });
   if (!rutas.length && !repo) return null;
+  // Respaldo "de cortesía" (acción opaca) sin cambios sin commitear: no hay nada que perder
+  // que git no tenga ya; no se crea una entrada que empuje fuera a respaldos útiles.
+  let estadoPrevio: ReturnType<typeof leerEstadoGit> | undefined;
+  if (repo && plan.git?.opcional && !rutas.length) {
+    estadoPrevio = leerEstadoGit(repo, plan.git.alcance);
+    if (!estadoPrevio.wip) return null;
+  }
 
   // Medir antes de copiar: por encima del límite no se copia nada.
   const medida: Medida = { bytes: 0, archivos: 0, omitidas: [] };
@@ -305,7 +313,7 @@ export function crearRespaldo(plan: Plan, meta: MetaRespaldo, raiz: string, conf
     });
     let respaldoGit: RespaldoGit | null = null;
     if (repo && plan.git) {
-      const estado = leerEstadoGit(repo, plan.git.alcance);
+      const estado = estadoPrevio ?? leerEstadoGit(repo, plan.git.alcance);
       guardarRefs(repo, id, estado);
       refsGuardados = true;
       respaldoGit = { ...estado, sinSeguimiento };
@@ -314,7 +322,7 @@ export function crearRespaldo(plan: Plan, meta: MetaRespaldo, raiz: string, conf
       esquema: ESQUEMA,
       id,
       creado: new Date().toISOString(),
-      creadoMs: Date.now(),
+      creadoMs: performance.timeOrigin + performance.now(), // resolución sub-milisegundo para ordenar
       raiz,
       meta,
       archivos,
