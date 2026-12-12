@@ -28,6 +28,8 @@ packages/
   hook-claude/  @remand/hook-claude  protocolo PreToolUse/PostToolUse, auditoría WAL, política firmada, instalador
   cli/          @remand/cli          binario `remand` (alias `reins-hook`, por compatibilidad)
   opencode/     @remand/opencode     plugin de OpenCode que le pregunta a `remand pre`
+  hook-cursor/  @remand/hook-cursor  adaptador de los hooks de Cursor (`remand hook cursor`, `remand install cursor`)
+  hook-codex/   @remand/hook-codex   adaptador de los hooks de Codex CLI (`remand hook codex`, `remand install codex`)
   mcp/          @remand/mcp          puerta MCP opcional hacia la plataforma (no es el núcleo)
 bench/          casos de riesgo y benignos contra el hook compilado
 tests/          unitarios, integración y hook-harness (usan los builds de packages/*)
@@ -90,6 +92,14 @@ cerrado (exit 2). `remand install` escribe el hook en `.claude/settings.json` co
   tiene "preguntar", así que un `ask` se entrega como `block`.
 - MCP: `packages/mcp`, puerta opcional hacia la plataforma de gobierno. No intercepta
   otros servidores MCP.
+- Cursor: `packages/hook-cursor` (`.cursor/hooks.json`, `failClosed: true`). Shell y MCP
+  pueden preguntar (`permission: "ask"`); lectura y edición no (ask → deny).
+- Codex CLI: `packages/hook-codex` (`~/.codex/hooks.json`, PreToolUse). Codex no sabe
+  preguntar desde un hook: ask → deny. El hook no corre hasta que la persona lo aprueba
+  en `/hooks`, y un crash o timeout del hook deja pasar la acción (límite de Codex).
+- Ambos llaman a `remand pre` en un proceso aparte (como OpenCode), así que deciden con el
+  mismo motor, la misma política, deshacer y auditoría. Detalle y límites en el README de
+  cada paquete.
 
 **Medido hoy** (rama `producto/v1`):
 - Bench: 77/77 casos de riesgo frenados (68 con block), 41/41 benignos permitidos.

@@ -1,0 +1,27 @@
+{
+  "conversation_id": "conv-1",
+  "generation_id": "gen-1",
+  "model": "claude-opus-4-7-thinking-max",
+  "model_id": "claude-opus-4-7",
+  "model_params": [
+    {
+      "id": "thinking",
+      "value": "true"
+    }
+  ],
+  "cursor_version": "1.7.2",
+  "workspace_roots": [
+    "__PROYECTO__"
+  ],
+  "user_email": null,
+  "transcript_path": null,
+  "hook_event_name": "beforeReadFile",
+  "file_path": "__RUTA__",
+  "content": "CONTENIDO",
+  "attachments": [
+    {
+      "type": "file",
+      "file_path": "__RUTA__"
+    }
+  ]
+}

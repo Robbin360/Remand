@@ -91,7 +91,59 @@ export function esConfigAgente(resuelta: string, ctx: ContextoMotor): boolean {
   }
   const xdg = process.env.XDG_CONFIG_HOME?.replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
   if (xdg && resuelta.replace(/\\/g, '/').toLowerCase().startsWith(`${xdg}/opencode`)) return true;
-  void ctx;
+  if (esConfigCursor(partes, ctx) || esConfigCodex(partes, resuelta)) return true;
+  return false;
+}
+
+/**
+ * Cursor (Agents Window y Terminal UI): los hooks.json y sus scripts, la config
+ * de permisos de la CLI y todo `~/.cursor/` (hooks de usuario, hooks de equipo
+ * en `~/.cursor/managed/`, cli-config.json). En el proyecto, `.cursor/rules/` y
+ * el resto siguen editables: sólo lo que puede apagar o reemplazar la guardia.
+ * https://cursor.com/docs/agent/hooks
+ */
+function esConfigCursor(partes: string[], ctx: ContextoMotor): boolean {
+  const i = partes.lastIndexOf('.cursor');
+  if (i >= 0) {
+    const resto = partes.slice(i + 1);
+    if (resto.length === 0) return true; // la carpeta .cursor entera
+    if (resto[0] === 'hooks.json' || resto[0] === 'hooks') return true;
+    if (resto.length === 1 && /^(?:cli|cli-config)\.json$/.test(resto[0])) return true;
+    const home = ctx.homeDir?.replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
+    if (home && partes.slice(0, i).join('/') === home) return true; // ~/.cursor/ entero
+  }
+  // Hooks de empresa: /etc/cursor/hooks.json, /Library/Application Support/Cursor/hooks.json,
+  // C:\ProgramData\Cursor\hooks.json; y la config de la app (Settings → Third-Party Imports).
+  const n = partes.length;
+  if (n >= 2 && partes[n - 2] === 'cursor' && partes[n - 1] === 'hooks.json') return true;
+  if (n >= 3 && partes[n - 3] === 'cursor' && partes[n - 2] === 'user' && partes[n - 1] === 'settings.json') return true;
+  // Terminal UI: hooks en <proyecto>/.grok/hooks/ y ~/.grok/hooks/, y su config.toml.
+  const g = partes.lastIndexOf('.grok');
+  if (g >= 0) {
+    const resto = partes.slice(g + 1);
+    if (resto.length === 0 || resto[0] === 'hooks' || resto[0] === 'config.toml' || resto[0] === 'trusted_folders.toml') return true;
+  }
+  return false;
+}
+
+/**
+ * Codex CLI: `.codex/` entero (proyecto y usuario: config.toml, hooks.json,
+ * rules/, requirements.toml), `$CODEX_HOME`, `/etc/codex/` y el equivalente de
+ * Windows (`%ProgramData%\OpenAI\Codex`). Ahí se puede apagar los hooks
+ * (`[features] hooks = false`) o cambiar la política de aprobación y sandbox.
+ * https://developers.openai.com/codex/hooks
+ */
+function esConfigCodex(partes: string[], resuelta: string): boolean {
+  if (partes.includes('.codex')) return true;
+  for (let j = 0; j < partes.length - 1; j++) {
+    if (partes[j] === 'etc' && partes[j + 1] === 'codex') return true;
+    if (partes[j] === 'openai' && partes[j + 1] === 'codex') return true;
+  }
+  const codexHome = process.env.CODEX_HOME?.replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
+  if (codexHome) {
+    const r = resuelta.replace(/\\/g, '/').toLowerCase();
+    if (r === codexHome || r.startsWith(`${codexHome}/`)) return true;
+  }
   return false;
 }
 

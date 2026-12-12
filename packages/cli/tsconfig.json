@@ -19,6 +19,12 @@
     },
     {
       "path": "../git-guard"
+    },
+    {
+      "path": "../hook-cursor"
+    },
+    {
+      "path": "../hook-codex"
     }
   ]
 }

@@ -2,4 +2,5 @@
 // Para agregar una: crear el módulo (llama a registrarIntegracion) e importarlo aquí.
 import './claude.js';
 import './opencode.js';
-import './pendientes.js';
+import './cursor.js';
+import './codex.js';

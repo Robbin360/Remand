@@ -16,7 +16,9 @@
     "@remand/motor": "0.6.0",
     "@remand/deshacer": "0.6.0",
     "@remand/hook-claude": "0.6.0",
-    "@remand/git-guard": "0.6.0"
+    "@remand/git-guard": "0.6.0",
+    "@remand/hook-cursor": "0.6.0",
+    "@remand/hook-codex": "0.6.0"
   },
   "scripts": {
     "build": "tsc -b",

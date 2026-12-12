@@ -10,6 +10,8 @@
     "packages/deshacer",
     "packages/git-guard",
     "packages/hook-claude",
+    "packages/hook-cursor",
+    "packages/hook-codex",
     "packages/cli",
     "packages/opencode",
     "packages/mcp"

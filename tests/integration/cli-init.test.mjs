@@ -189,19 +189,50 @@ test('OpenCode: plugin global idempotente; uninstall lo deja salvo con --todo', 
   assert.ok(!fs.existsSync(plugin));
 });
 
-test('agentes sin integración (Cursor, Codex) se detectan y se avisa; --solo fuerza uno', (t) => {
+test('Cursor y Codex detectados: init instala sus hooks, doctor los prueba, uninstall los quita; --solo fuerza uno', (t) => {
   const f = fixture(t, { agentes: ['cursor-agent', 'codex'] });
   const r = f.remand(['init']);
   assert.equal(r.code, 0, r.out + r.err);
-  assert.match(r.out, /Cursor detectado .*todavía no viene en esta versión.*remand install cursor/);
-  assert.match(r.out, /Codex detectado/);
+  assert.match(r.out, /Cursor: hooks beforeShellExecution.*failClosed.*\.cursor\/hooks\.json/);
+  assert.match(r.out, /Codex: hook PreToolUse en ~\/\.codex\/hooks\.json/);
+  assert.match(r.out, /\/hooks/, 'avisa que Codex pide aprobar el hook');
+  const cursor = JSON.parse(leer(path.join(f.proyecto, '.cursor', 'hooks.json')));
+  assert.match(cursor.hooks.beforeShellExecution[0].command, /hook cursor$/);
+  assert.equal(cursor.hooks.beforeShellExecution[0].failClosed, true);
+  const codex = JSON.parse(leer(path.join(f.home, '.codex', 'hooks.json')));
+  assert.match(codex.hooks.PreToolUse[0].hooks[0].command, /hook codex$/);
   assert.ok(!fs.existsSync(path.join(f.proyecto, '.claude')));
+  // idempotente
+  const otra = f.remand(['init']);
+  assert.match(otra.out, /Cursor: ya estaba instalado/);
+  // doctor prueba el hook en vivo para los dos
+  const d = f.remand(['doctor']);
+  assert.equal(d.code, 0, d.out + d.err);
+  assert.match(d.out, /hook Cursor\n  ✓ hook instalado/);
+  assert.match(d.out, /hook Codex.*el hook bloquea/s);
+  // el adaptador responde de verdad con el comando que quedó escrito
+  const ev = spawnSync('sh', ['-c', `${cursor.hooks.beforeShellExecution[0].command}`], {
+    input: JSON.stringify({ hook_event_name: 'beforeShellExecution', command: 'rm -rf src', cwd: f.proyecto, workspace_roots: [f.proyecto] }),
+    encoding: 'utf8', cwd: f.proyecto, env: f.env,
+  });
+  assert.match(ev.stdout, /"permission":\s*"deny"/, ev.stdout + ev.stderr);
   const solo = f.remand(['init', '--solo', 'claude']);
   assert.equal(solo.code, 0);
   assert.ok(fs.existsSync(path.join(f.proyecto, '.claude', 'settings.local.json')));
-  assert.equal(f.remand(['install', 'cursor']).code, 2);
   assert.equal(f.remand(['init', '--solo', 'vscode']).code, 1);
+  // uninstall: el de proyecto (Cursor) se va; el global de Codex sólo con --todo
+  const u = f.remand(['uninstall']);
+  assert.equal(u.code, 0, u.out + u.err);
+  assert.ok(!comandos(path.join(f.proyecto, '.cursor', 'hooks.json')).some((c) => /hook cursor/.test(c)));
+  assert.ok(comandos(path.join(f.home, '.codex', 'hooks.json')).some((c) => /hook codex/.test(c)));
+  f.remand(['uninstall', '--todo']);
+  assert.ok(!comandos(path.join(f.home, '.codex', 'hooks.json')).some((c) => /hook codex/.test(c)));
 });
+
+function comandos(archivo) {
+  if (!fs.existsSync(archivo)) return [];
+  return JSON.stringify(JSON.parse(leer(archivo))).match(/"command":"[^"]*"/g) ?? [];
+}
 
 test('--usuario instala Claude Code en ~/.claude/settings.json; uninstall sin --todo no lo toca', (t) => {
   const f = fixture(t);

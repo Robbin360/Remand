@@ -54,6 +54,7 @@ import { runBackgroundFlush, startAsyncFlush } from '@remand/hook-claude/deliver
 import { deliverDecision, emitInternalDeny, planDecision, tinyDecision, writeStderr, writeStdout, type DecisionEmission } from '@remand/hook-claude/mapping';
 import { initPolicy, loadHookPolicy } from '@remand/hook-claude/policy-store';
 import { digestAction, digestValue, redactPreview } from '@remand/hook-claude/redact';
+import { ejecutarHookAdaptador, ejecutarInstalarAdaptador } from './adaptadores.js';
 
 async function main(): Promise<void> {
   // Este archivo es el binario (`remand` o su alias `reins-hook`): el instalador y el
@@ -89,8 +90,12 @@ async function main(): Promise<void> {
     case 'managed-settings':
     case 'gestionada':
       process.exit((await comandos()).comandoGestionada(args.slice(1)));
+    case 'hook':
+      ejecutarHookAdaptador(args[1]);
     case 'install':
     case 'instalar':
+      // Cursor y Codex con sus opciones propias (--usuario|--sistema|--proyecto|--archivo).
+      if (args[1] === 'cursor' || args[1] === 'codex') ejecutarInstalarAdaptador(args[1], args.slice(2), false);
       // `remand install <agente>` (claude, opencode, cursor, codex...); sin agente = Claude Code (0.5.x).
       if (args[1] && !args[1].startsWith('-') && args[1] !== 'claude' && args[1] !== 'claude-code') {
         process.exit((await comandos()).comandoInstalarAgente(args[1], args.slice(2)));
@@ -99,6 +104,7 @@ async function main(): Promise<void> {
       return;
     case 'uninstall':
     case 'desinstalar':
+      if (args[1] === 'cursor' || args[1] === 'codex') ejecutarInstalarAdaptador(args[1], args.slice(2), true);
       // `--settings <ruta>`: sólo ese archivo de Claude Code, como en 0.5.x.
       if (args.includes('--settings')) {
         runUninstall(args.slice(1));
@@ -776,8 +782,12 @@ Instalar y revisar:
   remand estado [--json]           Resumen rápido de qué está activo (alias: status)
   remand uninstall [--todo]        Quita lo que instaló init (--todo: también lo global)
   remand install <agente>          Instala un agente: claude (por defecto), opencode${listarIntegracionesTexto()}
+  remand install cursor [--usuario|--sistema|--archivo F]   Hooks de Cursor (.cursor/hooks.json)
+  remand install codex  [--proyecto|--sistema|--archivo F]  Hooks de Codex (~/.codex/hooks.json)
+  remand uninstall cursor|codex [mismas opciones]           Quitar sólo las entradas de Remand
   remand managed-settings          Guía para la configuración gestionada de Claude Code
   remand git-guard pre-push|pre-commit   Lo llaman los hooks de git
+  remand hook cursor|codex         Adaptador: evento del agente por stdin (lo llama el agente)
 
 Deshacer:
   remand deshacer lista|ver <id>|<id>|limpiar [--mas-viejos-que 7d]
@@ -812,7 +822,7 @@ deny = exit 2 con el motivo en stderr. Errores, JSON roto o timeouts: deny.
 }
 
 function listarIntegracionesTexto(): string {
-  const otros = listarIntegraciones().filter((i) => i.instalar && i.id !== 'claude-code' && i.id !== 'opencode');
+  const otros = listarIntegraciones().filter((i) => i.instalar && i.id !== 'claude' && i.id !== 'claude-code' && i.id !== 'opencode');
   return otros.length ? `, ${otros.map((i) => i.id).join(', ')}` : '';
 }
 
