@@ -1,6 +1,6 @@
 {
   "name": "@remand/cli",
-  "version": "0.5.7",
+  "version": "0.6.0",
   "type": "module",
   "license": "MIT",
   "private": true,
@@ -13,9 +13,10 @@
     "build"
   ],
   "dependencies": {
-    "@remand/motor": "0.5.7",
-    "@remand/deshacer": "0.5.7",
-    "@remand/hook-claude": "0.5.7"
+    "@remand/motor": "0.6.0",
+    "@remand/deshacer": "0.6.0",
+    "@remand/hook-claude": "0.6.0",
+    "@remand/git-guard": "0.6.0"
   },
   "scripts": {
     "build": "tsc -b"

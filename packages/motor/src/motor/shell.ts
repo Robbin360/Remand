@@ -498,6 +498,14 @@ function efectosBorrar(programa: string, args: Palabra[], nodo: NodoInvocacion, 
  * como cualquier cambio al estado de Remand). Otros subcomandos: null (opaco).
  */
 function efectosRemandCli(t: string[], origen: string): Efecto[] | null {
+  const leer = (que: string): Efecto[] => [{ accion: 'run', objeto: { clase: 'desconocido' }, detalle: `log:remand ${que}`, origen }];
+  // Instalar, desinstalar o cambiar la política de Remand es cosa de la persona, no del agente:
+  // `remand uninstall` apaga la guardia, y `remand init` desde un `remand` falso del PATH
+  // dejaría los hooks apuntando a otro binario.
+  if (t[0] === 'uninstall' || t[0] === 'desinstalar') return [{ accion: 'bypass_guard', objeto: { clase: 'config_agente' }, detalle: `remand ${t[0]} removes Remand's hooks`, origen }];
+  if (t[0] === 'init' || t[0] === 'install') return [{ accion: 'write', objeto: { clase: 'config_agente', ruta: 'agent and git hooks' }, detalle: `remand ${t[0]} rewrites the agent and git hooks`, origen }];
+  if (t[0] === 'policy' && (t[1] === 'init' || t.includes('--force'))) return [{ accion: 'write', objeto: { clase: 'estado_remand', ruta: 'policy' }, detalle: 'remand policy init writes the local policy', origen }];
+  if (t[0] === 'doctor' || t[0] === 'estado' || t[0] === 'status' || t[0] === 'version' || t[0] === '--version' || t[0] === 'help' || t[0] === '--help' || t[0] === 'managed-settings' || t[0] === 'git-guard') return leer(t[0]);
   if (t[0] !== 'deshacer') return null;
   const sub = t[1];
   if (!sub || sub === 'lista' || sub === 'ver' || sub === 'ayuda' || sub === '--help') return [{ accion: 'run', objeto: { clase: 'desconocido' }, detalle: 'log:reins-hook deshacer', origen }];

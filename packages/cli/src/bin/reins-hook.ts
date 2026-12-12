@@ -22,7 +22,16 @@ import {
   restaurarRespaldo,
   verificarRespaldo,
 } from '@remand/deshacer';
-import { appVersion } from '@remand/motor/version';
+import { versionRemand } from '../version.js';
+import type * as Comandos from '../comandos.js';
+import { buscarComando, listarComandos, listarIntegraciones } from '../registro.js';
+
+/** Los comandos de instalación se cargan sólo cuando se usan: `remand pre` queda liviano. */
+async function comandos(): Promise<typeof Comandos> {
+  const m = await import('../comandos.js');
+  await import('../extensiones.js');
+  return m;
+}
 import {
   appendAudit,
   findDecisionByToolUseId,
@@ -68,12 +77,34 @@ async function main(): Promise<void> {
     case 'flush':
       await runFlush(args.slice(1));
       return;
+    case 'init':
+      process.exit((await comandos()).comandoInit(args.slice(1)));
+    case 'doctor':
+      process.exit((await comandos()).comandoDoctor(args.slice(1)));
+    case 'estado':
+    case 'status':
+      process.exit((await comandos()).comandoEstado(args.slice(1)));
+    case 'git-guard':
+      process.exit((await comandos()).comandoGitGuard(args.slice(1)));
+    case 'managed-settings':
+    case 'gestionada':
+      process.exit((await comandos()).comandoGestionada(args.slice(1)));
     case 'install':
-      await runInstall(args.slice(1));
+    case 'instalar':
+      // `remand install <agente>` (claude, opencode, cursor, codex...); sin agente = Claude Code (0.5.x).
+      if (args[1] && !args[1].startsWith('-') && args[1] !== 'claude' && args[1] !== 'claude-code') {
+        process.exit((await comandos()).comandoInstalarAgente(args[1], args.slice(2)));
+      }
+      await runInstall(args[1] && !args[1].startsWith('-') ? args.slice(2) : args.slice(1));
       return;
     case 'uninstall':
-      runUninstall(args.slice(1));
-      return;
+    case 'desinstalar':
+      // `--settings <ruta>`: sólo ese archivo de Claude Code, como en 0.5.x.
+      if (args.includes('--settings')) {
+        runUninstall(args.slice(1));
+        return;
+      }
+      process.exit((await comandos()).comandoDesinstalar(args.slice(1)));
     case 'deshacer':
     case 'undo':
       runDeshacer(args.slice(1));
@@ -81,17 +112,23 @@ async function main(): Promise<void> {
     case 'version':
     case '--version':
     case '-v':
-      writeStdout(`reins-hook ${appVersion()}\n`);
+      writeStdout(`remand ${versionRemand()}\n`);
       return;
     case 'help':
     case '--help':
     case '-h':
+      await comandos();
       printHelp();
       return;
-    default:
-      writeStderr(`reins-hook: unknown command '${command}'\n\n`);
+    default: {
+      // Comandos que agregan otros paquetes (remand boveda, remand sandbox...).
+      await comandos();
+      const extra = buscarComando(command);
+      if (extra) process.exit(await extra.ejecutar(args.slice(1)));
+      writeStderr(`remand: comando desconocido '${command}'\n\n`);
       printHelp(2);
       process.exit(2);
+    }
   }
 }
 
@@ -273,7 +310,7 @@ function deshacerAntes(
   if (resultado.estado === 'creado' && resultado.manifiesto) {
     const id = resultado.manifiesto.id;
     // El id viaja en el motivo para que el humano (o el agente) sepa cómo deshacer.
-    const nota = `undo snapshot ${id} (restore with: reins-hook deshacer ${id})`;
+    const nota = `undo snapshot ${id} (restore with: remand deshacer ${id})`;
     return { decision: { ...decision, reason: decision.reason ? `${decision.reason} [${nota}]` : nota }, snapshotId: id };
   }
   if (resultado.estado === 'limite') return { decision: escalarSinRespaldo(decision, config.alFallar, 'deshacer.limite', resultado.motivo ?? 'undo snapshot too large') };
@@ -670,12 +707,12 @@ function runDeshacer(args: string[]): void {
         const comando = m.meta.motivo ? `(${m.meta.motivo})` : m.meta.comando.replace(/\s+/g, ' ').slice(0, 70);
         writeStdout(`  ${m.id}  ${new Date(m.creado).toLocaleString()}  ${m.archivos.length} ruta(s), ${tam(m.bytes)}${git}  ${m.meta.herramienta}: ${comando}\n`);
       }
-      writeStdout(`\nVer detalle: reins-hook deshacer ver <id>    Restaurar: reins-hook deshacer <id>\n`);
+      writeStdout(`\nVer detalle: remand deshacer ver <id>    Restaurar: remand deshacer <id>\n`);
       process.exit(0);
     }
     if (sub === 'ver' || sub === 'show') {
       const id = resto[1];
-      if (!id) throw new Error('falta el id: reins-hook deshacer ver <id>');
+      if (!id) throw new Error('falta el id: remand deshacer ver <id>');
       const m = leerManifiesto(raiz, id);
       const problemas = verificarRespaldo(raiz, m);
       writeStdout(`Respaldo ${m.id}\n  creado:      ${m.creado}\n  herramienta: ${m.meta.herramienta} (${m.meta.agente}, cliente ${m.meta.cliente})\n  comando:     ${m.meta.comando}\n  cwd:         ${m.meta.cwd}\n`);
@@ -711,59 +748,72 @@ function runDeshacer(args: string[]): void {
     if (!id || !idValido(id)) throw new Error(`subcomando o id desconocido '${id ?? sub}'\n${AYUDA_DESHACER}`);
     const r = restaurarRespaldo(raiz, id, configDeshacer());
     writeStdout(`Restaurado ${id}.\n`);
-    if (r.previo) writeStdout(`  El estado anterior quedó en ${r.previo.id} (para volver: reins-hook deshacer ${r.previo.id})\n`);
+    if (r.previo) writeStdout(`  El estado anterior quedó en ${r.previo.id} (para volver: remand deshacer ${r.previo.id})\n`);
     for (const ruta of r.restaurados) writeStdout(`  restaurado: ${ruta}\n`);
     for (const nota of r.notas) writeStdout(`  ${nota}\n`);
     process.exit(0);
   } catch (error) {
-    writeStderr(`reins-hook deshacer: ${message(error)}\n`);
+    writeStderr(`remand deshacer: ${message(error)}\n`);
     process.exit(2);
   }
 }
 
 const AYUDA_DESHACER = `Uso:
-  reins-hook deshacer lista                       Respaldos del proyecto
-  reins-hook deshacer ver <id>                    Qué contiene un respaldo y si está intacto
-  reins-hook deshacer <id>                        Restaurar (antes respalda el estado actual)
-  reins-hook deshacer limpiar [--mas-viejos-que 7d] [--dejar N] [--todo]
+  remand deshacer lista                       Respaldos del proyecto
+  remand deshacer ver <id>                    Qué contiene un respaldo y si está intacto
+  remand deshacer <id>                        Restaurar (antes respalda el estado actual)
+  remand deshacer limpiar [--mas-viejos-que 7d] [--dejar N] [--todo]
 Opción: --dir <ruta> para otro proyecto (por defecto, el actual).
 `;
 
 function printHelp(exitCode = 0): void {
-  const text = `reins-hook ${appVersion()}
+  const extras = listarComandos().map((c) => `  remand ${c.nombre.padEnd(30)} ${c.resumen}\n`).join('');
+  const text = `remand ${versionRemand()} — capa de seguridad para agentes de código
 
-Usage:
-  reins-hook [pre]                 Evaluate a PreToolUse payload from stdin
-  reins-hook post                  Record a PostToolUse observation
-  reins-hook install [--user]      Install PreToolUse/PostToolUse into .claude/settings.json
-  reins-hook uninstall [--user]    Remove only Reins hook entries
-  reins-hook policy init|verify|show|path
-  reins-hook audit verify|tail|path
-  reins-hook flush --url URL [--key KEY]
-  reins-hook deshacer lista|ver <id>|<id>|limpiar [--mas-viejos-que 7d]
-  reins-hook version
+Instalar y revisar:
+  remand init [--usuario] [--solo a,b] [--sin-git]   Detecta agentes, instala hooks, política y git-guard
+  remand doctor [--json]           Verifica cada capa (prueba el hook en vivo); exit 1 si hay problemas
+  remand estado [--json]           Resumen rápido de qué está activo (alias: status)
+  remand uninstall [--todo]        Quita lo que instaló init (--todo: también lo global)
+  remand install <agente>          Instala un agente: claude (por defecto), opencode${listarIntegracionesTexto()}
+  remand managed-settings          Guía para la configuración gestionada de Claude Code
+  remand git-guard pre-push|pre-commit   Lo llaman los hooks de git
 
-Environment:
-  REINS_HOME                   Override ~/.remand
-  REINS_POLICY_PATH            Override the policy snapshot path
-  REINS_AUDIT_PATH             Override the WAL path
-  REINS_ENV=production         Fail closed on an invalid/missing policy
-  REINS_REQUIRE_POLICY=1       Fail closed on an invalid/missing policy
-  REINS_HOOK_DEADLINE_MS       Evaluation deadline (default: 1500)
-  REMAND_DESHACER=0            Turn off undo snapshots
-  REMAND_DESHACER_MAX_MB       Max size of one snapshot (default: 200); above it the action asks
-  REMAND_DESHACER_AL_FALLAR    ask (default) or deny when a snapshot cannot be taken
+Deshacer:
+  remand deshacer lista|ver <id>|<id>|limpiar [--mas-viejos-que 7d]
 
-Contract:
-  allow  exit 0, no output
-  ask    exit 0, hookSpecificOutput.permissionDecision="ask"
-  deny   exit 2, reason on stderr
+Hook y auditoría:
+  remand [pre]                     Evalúa un payload PreToolUse por stdin
+  remand post                      Registra un PostToolUse
+  remand policy init|verify|show|path
+  remand audit verify|tail|path
+  remand flush --url URL [--key KEY]
+  remand install --settings <ruta> | remand uninstall --settings <ruta>   (Claude Code, como en 0.5.x)
+  remand version
+${extras ? `\nOtros:\n${extras}` : ''}
+Variables:
+  REINS_HOME                   Carpeta de estado (por defecto ~/.remand)
+  REINS_POLICY_PATH            Ruta de la política
+  REINS_AUDIT_PATH             Ruta del WAL de auditoría
+  REINS_ENV=production         Falla cerrado sin política válida
+  REINS_HOOK_DEADLINE_MS       Límite de evaluación (por defecto 1500)
+  REMAND_DESHACER=0            Apaga los respaldos de deshacer
+  REMAND_DESHACER_MAX_MB       Tamaño máximo de un respaldo (200); por encima, pregunta
+  REMAND_DESHACER_AL_FALLAR    ask (por defecto) o deny si no se puede respaldar
+  REMAND_GIT_CONFIRMAR=1       Confirmación humana para git-guard (nunca desde el agente)
 
-Unknown errors, malformed JSON, empty stdin, and timeouts deny (fail-closed).
+Contrato del hook: allow = exit 0; ask = exit 0 con permissionDecision "ask";
+deny = exit 2 con el motivo en stderr. Errores, JSON roto o timeouts: deny.
+\`reins-hook\` sigue funcionando como alias de \`remand\`.
 `;
   if (exitCode === 0) writeStdout(text);
   else writeStderr(text);
   process.exit(exitCode);
+}
+
+function listarIntegracionesTexto(): string {
+  const otros = listarIntegraciones().filter((i) => i.instalar && i.id !== 'claude-code' && i.id !== 'opencode');
+  return otros.length ? `, ${otros.map((i) => i.id).join(', ')}` : '';
 }
 
 function flagValue(args: string[], flag: string): string | undefined {

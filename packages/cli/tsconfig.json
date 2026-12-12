@@ -16,6 +16,9 @@
     },
     {
       "path": "../hook-claude"
+    },
+    {
+      "path": "../git-guard"
     }
   ]
 }

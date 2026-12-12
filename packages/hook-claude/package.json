@@ -1,6 +1,6 @@
 {
   "name": "@remand/hook-claude",
-  "version": "0.5.7",
+  "version": "0.6.0",
   "type": "module",
   "license": "MIT",
   "private": true,
@@ -12,7 +12,7 @@
     "build"
   ],
   "dependencies": {
-    "@remand/motor": "0.5.7"
+    "@remand/motor": "0.6.0"
   },
   "scripts": {
     "build": "tsc -b"

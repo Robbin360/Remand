@@ -27,8 +27,36 @@ export interface UninstallResult {
 
 type Settings = Record<string, unknown>;
 
+export interface InstallPlan {
+  settingsPath: string;
+  preCommand: string;
+  postCommand: string;
+  /** Texto actual del archivo (null si no existe). */
+  before: string | null;
+  /** Lo que se escribiría. */
+  settings: Settings;
+  /** true si escribir cambiaría el contenido (se ignora el formato). */
+  changes: boolean;
+}
+
+/** Calcula la instalación sin escribir: sirve para respaldar antes y para saber si es un no-op. */
+export function planInstallHook(options: InstallOptions = {}): InstallPlan {
+  const settingsPath = resolveSettingsPath(options);
+  const before = fs.existsSync(settingsPath) ? fs.readFileSync(settingsPath, 'utf8') : null;
+  const previous = before === null ? null : JSON.stringify(readSettings(settingsPath));
+  const result = buildInstalledSettings(settingsPath);
+  return { ...result, before, changes: previous !== JSON.stringify(result.settings) };
+}
+
 export function installHook(options: InstallOptions = {}): InstallResult {
   const settingsPath = resolveSettingsPath(options);
+  const { preCommand, postCommand, settings } = buildInstalledSettings(settingsPath);
+  if (options.print) return { settingsPath, preCommand, postCommand, written: false };
+  writeSettingsAtomic(settingsPath, settings);
+  return { settingsPath, preCommand, postCommand, written: true };
+}
+
+function buildInstalledSettings(settingsPath: string): { settingsPath: string; preCommand: string; postCommand: string; settings: Settings } {
   const preCommand = hookCommand('pre');
   const postCommand = hookCommand('post');
   const settings = fs.existsSync(settingsPath) ? readSettings(settingsPath) : {};
@@ -40,10 +68,25 @@ export function installHook(options: InstallOptions = {}): InstallResult {
   hooks.PreToolUse = mergeHookEvent(hooks.PreToolUse, preCommand, 'block');
   hooks.PostToolUse = mergeHookEvent(hooks.PostToolUse, postCommand);
   settings.hooks = hooks;
+  return { settingsPath, preCommand, postCommand, settings };
+}
 
-  if (options.print) return { settingsPath, preCommand, postCommand, written: false };
-  writeSettingsAtomic(settingsPath, settings);
-  return { settingsPath, preCommand, postCommand, written: true };
+/** Entradas de Remand en un settings.json ya leído (para `remand doctor`). */
+export function remandHookCommands(settings: Settings): { pre: Array<{ command: string; onFailure?: string }>; post: string[] } {
+  const hooks = isRecord(settings.hooks) ? settings.hooks : {};
+  const commands = (event: unknown) =>
+    (Array.isArray(event) ? event : [])
+      .filter(isReinsEntry)
+      .flatMap((entry) => (Array.isArray((entry as Record<string, unknown>).hooks) ? ((entry as Record<string, unknown>).hooks as unknown[]) : []))
+      .filter((hook): hook is Record<string, unknown> => isRecord(hook) && typeof hook.command === 'string');
+  return {
+    pre: commands(hooks.PreToolUse).map((hook) => ({ command: String(hook.command), ...(typeof hook.onFailure === 'string' ? { onFailure: hook.onFailure } : {}) })),
+    post: commands(hooks.PostToolUse).map((hook) => String(hook.command)),
+  };
+}
+
+export function readSettingsFile(filePath: string): Settings {
+  return readSettings(filePath);
 }
 
 export function uninstallHook(options: InstallOptions = {}): UninstallResult {
@@ -104,9 +147,13 @@ function isReinsEntry(entry: unknown): boolean {
   if (entry._reins) return true;
   const hooks = entry.hooks;
   if (!Array.isArray(hooks)) return false;
-  return hooks.some(
-    (hook) => isRecord(hook) && typeof hook.command === 'string' && hook.command.includes('reins-hook')
-  );
+  return hooks.some((hook) => isRecord(hook) && typeof hook.command === 'string' && isRemandCommand(hook.command));
+}
+
+/** `.../reins-hook.js pre ...` (0.5.x) o `.../remand.js pre ...` / `remand pre ...` (0.6.x). */
+export function isRemandCommand(command: string): boolean {
+  if (command.includes('reins-hook')) return true;
+  return /(?:^|[\\/'"\s])remand(?:\.m?js)?['"]?\s+(?:pre|post)(?:\s|$)/.test(command);
 }
 
 function readSettings(filePath: string): Settings {

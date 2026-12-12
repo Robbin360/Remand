@@ -8,6 +8,9 @@
       "path": "packages/deshacer"
     },
     {
+      "path": "packages/git-guard"
+    },
+    {
       "path": "packages/hook-claude"
     },
     {
