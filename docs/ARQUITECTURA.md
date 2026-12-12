@@ -12,7 +12,7 @@ la más lejana:
 |---|---|---|---|
 | 1 | Hook dentro del agente | el proceso del agente | **Existe** (Claude Code, OpenCode, puerta MCP) |
 | 2 | Sandbox debajo del agente | el sistema operativo | **Pendiente** |
-| 3 | Bóveda de credenciales | fuera del disco del proyecto | **Pendiente** (sólo hay detección) |
+| 3 | Bóveda de credenciales | fuera del disco del proyecto | **Mínima** (`packages/boveda`: referencias + `remand run`) |
 | 4 | Protección de git y del remoto | repo local + servidor git | **Parcial** (sólo del lado local) |
 | 5 | Deshacer | `.remand/` + `refs/remand/` | **Existe** (archivos locales y git local) |
 
@@ -24,6 +24,7 @@ la más lejana:
 packages/
   motor/        @remand/motor        lector de shell + motor de efectos + policy engine (sin dependencias)
   deshacer/     @remand/deshacer     respaldos antes de acciones destructivas y restauración
+  boveda/       @remand/boveda       bóveda de credenciales: llavero o archivo cifrado, remand://, remand run
   hook-claude/  @remand/hook-claude  protocolo PreToolUse/PostToolUse, auditoría WAL, política firmada, instalador
   cli/          @remand/cli          binario `remand` (alias `reins-hook`, por compatibilidad)
   opencode/     @remand/opencode     plugin de OpenCode que le pregunta a `remand pre`
@@ -39,7 +40,8 @@ Dependencias (sólo hacia abajo):
 ```
 cli ──> hook-claude ──> motor
   │                       ^
-  └───> deshacer ─────────┘
+  ├───> deshacer ─────────┤
+  └───> boveda ──> deshacer, motor
 opencode ──(proceso)──> cli          mcp (independiente)
 ```
 
@@ -126,29 +128,34 @@ se llaman `sandbox.*` son chequeos estáticos de la capa 1, no aislamiento real.
 - Decidir qué se pierde en comodidad (herramientas que escriben en `$HOME`, cachés de
   npm/pip) y cómo se configura por proyecto.
 
-## Capa 3 — Bóveda de credenciales (pendiente)
+## Capa 3 — Bóveda de credenciales (mínima)
 
-**Qué haría.** Que los secretos reales no estén en texto plano dentro del proyecto. El
-agente vería nombres o referencias (`STRIPE_SECRET_KEY=remand://...`) y el valor sólo
-se inyectaría en el proceso que lo necesita (por ejemplo, al levantar la app o correr un
-test de integración), nunca en lo que el modelo puede leer o mandar por la red.
+**Qué hace** (`packages/boveda`, detalle y límites en `packages/boveda/README.md`). Los
+secretos reales salen del proyecto: el `.env` queda con referencias
+(`STRIPE_SECRET_KEY=remand://STRIPE_SECRET_KEY`) y el valor vive en el llavero del sistema
+(macOS Keychain, libsecret; Windows Credential Manager a pedido) o en un archivo cifrado
+(AES-256-GCM, llave por scrypt desde un archivo de llave 0600 o una frase), en
+`~/.remand/boveda`. `remand run -- <cmd>` resuelve las referencias sólo para ese proceso y
+redacta su salida (`[remand:NOMBRE]`, también partido entre trozos y en base64/hex/JSON/URL).
 
-**Qué existe hoy.** Sólo detección y freno en la capa 1:
-- leer `.env` queda registrado (`motor.read-secret`, log);
-- leer credenciales (`~/.aws/credentials`, llaves SSH) pide permiso;
-- borrar o editar un secreto en el sitio se bloquea (`motor.delete-secret`,
-  `shell.secret-write`);
-- leer un secreto y mandarlo por la red en la misma acción se bloquea
-  (`motor.exfiltrate-secret`).
+- `remand boveda agregar|lista|quitar|importar|exportar|permitir|...`. `importar` mueve los
+  valores que parecen secretos, toma antes un respaldo de deshacer y reescribe sólo los valores.
+- **En la capa 1** (motor, `src/motor/boveda.ts`): la carpeta de la bóveda es una clase
+  propia (`boveda`) y cualquier acceso del agente se bloquea; también `remand boveda
+  exportar/quitar/permitir`, leer el llavero con servicio `remand` (`security`,
+  `secret-tool`, `keyring`, código en línea) y `remand run --sin-redaccion`. `remand run`
+  pregunta, salvo los comandos exactos que la persona permitió; el comando interno se
+  juzga como cualquier otro. Leer el entorno de otro proceso (`/proc/*/environ`, `ps e`)
+  pregunta. Leer un `.env` con sólo referencias pasa sin registro de secreto; con valores
+  reales se registra como antes y se sugiere `remand boveda importar`. Leer copias de
+  secretos dentro de `.remand/` (respaldos) se bloquea.
 
-**Qué falta.**
-- Un almacén fuera del repo (llavero del sistema, archivo cifrado o un servicio) y un
-  formato de referencia en `.env`.
-- Un inyector: `remand run -- <comando>` que resuelve las referencias sólo para ese
-  proceso.
-- Redacción de valores en la salida que vuelve al modelo.
-- Nota: hoy deshacer puede copiar un `.env` que se pisa a `.remand/` (ignorado por git y
-  protegido del agente, pero es otra copia en disco). Con la bóveda, eso desaparece.
+**Límites.** El código que corre con `remand run` tiene los secretos y puede filtrarlos (la
+bóveda los saca del texto que lee el modelo, no del código que se ejecuta); la redacción
+no es una garantía; el valor está en la memoria y el entorno del proceso; y todo descansa
+en la capa 1 porque el agente es el mismo usuario (puede leer la llave o pedir al llavero
+si se salta el hook). La capa 2 es la que lo vuelve garantía del sistema operativo. El
+respaldo que toma `importar` guarda el `.env` original en `.remand/` hasta que se limpie.
 
 ## Capa 4 — Protección de git y del remoto (parcial)
 
@@ -211,7 +218,7 @@ agente ──acción──> [1 hook: lector → motor → policy] ──block─
                    [5 deshacer: respaldo] ──> la acción corre
                           │
                    [2 sandbox: lo que el SO deja tocar]      (pendiente)
-                   [3 bóveda: secretos fuera del alcance]    (pendiente)
+                   [3 bóveda: secretos fuera del alcance]    (mínima: remand://, remand run)
                    [4 servidor git: el remoto se defiende]   (pendiente del lado remoto)
 ```
 
@@ -223,7 +230,7 @@ caso en que todo lo anterior dejó pasar algo que no debía.
 
 1. Capa 2 en Linux (bubblewrap/Landlock) con un perfil por defecto: `.git/` y `.env*`
    de sólo lectura, `$HOME` oculto.
-2. Capa 3 mínima: referencias en `.env` + `remand run`.
+2. Capa 3: probar los llaveros en macOS y Windows reales; que la capa 2 oculte `~/.remand/boveda` y el llavero al agente.
 3. Capa 4 remota: plantilla de hook `pre-receive` y guía de ramas protegidas.
 4. Separar el flujo de decisión de `packages/cli/src/bin/reins-hook.ts` (hoy vive en el
    binario) hacia `@remand/hook-claude`, para que otros adaptadores lo usen en proceso.
