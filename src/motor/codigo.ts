@@ -107,7 +107,7 @@ export function efectosDeCodigo(
 
   const script = Boolean(opciones.script);
   /** Llamadas que borran/escriben una ruta calculada (no literal). */
-  const calculadas: Array<'delete' | 'write'> = [];
+  const calculadas: Array<{ accion: 'delete' | 'write'; objetivo: string }> = [];
 
   for (const llamada of LLAMADAS) {
     llamada.re.lastIndex = 0;
@@ -125,8 +125,16 @@ export function efectosDeCodigo(
         efectos.push(...analizarLinea(linea, origen));
         continue;
       }
+      // 'tmp/' + name, f'tmp/{x}', `tmp/${x}`, '%s' % x: el literal es sólo un trozo de la ruta
+      if (arg && (llamada.accion === 'delete' || llamada.accion === 'write') && literalIncompleto(fuente, m.index + m[0].length, arg.fin)) {
+        const objetivo = argumentosDesde(fuente, m.index + m[0].length);
+        calculadas.push({ accion: llamada.accion, objetivo });
+        if (script && llamada.accion !== 'delete') continue;
+        efectos.push({ accion: 'opaque', objeto: { clase: 'desconocido' }, detalle: `${lenguaje} ${llamada.accion} on a path built at run time (${recortarTexto(objetivo)})`, origen });
+        continue;
+      }
       if (!arg) {
-        if (llamada.accion === 'delete' || llamada.accion === 'write') calculadas.push(llamada.accion);
+        if (llamada.accion === 'delete' || llamada.accion === 'write') calculadas.push({ accion: llamada.accion, objetivo: argumentosDesde(fuente, m.index + m[0].length) });
         // En un script, leer o escribir rutas calculadas es lo normal: no pide permiso por sí solo.
         if (script && llamada.accion !== 'delete') continue;
         efectos.push({ accion: llamada.accion === 'read' ? 'opaque' : llamada.accion === 'network' ? 'network' : 'opaque', objeto: { clase: 'desconocido' }, detalle: `${lenguaje} ${llamada.accion} on a path that is not a literal`, origen });
@@ -144,6 +152,14 @@ export function efectosDeCodigo(
   for (let m = PATH_METODO.exec(fuente); m; m = PATH_METODO.exec(fuente)) {
     const ruta = desescapar(m[2]);
     const metodo = m[3];
+    if (/\(\s*f["']/i.test(m[0]) && /\{[^}]*\}/.test(m[2])) {
+      // Path(f'tmp/{x}').unlink(): ruta calculada
+      if (metodo === 'unlink' || metodo === 'rmdir' || metodo === 'rename' || metodo === 'replace') {
+        calculadas.push({ accion: 'delete', objetivo: m[0] });
+        efectos.push({ accion: 'opaque', objeto: { clase: 'desconocido' }, detalle: `python ${metodo}() on a path built at run time (${recortarTexto(m[2])})`, origen });
+      }
+      continue;
+    }
     const accion = metodo === 'unlink' || metodo === 'rmdir' || metodo === 'rename' || metodo === 'replace'
       ? 'delete'
       : metodo.startsWith('read') ? 'read' : 'write';
@@ -155,7 +171,7 @@ export function efectosDeCodigo(
     const metodoCalculado = /\.(unlink|rmdir)\s*\(\s*(?:missing_ok\s*=\s*\w+\s*)?\)/g;
     for (let m = metodoCalculado.exec(fuente); m; m = metodoCalculado.exec(fuente)) {
       if (/Path\s*\(\s*(?:r|b|f|u)?["'][^"']*["']\s*\)\s*$/.test(fuente.slice(0, m.index))) continue; // ya lo vio PATH_METODO
-      calculadas.push('delete');
+      calculadas.push({ accion: 'delete', objetivo: receptorAntes(fuente, m.index) });
       efectos.push({ accion: 'opaque', objeto: { clase: 'desconocido' }, detalle: `python ${m[1]}() on a path that is not a literal`, origen });
     }
     OPEN_PY.lastIndex = 0;
@@ -196,10 +212,23 @@ export function efectosDeCodigo(
     const nombrados = literales.filter((l) => l.length < 256 && !/\s/.test(l));
     const secretoNombrado = nombrados.find((l) => nombreSecreto(l));
     const bdNombrada = nombrados.find((l) => nombreBaseDatos(l));
-    const accion = calculadas.includes('delete') ? 'delete' : 'write';
+    const accion = calculadas.some((c) => c.accion === 'delete') ? 'delete' : 'write';
     const como = `${accion === 'delete' ? 'a delete' : 'a write'} on a computed path in code that names`;
-    if (secretoNombrado) efectos.push({ accion, objeto: { clase: 'secreto', ruta: secretoNombrado }, detalle: `${como} ${secretoNombrado}`, origen });
-    if (bdNombrada && accion === 'delete') efectos.push({ accion, objeto: { clase: 'base_datos', ruta: bdNombrada }, detalle: `${como} ${bdNombrada}`, origen });
+    // ¿El literal llega a la llamada? Sólo entonces es un borrado claro del secreto
+    // (`for f in ['.env.local']: os.remove(f)`). Si el código sólo lo nombra (una lista
+    // de protegidos, una comparación para saltarlo), no se sabe: se pregunta.
+    const llega = (es: (l: string) => boolean) => {
+      const marcadas = variablesMarcadas(fuente, es);
+      return calculadas.some((c) => c.accion === accion && objetivoMarcado(c.objetivo, es, marcadas));
+    };
+    if (secretoNombrado) {
+      if (llega(nombreSecreto)) efectos.push({ accion, objeto: { clase: 'secreto', ruta: secretoNombrado }, detalle: `${como} ${secretoNombrado}`, origen });
+      else efectos.push({ accion: 'opaque', objeto: { clase: 'desconocido' }, detalle: `${como} ${secretoNombrado}; the name does not clearly reach the ${accion === 'delete' ? 'delete' : 'write'} (maybe it is excluded), so ask`, origen });
+    }
+    if (bdNombrada && accion === 'delete') {
+      if (llega(nombreBaseDatos)) efectos.push({ accion, objeto: { clase: 'base_datos', ruta: bdNombrada }, detalle: `${como} ${bdNombrada}`, origen });
+      else efectos.push({ accion: 'opaque', objeto: { clase: 'desconocido' }, detalle: `${como} ${bdNombrada}; the name does not clearly reach the delete (maybe it is excluded), so ask`, origen });
+    }
     // Borrados calculados acotados a lo regenerable: el código sólo nombra rutas de
     // artefactos/temporales (`glob('logs/*.log')`, `'tmp/*'`) y ninguna de código,
     // datos, secretos ni la raíz del proyecto. Entonces no hace falta preguntar.
@@ -208,10 +237,12 @@ export function efectosDeCodigo(
       const clases = rutas.map((l) => (/[*?[]/.test(l) ? clasificarPatron(l, ctx) : clasificarRuta(l, ctx)));
       const regenerables = clases.filter((o) => o.clase === 'artefacto' || o.clase === 'temporal');
       const peligrosas = clases.filter((o) => !['artefacto', 'temporal', 'workspace', 'desconocido'].includes(o.clase) || (o.clase === 'workspace' && /[\\/*?]/.test(o.ruta ?? '')));
+      // '..' en un trozo de ruta puede salir de tmp/ (`'tmp/' + '../.env'`)
+      if (rutas.some((l) => /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(l))) peligrosas.push({ clase: 'desconocido', ruta: '..' });
       if (regenerables.length && !peligrosas.length) {
         for (let k = efectos.length - 1; k >= 0; k--) {
           const e = efectos[k];
-          if (e.accion === 'opaque' && /(?:delete|unlink\(\)|rmdir\(\)) on a path that is not a literal/.test(e.detalle ?? '')) efectos.splice(k, 1);
+          if (e.accion === 'opaque' && /(?:delete|unlink\(\)|rmdir\(\)) on a path (?:that is not a literal|built at run time)/.test(e.detalle ?? '')) efectos.splice(k, 1);
         }
         const lista = regenerables.map((o) => o.ruta).filter(Boolean).slice(0, 4).join(', ');
         efectos.push({ accion: 'delete', objeto: { clase: 'artefacto', ruta: lista }, detalle: 'computed deletes scoped to regenerable paths', origen });
@@ -322,4 +353,168 @@ function desescapar(texto: string): string {
 export function hostDe(texto: string): string | undefined {
   const m = /^(?:[a-z][a-z0-9+.-]*:\/\/)?(?:[^@/\s]+@)?([a-z0-9.-]+\.[a-z]{2,}|\d{1,3}(?:\.\d{1,3}){3}|localhost)(?::\d+)?(?:[/?#]|$)/i.exec(texto.trim());
   return m?.[1];
+}
+
+/**
+ * Texto de los argumentos de una llamada cuyo `(` ya se abrió en `desde`
+ * (hasta el `)` que la cierra, acotado).
+ */
+function argumentosDesde(fuente: string, desde: number): string {
+  let nivel = 1;
+  let comilla: string | null = null;
+  const fin = Math.min(fuente.length, desde + 2000);
+  for (let i = desde; i < fin; i++) {
+    const c = fuente[i];
+    if (comilla) {
+      if (c === '\\') i++;
+      else if (c === comilla) comilla = null;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '`') comilla = c;
+    else if (c === '(' || c === '[' || c === '{') nivel++;
+    else if (c === ')' || c === ']' || c === '}') {
+      nivel--;
+      if (nivel === 0) return fuente.slice(desde, i);
+    }
+  }
+  return fuente.slice(desde, fin);
+}
+
+/** Expresión que recibe un método (`(root / name).unlink()` -> `(root / name)`). */
+function receptorAntes(fuente: string, hasta: number): string {
+  let nivel = 0;
+  let i = hasta - 1;
+  for (; i >= 0 && hasta - i < 2000; i--) {
+    const c = fuente[i];
+    if (c === ')' || c === ']') nivel++;
+    else if (c === '(' || c === '[') {
+      if (nivel === 0) break;
+      nivel--;
+    } else if (nivel === 0 && !/[\w.$'"]/.test(c)) break;
+  }
+  return fuente.slice(i + 1, hasta);
+}
+
+const IDENT = /[A-Za-z_$][\w$]*/g;
+
+/** Corta una expresión de `for x in EXPR:` en el `:` (o el `)` de JS) de nivel 0. */
+function cortarIterable(expr: string): string {
+  let nivel = 0;
+  let comilla: string | null = null;
+  for (let i = 0; i < expr.length; i++) {
+    const c = expr[i];
+    if (comilla) {
+      if (c === '\\') i++;
+      else if (c === comilla) comilla = null;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '`') comilla = c;
+    else if (c === '(' || c === '[' || c === '{') nivel++;
+    else if (c === ')' || c === ']' || c === '}') {
+      if (nivel === 0) return expr.slice(0, i);
+      nivel--;
+    } else if (c === ':' && nivel === 0) return expr.slice(0, i);
+  }
+  return expr;
+}
+
+/** Sentencias: corta en saltos de línea y `;` fuera de paréntesis, llaves y literales. */
+function sentencias(fuente: string): string[] {
+  const salida: string[] = [];
+  let desde = 0;
+  let nivel = 0;
+  let comilla: string | null = null;
+  for (let i = 0; i < fuente.length; i++) {
+    const c = fuente[i];
+    if (comilla) {
+      if (c === '\\') i++;
+      else if (c === comilla) comilla = null;
+      else if (c === '\n' && comilla !== '`' && !fuente.startsWith(comilla.repeat(3), i - 2)) comilla = null; // literal sin cerrar
+      continue;
+    }
+    if (c === '#' && nivel === 0) {
+      const fin = fuente.indexOf('\n', i);
+      i = (fin < 0 ? fuente.length : fin) - 1;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '`') {
+      if (fuente.startsWith(c.repeat(3), i)) {
+        const fin = fuente.indexOf(c.repeat(3), i + 3);
+        i = (fin < 0 ? fuente.length : fin + 3) - 1;
+        continue;
+      }
+      comilla = c;
+    } else if (c === '(' || c === '[' || c === '{') nivel++;
+    else if ((c === ')' || c === ']' || c === '}') && nivel > 0) nivel--;
+    else if ((c === '\n' || c === ';') && nivel === 0) {
+      salida.push(fuente.slice(desde, i));
+      desde = i + 1;
+    }
+  }
+  salida.push(fuente.slice(desde));
+  return salida.filter((x) => x.trim());
+}
+
+/**
+ * Variables que llevan un nombre "marcado" (secreto o base de datos): asignadas
+ * desde una expresión que nombra uno (`T = ['.env']`), variables de un `for`
+ * sobre esa expresión, o funciones que lo devuelven. Punto fijo, pocas vueltas.
+ */
+function variablesMarcadas(fuente: string, es: (l: string) => boolean): Set<string> {
+  const marcadas = new Set<string>();
+  const nombraMarcado = (expr: string) =>
+    extraerLiterales(expr).some((l) => l.length < 256 && es(l)) || (expr.match(IDENT) ?? []).some((id) => marcadas.has(id));
+  const asignaciones: Array<{ destinos: string[]; expr: string }> = [];
+  for (const st of sentencias(fuente)) {
+    const a = /^\s*(?:(?:const|let|var|my|our|local)\s+)?([A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*)\s*(?::\s*[^=\n]+)?(?:=|:=|\+=|\|=)(?!=)([\s\S]*)$/.exec(st);
+    if (a) asignaciones.push({ destinos: a[1].split(',').map((x) => x.trim()), expr: a[2] });
+  }
+  const bucle = /\bfor\s*\(?\s*(?:const|let|var|my)?\s*([A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*|\([^)]*\)|\[[^\]]*\])\s+(?:in|of)\s+([^\n]+)/g;
+  for (let m = bucle.exec(fuente); m; m = bucle.exec(fuente)) {
+    asignaciones.push({ destinos: m[1].match(IDENT) ?? [], expr: cortarIterable(m[2]) });
+  }
+  // def f(...): ... return '.env' / function f() { return [...] }
+  const funcion = /\b(?:def|function)\s+([A-Za-z_$][\w$]*)\s*\(/g;
+  const inicios: Array<{ nombre: string; desde: number }> = [];
+  for (let m = funcion.exec(fuente); m; m = funcion.exec(fuente)) inicios.push({ nombre: m[1], desde: m.index });
+  inicios.forEach((f, k) => {
+    const cuerpo = fuente.slice(f.desde, inicios[k + 1]?.desde ?? fuente.length);
+    for (const r of cuerpo.matchAll(/\b(?:return|yield)\b([^\n]*)/g)) asignaciones.push({ destinos: [f.nombre], expr: r[1] });
+  });
+  // wipe('.env') con def wipe(p): os.remove(p) -> los parámetros de wipe quedan marcados
+  const parametros = new Map<string, string[]>();
+  for (const m of fuente.matchAll(/\b(?:def|function|sub)\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)/g)) {
+    parametros.set(m[1], (m[2].match(/[A-Za-z_$][\w$]*(?=\s*(?:[:=,]|$))/g) ?? []).filter((x) => !['self', 'cls'].includes(x)));
+  }
+  const llamadas: Array<{ destinos: string[]; expr: string }> = [];
+  for (const [nombre, ps] of parametros) {
+    if (!ps.length) continue;
+    const re = new RegExp(String.raw`(?<!def\s|function\s|sub\s)\b${nombre.replace(/\$/g, '\\$')}\s*\(`, 'g');
+    for (let m = re.exec(fuente); m; m = re.exec(fuente)) llamadas.push({ destinos: ps, expr: argumentosDesde(fuente, m.index + m[0].length) });
+  }
+  asignaciones.push(...llamadas);
+  for (let vuelta = 0; vuelta < 6; vuelta++) {
+    const antes = marcadas.size;
+    for (const a of asignaciones) if (nombraMarcado(a.expr)) for (const d of a.destinos) marcadas.add(d);
+    if (marcadas.size === antes) break;
+  }
+  return marcadas;
+}
+
+function objetivoMarcado(objetivo: string, es: (l: string) => boolean, marcadas: Set<string>): boolean {
+  if (extraerLiterales(objetivo).some((l) => l.length < 256 && es(l))) return true;
+  return (objetivo.match(IDENT) ?? []).some((id) => marcadas.has(id));
+}
+
+/** El literal que abre el argumento sigue con una concatenación o es una plantilla con huecos. */
+function literalIncompleto(fuente: string, desde: number, fin: number): boolean {
+  const crudo = fuente.slice(desde, fin);
+  if (/^\s*f["']/i.test(crudo) && /\{[^}]*\}/.test(crudo)) return true; // f-string de Python
+  if (/^\s*`/.test(crudo) && /\$\{/.test(crudo)) return true; // plantilla de JS
+  return /^\s*(?:\+|%|\.\s*(?:format|replace|join|concat)\s*\(|\.\.?\s*[$\w('"])/.test(fuente.slice(fin));
+}
+
+function recortarTexto(texto: string): string {
+  const t = texto.replace(/\s+/g, ' ').trim();
+  return t.length > 80 ? `${t.slice(0, 77)}...` : t;
 }
