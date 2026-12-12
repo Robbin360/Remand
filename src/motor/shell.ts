@@ -85,6 +85,19 @@ function saltarFlags(a: string[]): number {
   return i;
 }
 
+/**
+ * Builtins de la shell que sólo controlan el flujo o declaran variables: no tocan
+ * archivos ni ejecutan otros programas (lo que haya en `$(...)` o en una
+ * redirección ya es su propia invocación). `trap` se revisa aparte porque
+ * guarda un comando que corre después. `eval`, `exec`, `source` y `command` no
+ * están aquí: ejecutan código y se tratan en su sitio.
+ */
+const BUILTINS = new Set([
+  'exit', 'return', 'shift', 'local', 'readonly', 'declare', 'typeset', 'break', 'continue', 'getopts', 'let', 'unalias',
+  'times', 'logout', 'disown', 'jobs', 'bg', 'fg', 'suspend', 'dirs', 'caller', 'setopt', 'unsetopt', 'emulate',
+  'functions', 'whence', 'where', 'rehash', 'print', 'integer', 'float',
+]);
+
 const BORRAR = new Set(['rm', 'unlink', 'shred', 'srm', 'trash', 'trash-put', 'rmdir', 'rd', 'del', 'erase', 'remove-item', 'ri', 'rimraf', 'truncate']);
 const RED = new Set(['curl', 'wget', 'http', 'https', 'httpie', 'xh', 'nc', 'ncat', 'netcat', 'socat', 'telnet', 'ftp', 'sftp', 'scp', 'rsync', 'ssh', 'aria2c', 'invoke-webrequest', 'iwr', 'invoke-restmethod', 'irm']);
 const DESCARGADORES = new Set(['curl', 'wget', 'http', 'https', 'xh', 'aria2c', 'invoke-webrequest', 'iwr', 'invoke-restmethod', 'irm']);
@@ -415,6 +428,12 @@ function efectosDePrograma(
     return efectos.length ? efectos : [run()];
   }
   if (DESARROLLO.has(programa)) return [run(`log:${programa}`)];
+  if (programa === 'trap') return efectosTrap(args, ctx, origen, profundidad);
+  if (BUILTINS.has(programa)) {
+    // `let 'a[$(cmd)]'` / `declare -a x='([0]=$(cmd))'`: la aritmética de bash ejecuta lo que haya en el texto
+    if (t.some((a) => /\$\(|`/.test(a))) return [opaco(`${programa} with command text in its arguments`, origen)];
+    return [run()];
+  }
   return [opaco(`unknown program '${programa}'`, origen)];
 }
 
@@ -959,4 +978,20 @@ function citar(t: string): string {
 
 function recortar(t: string, max = 200): string {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+}
+
+/**
+ * `trap 'acción' SEÑALES`: la acción corre más tarde, así que se revisa como una
+ * línea más. `trap -p`, `trap -l`, `trap - EXIT` y `trap '' INT` no ejecutan nada.
+ */
+function efectosTrap(args: Palabra[], ctx: ContextoMotor, origen: string, profundidad: number): Efecto[] {
+  const resto = args.filter((a) => a.texto !== '--');
+  const primero = resto[0];
+  if (!primero || /^-[lp]+$/.test(primero.texto) || primero.texto === '-' || primero.texto === '') {
+    return [{ accion: 'run', objeto: { clase: 'desconocido' }, origen }];
+  }
+  if (primero.dinamica) return [opaco('trap runs a command only known at run time', origen)];
+  // `trap INT` (un solo argumento numérico o señal) restablece la señal
+  if (resto.length === 1 && /^(?:\d+|SIG\w+|[A-Z]+)$/.test(primero.texto)) return [{ accion: 'run', objeto: { clase: 'desconocido' }, origen }];
+  return efectosDeLinea(primero.texto, ctx, profundidad + 1).map((e) => ({ ...e, origen: `${origen} [trap]` }));
 }
