@@ -8,6 +8,9 @@
       "path": "packages/deshacer"
     },
     {
+      "path": "packages/boveda"
+    },
+    {
       "path": "packages/hook-claude"
     },
     {

@@ -8,6 +8,7 @@
   "workspaces": [
     "packages/motor",
     "packages/deshacer",
+    "packages/boveda",
     "packages/hook-claude",
     "packages/cli",
     "packages/opencode",

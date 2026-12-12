@@ -78,6 +78,16 @@ async function main(): Promise<void> {
     case 'undo':
       runDeshacer(args.slice(1));
       return;
+    case 'boveda':
+    case 'vault': {
+      // import dinámico: el hook (`remand pre`) no carga la bóveda y su latencia no cambia
+      const { cliBoveda } = await import('@remand/boveda/cli');
+      process.exit(await cliBoveda(args.slice(1)));
+    }
+    case 'run': {
+      const { cliRun } = await import('@remand/boveda/cli');
+      process.exit(await cliRun(args.slice(1)));
+    }
     case 'version':
     case '--version':
     case '-v':
@@ -741,6 +751,8 @@ Usage:
   reins-hook audit verify|tail|path
   reins-hook flush --url URL [--key KEY]
   reins-hook deshacer lista|ver <id>|<id>|limpiar [--mas-viejos-que 7d]
+  reins-hook boveda iniciar|estado|lista|agregar|quitar|importar|exportar|permitir|permitidos
+  reins-hook run [--env-file F] -- <cmd> [args]   Run <cmd> with remand:// references resolved (output redacted)
   reins-hook version
 
 Environment:
@@ -753,6 +765,8 @@ Environment:
   REMAND_DESHACER=0            Turn off undo snapshots
   REMAND_DESHACER_MAX_MB       Max size of one snapshot (default: 200); above it the action asks
   REMAND_DESHACER_AL_FALLAR    ask (default) or deny when a snapshot cannot be taken
+  REMAND_BOVEDA_DIR            Credential vault folder (default: ~/.remand/boveda)
+  REMAND_BOVEDA_LLAVE          Key file of the encrypted-file vault (default: <vault>/llave)
 
 Contract:
   allow  exit 0, no output
