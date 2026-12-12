@@ -1,0 +1,97 @@
+{
+  "n": 25,
+  "node": "v22.23.5",
+  "plataforma": "linux arm64",
+  "filas": [
+    {
+      "caso": "no-op (ls -la)",
+      "deshacer": false,
+      "hookP50": 10.39,
+      "hookP95": 11.18,
+      "totalP50": 86.13162299999999,
+      "totalP95": 98.25359800000001,
+      "respaldos": 0
+    },
+    {
+      "caso": "no-op (ls -la)",
+      "deshacer": true,
+      "hookP50": 11.24,
+      "hookP95": 11.84,
+      "totalP50": 88.34827600000017,
+      "totalP95": 95.31136500000048,
+      "respaldos": 0
+    },
+    {
+      "caso": "no-op (npm test)",
+      "deshacer": false,
+      "hookP50": 10.37,
+      "hookP95": 10.71,
+      "totalP50": 86.55588200000057,
+      "totalP95": 93.91230700000051,
+      "respaldos": 0
+    },
+    {
+      "caso": "no-op (npm test)",
+      "deshacer": true,
+      "hookP50": 11.16,
+      "hookP95": 11.9,
+      "totalP50": 86.71513400000003,
+      "totalP95": 93.2002849999999,
+      "respaldos": 0
+    },
+    {
+      "caso": "rm archivo chico (4 KB)",
+      "deshacer": false,
+      "hookP50": 12.4,
+      "hookP95": 13.2,
+      "totalP50": 87.90240600000106,
+      "totalP95": 93.5738190000011,
+      "respaldos": 0
+    },
+    {
+      "caso": "rm archivo chico (4 KB)",
+      "deshacer": true,
+      "hookP50": 16.88,
+      "hookP95": 17.41,
+      "totalP50": 91.35594499999934,
+      "totalP95": 96.39597200000026,
+      "respaldos": 25
+    },
+    {
+      "caso": "Write sobre archivo existente",
+      "deshacer": false,
+      "hookP50": 6.8,
+      "hookP95": 7.39,
+      "totalP50": 82.16911099999925,
+      "totalP95": 90.3465099999994,
+      "respaldos": 0
+    },
+    {
+      "caso": "Write sobre archivo existente",
+      "deshacer": true,
+      "hookP50": 11.63,
+      "hookP95": 11.98,
+      "totalP50": 86.39472399999977,
+      "totalP95": 91.71948399999928,
+      "respaldos": 25
+    },
+    {
+      "caso": "git reset --hard (repo chico)",
+      "deshacer": false,
+      "hookP50": 10.41,
+      "hookP95": 11.03,
+      "totalP50": 84.96042899999884,
+      "totalP95": 89.12717100000009,
+      "respaldos": 0
+    },
+    {
+      "caso": "git reset --hard (repo chico)",
+      "deshacer": true,
+      "hookP50": 30.14,
+      "hookP95": 30.7,
+      "totalP50": 105.79936199999793,
+      "totalP95": 115.2197699999997,
+      "respaldos": 25
+    }
+  ]
+}

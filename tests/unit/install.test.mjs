@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { hardenWindowsAcl } from '../../build/hook/acl.js';
-import { hookCommand, installHook, uninstallHook } from '../../build/hook/install.js';
+import { hardenWindowsAcl } from '../../packages/hook-claude/build/acl.js';
+import { hookCommand, installHook, uninstallHook } from '../../packages/hook-claude/build/install.js';
 
 function commandEntry(command, matcher) {
   return {
@@ -181,4 +181,12 @@ test('Windows ACL hardening is a no-op on other platforms', () => {
   });
   assert.deepEqual(result, { ok: true, errors: [] });
   assert.equal(called, false);
+});
+
+test('the PreToolUse guard is installed fail-closed (onFailure: block); PostToolUse is not', (t) => {
+  const { settingsPath } = tempSettings(t);
+  installHook({ settingsPath });
+  const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+  assert.equal(settings.hooks.PreToolUse[0].hooks[0].onFailure, 'block');
+  assert.equal(settings.hooks.PostToolUse[0].hooks[0].onFailure, undefined);
 });

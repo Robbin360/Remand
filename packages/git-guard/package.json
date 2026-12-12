@@ -1,0 +1,20 @@
+{
+  "name": "@remand/git-guard",
+  "version": "0.6.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "private": true,
+  "description": "Capa 4 de Remand: hooks de git (pre-push contra force-push y borrado de ramas; pre-commit contra secretos) con confirmación humana.",
+  "main": "./build/index.js",
+  "types": "./build/index.d.ts",
+  "exports": {
+    ".": "./build/index.js",
+    "./*": "./build/*.js"
+  },
+  "files": [
+    "build"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  }
+}

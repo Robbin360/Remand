@@ -1,0 +1,26 @@
+{
+  "name": "@remand/sandbox",
+  "version": "0.6.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "private": true,
+  "description": "Capa 2: corre el agente debajo de un sandbox del sistema operativo (bubblewrap en Linux, Seatbelt en macOS) usando @anthropic-ai/sandbox-runtime.",
+  "main": "./build/index.js",
+  "types": "./build/index.d.ts",
+  "exports": {
+    ".": "./build/index.js",
+    "./*": "./build/*.js"
+  },
+  "files": [
+    "build"
+  ],
+  "dependencies": {
+    "@anthropic-ai/sandbox-runtime": "0.0.83"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "tsc -b"
+  }
+}

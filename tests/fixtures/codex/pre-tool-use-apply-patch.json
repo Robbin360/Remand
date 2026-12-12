@@ -1,0 +1,16 @@
+{
+  "session_id": "thr_123",
+  "transcript_path": null,
+  "cwd": "__PROYECTO__",
+  "hook_event_name": "PreToolUse",
+  "model": "gpt-5-codex",
+  "permission_mode": "default",
+  "turn_id": "turn_1",
+  "tool_use_id": "call_1",
+  "tool_name": "apply_patch",
+  "tool_input": {
+    "command": "__PARCHE__"
+  },
+  "workspace_cwd": "__PROYECTO__",
+  "tool_target_is_remote": false
+}

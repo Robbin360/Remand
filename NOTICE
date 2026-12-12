@@ -1,0 +1,97 @@
+Remand
+Copyright 2025-2026 Felix Tremigual and the Remand contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It includes code adapted from the third-party projects below. Every file that
+contains ported code says so in a header comment ("PORTED CODE" or
+"PORTED SNIPPET") naming the source file and commit.
+
+-------------------------------------------------------------------------------
+1. kenryu42/cc-safety-net — MIT License
+   https://github.com/kenryu42/cc-safety-net (commit deaf9af)
+   Used in:
+     src/lector/ansi-c.ts       (ANSI-C $'..' escape decoding, from
+                                 src/core/shell/posix.ts)
+     src/lector/interpretes.ts  (interpreter inline-code flag tables, from
+                                 src/gate/analyzer/interpreters.ts)
+
+MIT License
+
+Copyright (c) 2026 J Liew
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+2. banyudu/claude-warden — MIT License
+   https://github.com/banyudu/claude-warden (commit 8f7f2a4)
+   Used in:
+     src/lector/parser.ts       (the `$(cat <<EOF ... EOF)` text regex, from
+                                 src/parser.ts preprocessCatHeredocs)
+
+MIT License
+
+Copyright (c) 2026 Yudu
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+3. anthropics/sandbox-runtime (@anthropic-ai/sandbox-runtime) — Apache License 2.0
+   https://github.com/anthropics/sandbox-runtime (npm 0.0.83)
+   Copyright 2025 Anthropic (author: Anthropic PBC). Licensed under the Apache
+   License, Version 2.0 (the
+   same text as this product's LICENSE file).
+   Used as a runtime DEPENDENCY (not copied, not bundled) by packages/sandbox: it
+   builds the OS sandbox (bubblewrap + seccomp + network proxy on Linux, Seatbelt
+   on macOS). Its LICENSE ships inside node_modules/@anthropic-ai/
+   sandbox-runtime/LICENSE; the package has no NOTICE file of its own.
+   Its own dependencies, installed with it (not bundled by Remand):
+     zod                       MIT           Copyright (c) 2025 Colin McDonnell
+     commander                 MIT           Copyright (c) 2011 TJ Holowaychuk
+     @pondwader/socks5-server  MIT           Copyright (c) 2024 PondWader
+     node-forge                BSD-3-Clause  Copyright (c) 2010, Digital Bazaar, Inc.
+                               (dual BSD-3-Clause OR GPL-2.0; used under BSD-3-Clause)
+   Their full license texts ship in each package's LICENSE file under
+   node_modules/. On Linux it also calls, as external programs (not bundled by
+   Remand): bubblewrap (LGPL-2.0+), socat (GPL-2.0) and ripgrep (MIT/Unlicense).
+
+-------------------------------------------------------------------------------
+Acknowledgements — ideas only, no code copied
+
+- batrapulkit/squidbrake (Apache-2.0, Pulkit Batra): describing a command by
+  its effects before it runs (effects.py); treating `cmd /c` and PowerShell as
+  shells.
+- Dicklesworthstone/destructive_command_guard and aryanbhosale/sh-guard were
+  studied as part of a comparison; no code from either project is included.

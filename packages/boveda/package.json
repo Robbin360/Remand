@@ -1,0 +1,24 @@
+{
+  "name": "@remand/boveda",
+  "version": "0.6.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "private": true,
+  "description": "Bóveda de credenciales de Remand (capa 3): llavero del sistema o archivo cifrado, referencias remand:// en .env, remand run con inyección y redacción.",
+  "main": "./build/index.js",
+  "types": "./build/index.d.ts",
+  "exports": {
+    ".": "./build/index.js",
+    "./*": "./build/*.js"
+  },
+  "files": [
+    "build"
+  ],
+  "dependencies": {
+    "@remand/motor": "0.6.0",
+    "@remand/deshacer": "0.6.0"
+  },
+  "scripts": {
+    "build": "tsc -b"
+  }
+}

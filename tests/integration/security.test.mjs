@@ -15,9 +15,9 @@ import {
   signPolicyV2,
   TrustStore,
   validatePolicy,
-} from '../../build/policy-engine/index.js';
+} from '../../packages/motor/build/policy-engine/index.js';
 
-const HOOK = path.resolve('build/bin/reins-hook.js');
+const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reins-security-integration-'));
@@ -416,7 +416,7 @@ test('PostToolUse records real outcome and rejects action mismatch', async (t) =
   await post(f, 'Bash', { command: 'npm test' }, { is_error: true, error: 'failed', exit_code: 1 }, { id: 'failed-tool' });
   const failed = audits(f).at(-1);
   assert.equal(failed.outcome, 'failure');
-  assert.equal(failed.ruleId, 'default.allow');
+  assert.equal(failed.ruleId, 'motor.run');
 
   await pre(f, 'Bash', { command: 'npm test' }, { id: 'mismatch' });
   await post(f, 'Bash', { command: 'rm -rf /' }, { is_error: false }, { id: 'mismatch' });

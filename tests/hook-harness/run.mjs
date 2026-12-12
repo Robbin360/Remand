@@ -7,12 +7,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
-import { canonicalJson, createBaselinePolicy, serializePolicy } from '../../build/policy-engine/index.js';
+import { canonicalJson, createBaselinePolicy, serializePolicy } from '../../packages/motor/build/policy-engine/index.js';
 import { makeCases } from './cases.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..', '..');
-const hook = path.join(repoRoot, 'build', 'bin', 'reins-hook.js');
+const hook = path.join(repoRoot, 'packages', 'cli', 'build', 'bin', 'reins-hook.js');
 const packageJson = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
 const reps = Number.parseInt(process.env.REINS_HARNESS_REPS ?? '5', 10);
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reins-hook-harness-'));
@@ -330,7 +330,7 @@ async function main() {
   fs.writeFileSync(path.join(here, 'results.json'), `${JSON.stringify(results, null, 2)}\n`);
   fs.writeFileSync(path.join(here, 'RESULTS.md'), renderMarkdown(results));
 
-  console.log(`\nReins hook harness v${packageJson.version} on ${process.platform} (${process.arch})`);
+  console.log(`\nRemand hook harness v${packageJson.version} on ${process.platform} (${process.arch})`);
   console.log(`contract: ${contractMatched}/${contract.length}  evasion: ${evasionMatched}/${evasion.length}  fail-closed: ${failMatched}/${failClosed.length}  policy-strict: ${policyMatched}/${policyFailClosed.length}`);
   console.log(`audit verify: ${auditVerified ? 'OK' : 'FAIL'}  tamper: ${tamperDetected ? 'detected' : 'MISSED'}  flush retained: ${unsentRetained ? 'yes' : 'NO'}`);
   console.log(`end-to-end latency (spawn included): p50=${results.latency.p50}ms p95=${results.latency.p95}ms p99=${results.latency.p99}ms n=${latencySamples.length}`);
@@ -401,7 +401,7 @@ function renderMarkdown(results) {
   lines.push('|---:|---:|---:|---:|---:|---:|');
   lines.push(`| ${results.latency.samples} | ${results.latency.p50} ms | ${results.latency.p95} ms | ${results.latency.p99} ms | ${results.latency.min} ms | ${results.latency.max} ms |`);
   lines.push('');
-  lines.push('Measured by spawning `node build/bin/reins-hook.js pre` once per sample, writing the payload to stdin, and waiting for process exit. This is hook latency, not the evaluation-function time.');
+  lines.push('Measured by spawning `node packages/cli/build/bin/reins-hook.js pre` once per sample, writing the payload to stdin, and waiting for process exit. This is hook latency, not the evaluation-function time.');
   lines.push('');
   return `${lines.join('\n')}\n`;
 }

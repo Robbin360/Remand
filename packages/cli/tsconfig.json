@@ -1,0 +1,36 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "./src",
+    "outDir": "./build"
+  },
+  "include": [
+    "src/**/*"
+  ],
+  "references": [
+    {
+      "path": "../motor"
+    },
+    {
+      "path": "../deshacer"
+    },
+    {
+      "path": "../hook-claude"
+    },
+    {
+      "path": "../git-guard"
+    },
+    {
+      "path": "../hook-cursor"
+    },
+    {
+      "path": "../hook-codex"
+    },
+    {
+      "path": "../boveda"
+    },
+    {
+      "path": "../sandbox"
+    }
+  ]
+}

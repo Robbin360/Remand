@@ -1,0 +1,22 @@
+{
+  "name": "@remand/hook-cursor",
+  "version": "0.6.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "private": true,
+  "description": "Adaptador de Remand para los hooks de Cursor (hooks.json): traduce cada evento al payload del motor y pide el veredicto a remand pre.",
+  "exports": {
+    ".": "./build/index.js",
+    "./*": "./build/*.js"
+  },
+  "files": [
+    "build",
+    "README.md"
+  ],
+  "dependencies": {
+    "@remand/hook-claude": "0.6.0"
+  },
+  "scripts": {
+    "build": "tsc -b"
+  }
+}

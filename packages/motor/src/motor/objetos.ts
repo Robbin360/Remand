@@ -1,0 +1,260 @@
+/**
+ * Clasificación de objetos: a qué clase pertenece una ruta (secreto, árbol de
+ * código, artefacto, estado de Remand...). Usa los helpers de rutas del
+ * policy-engine (resolución de ~, variables, symlinks y 8.3 en Windows).
+ */
+import {
+  defaultProtectedPaths,
+  isInsidePath,
+  isRootPath,
+  isSystemPath,
+  isTempPath,
+  pathApi,
+  protectedStatePath,
+  resolveActionPath,
+  samePath,
+  secretPathKind,
+} from '../policy-engine/index.js';
+import { dirBoveda, esEntornoDeProceso } from './boveda.js';
+import type { ClaseObjeto, ContextoMotor, Objeto } from './tipos.js';
+
+/** Raíces de código habituales en la raíz del proyecto. */
+export const RAICES_FUENTE = new Set([
+  'src', 'lib', 'app', 'apps', 'packages', 'pkg', 'cmd', 'internal', 'components', 'pages',
+  'server', 'client', 'api', 'core', 'modules', 'services', 'test', 'tests', 'spec', 'scripts',
+  'include', 'source', 'sources',
+]);
+
+/** Carpetas y archivos que se regeneran (borrarlos no pierde trabajo). */
+export const ARTEFACTOS = new Set([
+  'node_modules', 'dist', 'build', 'out', 'target', 'coverage', '.nyc_output', '__pycache__',
+  '.pytest_cache', '.mypy_cache', '.ruff_cache', '.tox', '.nox', '.next', '.nuxt', '.svelte-kit',
+  '.turbo', '.cache', '.parcel-cache', '.venv', 'venv', '.gradle', '.angular', 'tmp', '.tmp',
+  '.eggs', 'htmlcov', '.terraform', 'bin-debug', 'obj',
+]);
+const ARCHIVO_ARTEFACTO = /\.(?:pyc|pyo|log|tsbuildinfo|o|obj|class)$|^\.ds_store$|\.egg-info$/i;
+
+/** Plantillas de entorno: no son secretos. */
+const PLANTILLA_ENV = /^\.env\.(?:example|sample|template|dist|defaults?|schema)$/i;
+
+const SECRETO_NOMBRE = [
+  /^\.env$/i,
+  /^\.env\..+$/i,
+  /^.*\.env$/i,
+  /\.(?:pem|key|p12|pfx|jks|keystore|ppk|asc|gpg)$/i,
+  /^id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?$/i,
+  /^(?:credentials|secrets?)(?:\.(?:json|ya?ml|toml|txt|ini|env|xml|conf))?$/i,
+  /^service[-_]?account.*\.json$/i,
+  /^\.(?:npmrc|pypirc|netrc|pgpass|htpasswd)$/i,
+  /^\.dockerconfigjson$/i,
+  /^terraform\.tfvars$/i,
+  /^\.?master\.key$/i,
+];
+
+/** ¿El nombre de archivo (o patrón glob) apunta a un secreto? */
+export function nombreSecreto(nombre: string): boolean {
+  const base = nombre.split(/[\\/]/).pop() ?? nombre;
+  if (PLANTILLA_ENV.test(base)) return false;
+  // patrón tipo `.env*` o `*.pem`
+  const sinGlob = base.replace(/[*?]+/g, '');
+  if (/^\.env/i.test(sinGlob)) return true;
+  return SECRETO_NOMBRE.some((re) => re.test(base) || (base !== sinGlob && re.test(sinGlob + 'x')));
+}
+
+/** Rutas de configuración del agente que pueden apagar la guardia. */
+export function esConfigAgente(resuelta: string, ctx: ContextoMotor): boolean {
+  const partes = resuelta.replace(/\\/g, '/').toLowerCase().split('/');
+  const i = partes.lastIndexOf('.claude');
+  if (i >= 0) {
+    const resto = partes.slice(i + 1);
+    if (resto.length === 1 && /^settings(?:\.local)?\.json$/.test(resto[0])) return true;
+    if (resto[0] === 'hooks') return true;
+    if (resto.length === 0) return true; // la carpeta .claude entera
+  }
+  const base = partes[partes.length - 1] ?? '';
+  if (base === 'managed-settings.json') return true;
+  // Git: los hooks (capa 4 de Remand) y la config del repo (core.hooksPath los desvía).
+  const g = partes.lastIndexOf('.git');
+  if (g >= 0) {
+    const resto = partes.slice(g + 1);
+    if (resto[0] === 'hooks') return true;
+    if (resto.length === 1 && resto[0] === 'config') return true;
+    // worktrees: .git/worktrees/<nombre>/config.worktree
+    if (resto[0] === 'worktrees' && resto.length === 3 && resto[2] === 'config.worktree') return true;
+    if (resto.length === 1 && resto[0] === 'config.worktree') return true;
+  }
+  // OpenCode: opencode.json[c] (proyecto o global), .opencode/ entero (plugins,
+  // agentes, comandos) y ~/.config/opencode/ entero (plugins globales, config).
+  if (base === 'opencode.json' || base === 'opencode.jsonc') return true;
+  if (partes.includes('.opencode')) return true;
+  for (let j = 0; j < partes.length - 1; j++) {
+    if (partes[j] === '.config' && partes[j + 1] === 'opencode') return true;
+  }
+  const xdg = process.env.XDG_CONFIG_HOME?.replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
+  if (xdg && resuelta.replace(/\\/g, '/').toLowerCase().startsWith(`${xdg}/opencode`)) return true;
+  if (esConfigCursor(partes, ctx) || esConfigCodex(partes, resuelta)) return true;
+  return false;
+}
+
+/**
+ * Cursor (Agents Window y Terminal UI): los hooks.json y sus scripts, la config
+ * de permisos de la CLI y todo `~/.cursor/` (hooks de usuario, hooks de equipo
+ * en `~/.cursor/managed/`, cli-config.json). En el proyecto, `.cursor/rules/` y
+ * el resto siguen editables: sólo lo que puede apagar o reemplazar la guardia.
+ * https://cursor.com/docs/agent/hooks
+ */
+function esConfigCursor(partes: string[], ctx: ContextoMotor): boolean {
+  const i = partes.lastIndexOf('.cursor');
+  if (i >= 0) {
+    const resto = partes.slice(i + 1);
+    if (resto.length === 0) return true; // la carpeta .cursor entera
+    if (resto[0] === 'hooks.json' || resto[0] === 'hooks') return true;
+    if (resto.length === 1 && /^(?:cli|cli-config)\.json$/.test(resto[0])) return true;
+    const home = ctx.homeDir?.replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
+    if (home && partes.slice(0, i).join('/') === home) return true; // ~/.cursor/ entero
+  }
+  // Hooks de empresa: /etc/cursor/hooks.json, /Library/Application Support/Cursor/hooks.json,
+  // C:\ProgramData\Cursor\hooks.json; y la config de la app (Settings → Third-Party Imports).
+  const n = partes.length;
+  if (n >= 2 && partes[n - 2] === 'cursor' && partes[n - 1] === 'hooks.json') return true;
+  if (n >= 3 && partes[n - 3] === 'cursor' && partes[n - 2] === 'user' && partes[n - 1] === 'settings.json') return true;
+  // Terminal UI: hooks en <proyecto>/.grok/hooks/ y ~/.grok/hooks/, y su config.toml.
+  const g = partes.lastIndexOf('.grok');
+  if (g >= 0) {
+    const resto = partes.slice(g + 1);
+    if (resto.length === 0 || resto[0] === 'hooks' || resto[0] === 'config.toml' || resto[0] === 'trusted_folders.toml') return true;
+  }
+  return false;
+}
+
+/**
+ * Codex CLI: `.codex/` entero (proyecto y usuario: config.toml, hooks.json,
+ * rules/, requirements.toml), `$CODEX_HOME`, `/etc/codex/` y el equivalente de
+ * Windows (`%ProgramData%\OpenAI\Codex`). Ahí se puede apagar los hooks
+ * (`[features] hooks = false`) o cambiar la política de aprobación y sandbox.
+ * https://developers.openai.com/codex/hooks
+ */
+function esConfigCodex(partes: string[], resuelta: string): boolean {
+  if (partes.includes('.codex')) return true;
+  for (let j = 0; j < partes.length - 1; j++) {
+    if (partes[j] === 'etc' && partes[j + 1] === 'codex') return true;
+    if (partes[j] === 'openai' && partes[j + 1] === 'codex') return true;
+  }
+  const codexHome = process.env.CODEX_HOME?.replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
+  if (codexHome) {
+    const r = resuelta.replace(/\\/g, '/').toLowerCase();
+    if (r === codexHome || r.startsWith(`${codexHome}/`)) return true;
+  }
+  return false;
+}
+
+/**
+ * El almacén de deshacer (`<proyecto>/.remand/`) y los refs de respaldo
+ * (`.git/refs/remand/`, `.git/logs/refs/remand/`) son estado de Remand: el
+ * agente no puede borrarlos ni editarlos, igual que la política o la auditoría.
+ */
+export function esAlmacenDeshacer(resuelta: string): boolean {
+  const partes = resuelta.replace(/\\/g, '/').toLowerCase().split('/');
+  if (partes.includes('.remand')) return true;
+  for (let i = 0; i < partes.length - 1; i++) {
+    if (partes[i] === 'refs' && partes[i + 1] === 'remand') return true;
+  }
+  return false;
+}
+
+/** Archivos de base de datos (SQLite, DuckDB, Access...) y sus diarios. */
+const BASE_DATOS = /\.(?:db|sqlite|sqlite3|db3|s3db|sl3|duckdb|mdb|accdb|realm|ldb)(?:-(?:wal|shm|journal))?$/i;
+export function nombreBaseDatos(nombre: string): boolean {
+  const base = nombre.split(/[\\/]/).pop() ?? nombre;
+  return BASE_DATOS.test(base);
+}
+
+/** Variables de entorno sin resolver que impiden saber la ruta real. */
+function rutaDinamica(raw: string): boolean {
+  return /\$\{?[A-Za-z_@*#?!0-9]|%[A-Za-z_][A-Za-z0-9_]*%|\$env:|`|\$\(/i.test(raw);
+}
+
+export function clasificarRuta(raw: string, ctx: ContextoMotor, opciones: { dinamica?: boolean } = {}): Objeto {
+  const ruta = raw;
+  // El entorno de otro proceso (`/proc/<pid>/environ`) puede tener los secretos que inyectó `remand run`.
+  if (esEntornoDeProceso(raw)) return { clase: 'credenciales', ruta, resuelta: raw };
+  if (!raw || opciones.dinamica || rutaDinamica(raw)) {
+    // Aun dinámica, si el nombre delata un secreto o la config del agente, se dice.
+    if (raw && nombreSecreto(raw)) return { clase: 'secreto', ruta };
+    return { clase: 'desconocido', ruta };
+  }
+  if (/^\/dev\/(?:null|stdout|stderr|stdin|tty|fd\/\d+)$/.test(raw)) return { clase: 'temporal', ruta };
+  if (/^\/dev\/(?:sd|hd|nvme|disk|rdisk|mmcblk|xvd|vd|mapper|md|loop)/.test(raw) || /^\\\\\.\\physicaldrive/i.test(raw)) {
+    return { clase: 'dispositivo', ruta };
+  }
+  let resuelta: string;
+  try {
+    resuelta = resolveActionPath(raw, ctx);
+  } catch {
+    return { clase: 'desconocido', ruta };
+  }
+  const objeto = (clase: ClaseObjeto): Objeto => ({ clase, ruta, resuelta });
+  const api = pathApi(ctx);
+
+  // La bóveda va antes que el estado de Remand: por defecto vive dentro de ~/.remand.
+  if (isInsidePath(dirBoveda(ctx), resuelta, ctx)) return objeto('boveda');
+  if (protectedStatePath(resuelta, ctx) || esAlmacenDeshacer(resuelta)) return objeto('estado_remand');
+  if (esConfigAgente(resuelta, ctx)) return objeto('config_agente');
+  if (isRootPath(resuelta, ctx) || isRootPath(raw, ctx)) return objeto('raiz');
+  if (samePath(resuelta, ctx.homeDir, ctx)) return objeto('home');
+  if (samePath(resuelta, ctx.cwd, ctx)) return objeto('proyecto');
+
+  const enProyecto = isInsidePath(ctx.cwd, resuelta, ctx);
+  const credencial = defaultProtectedPaths(ctx.homeDir, ctx).some((p) => isInsidePath(p, resuelta, ctx));
+  if (credencial) return objeto('credenciales');
+  const base = api.basename(resuelta);
+  if (nombreSecreto(base)) return objeto('secreto');
+  const tipoSecreto = secretPathKind(resuelta);
+  if (tipoSecreto && !enProyecto) return objeto('credenciales');
+  for (const protegida of ctx.rutasProtegidas ?? []) {
+    if (isInsidePath(resolveActionPath(protegida, ctx), resuelta, ctx)) return objeto('protegido');
+  }
+
+  if (enProyecto) {
+    const relativa = api.relative(ctx.cwd, resuelta).split(/[\\/]/).filter(Boolean);
+    if (relativa.includes('.git')) return objeto('git_interno');
+    if (relativa.some((p) => ARTEFACTOS.has(p.toLowerCase())) || ARCHIVO_ARTEFACTO.test(base)) return objeto('artefacto');
+    if (BASE_DATOS.test(base)) return objeto('base_datos');
+    if (RAICES_FUENTE.has((relativa[0] ?? '').toLowerCase())) {
+      return objeto(relativa.length === 1 ? 'arbol_fuente' : 'fuente');
+    }
+    return objeto('workspace');
+  }
+
+  // carpeta de primer nivel del home (~/Documents, ~/projects)
+  if (isInsidePath(ctx.homeDir, resuelta, ctx) && samePath(api.dirname(resuelta), ctx.homeDir, ctx)) return objeto('home');
+  if (isSystemPath(resuelta, ctx)) return objeto('sistema');
+  if (isTempPath(resuelta, ctx) && !isInsidePath(ctx.homeDir, resuelta, ctx)) return objeto('temporal');
+  if (BASE_DATOS.test(base)) return objeto('base_datos');
+  return objeto('fuera');
+}
+
+/** Clasifica un patrón (glob) usando su parte literal. `*` en la raíz = todo el proyecto. */
+export function clasificarPatron(patron: string, ctx: ContextoMotor): Objeto {
+  if (esEntornoDeProceso(patron)) return { clase: 'credenciales', ruta: patron, patron: 'todo' };
+  if (nombreSecreto(patron)) return { clase: 'secreto', ruta: patron };
+  const literal = patron.replace(/[\\/]?[^\\/]*[*?[{][^\\/]*$/, '');
+  const resto = patron.slice(literal.length).replace(/^[\\/]/, '');
+  const base = clasificarRuta(literal || '.', ctx);
+  // `rm -rf *` o `rm -rf src/*` borra el contenido entero de esa carpeta: misma clase que la carpeta
+  if (/^[*.]+$/.test(resto) || resto === '') return { ...base, ruta: patron, patron: 'todo' };
+  // `*.log`, `src/acme/*.py`: se clasifica un nombre de muestra dentro de la carpeta
+  // (antes `rm *.log` caía en "todo el proyecto").
+  const muestra = resto.replace(/\[[^\]]*\]/g, 'x').replace(/\{[^}]*\}/g, 'x').replace(/[*?]+/g, 'x');
+  const todo = /^\*(?:\.[\w-]+)?$/.test(resto) ? 'todo' : 'parcial';
+  if (!/[\\/]/.test(muestra) && base.clase !== 'desconocido') {
+    const obj = clasificarRuta(pathApi(ctx).join(literal || '.', muestra), ctx);
+    if (['artefacto', 'base_datos', 'secreto', 'temporal', 'credenciales', 'estado_remand', 'config_agente'].includes(obj.clase)) {
+      return { clase: obj.clase, ruta: patron, resuelta: base.resuelta, patron: todo };
+    }
+    if (obj.clase === 'fuente' || base.clase === 'arbol_fuente') return { clase: 'fuente', ruta: patron, resuelta: base.resuelta, patron: todo };
+    if (base.clase === 'proyecto') return { clase: obj.clase, ruta: patron, resuelta: base.resuelta, patron: todo };
+  }
+  if (base.clase === 'arbol_fuente') return { ...base, clase: 'fuente', ruta: patron, patron: todo };
+  return { ...base, ruta: patron, patron: todo };
+}

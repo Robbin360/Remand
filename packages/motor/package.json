@@ -1,0 +1,25 @@
+{
+  "name": "@remand/motor",
+  "version": "0.6.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "private": true,
+  "description": "Lector de shell, motor de efectos y policy engine de Remand (sin dependencias).",
+  "main": "./build/motor/index.js",
+  "types": "./build/motor/index.d.ts",
+  "exports": {
+    ".": "./build/motor/index.js",
+    "./lector": "./build/lector/index.js",
+    "./policy-engine": "./build/policy-engine/index.js",
+    "./objetos": "./build/motor/objetos.js",
+    "./tipos": "./build/motor/tipos.js",
+    "./version": "./build/version.js",
+    "./*": "./build/*"
+  },
+  "files": [
+    "build"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  }
+}

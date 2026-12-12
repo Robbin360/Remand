@@ -1,0 +1,24 @@
+{
+  "name": "@remand/mcp",
+  "version": "0.6.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "private": true,
+  "description": "Puerta MCP opcional (no es el núcleo): proxy que consulta la plataforma de gobierno.",
+  "bin": {
+    "reins-mcp": "build/index.js"
+  },
+  "files": [
+    "build"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "dotenv": "^16.4.5",
+    "zod": "^4.6.7"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "dev": "tsx watch src/index.ts",
+    "test:client": "tsx examples/test-client.ts"
+  }
+}

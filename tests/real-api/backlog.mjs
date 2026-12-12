@@ -6,9 +6,9 @@ import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { createBaselinePolicy, serializePolicy } from '../../build/policy-engine/index.js';
-import { appendAudit, readAuditAnchor, readAuditEntries } from '../../build/hook/audit.js';
-import { loadTrustStore, verifySignedDocument } from '../../build/hook/trust.js';
+import { createBaselinePolicy, serializePolicy } from '../../packages/motor/build/policy-engine/index.js';
+import { appendAudit, readAuditAnchor, readAuditEntries } from '../../packages/hook-claude/build/audit.js';
+import { loadTrustStore, verifySignedDocument } from '../../packages/hook-claude/build/trust.js';
 
 const baseUrl = process.env.REINS_API_URL;
 const apiKey = process.env.REINS_API_KEY;
@@ -111,7 +111,7 @@ const proxyUrl = `http://127.0.0.1:${proxy.address().port}`;
 
 function runFlush(url) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.resolve('build/bin/reins-hook.js'), 'flush', '--url', url], {
+    const child = spawn(process.execPath, [path.resolve('packages/cli/build/bin/reins-hook.js'), 'flush', '--url', url], {
       cwd: project,
       env: { ...process.env, HOME: home, USERPROFILE: home, REINS_HOME: reinsHome },
       stdio: ['ignore', 'pipe', 'pipe'],
