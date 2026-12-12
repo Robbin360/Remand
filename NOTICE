@@ -68,6 +68,18 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 -------------------------------------------------------------------------------
+3. anthropics/sandbox-runtime (@anthropic-ai/sandbox-runtime) — Apache License 2.0
+   https://github.com/anthropics/sandbox-runtime (npm 0.0.83)
+   Used as a runtime DEPENDENCY (not copied) by packages/sandbox: it builds the
+   OS sandbox (bubblewrap + seccomp + network proxy on Linux, Seatbelt on
+   macOS). Its own LICENSE ships inside node_modules/@anthropic-ai/
+   sandbox-runtime/LICENSE; the package has no NOTICE file of its own.
+   Its dependencies: zod (MIT), commander (MIT), @pondwader/socks5-server
+   (MIT), node-forge (BSD-3-Clause OR GPL-2.0, used under BSD-3-Clause).
+   On Linux it also calls, as external programs (not bundled by Remand):
+   bubblewrap (LGPL-2.0+), socat (GPL-2.0) and ripgrep (MIT/Unlicense).
+
+-------------------------------------------------------------------------------
 Acknowledgements — ideas only, no code copied
 
 - batrapulkit/squidbrake (Apache-2.0, Pulkit Batra): describing a command by

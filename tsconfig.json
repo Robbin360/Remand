@@ -11,6 +11,9 @@
       "path": "packages/hook-claude"
     },
     {
+      "path": "packages/sandbox"
+    },
+    {
       "path": "packages/cli"
     },
     {

@@ -11,6 +11,7 @@
     "packages/hook-claude",
     "packages/cli",
     "packages/opencode",
+    "packages/sandbox",
     "packages/mcp"
   ],
   "scripts": {
