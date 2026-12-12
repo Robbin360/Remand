@@ -10,3 +10,5 @@ tests/hook-harness/results.json
 tests/hook-harness/RESULTS.md
 unit-security-tests.log
 *.tsbuildinfo
+*.tgz
+packages/cli/paquete/

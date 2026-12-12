@@ -23,7 +23,8 @@
     "test:security": "npm run build && node --test tests/integration/security.test.mjs",
     "sync:policy-engine": "node scripts/sync-policy-engine.mjs",
     "bench": "npm run build && node --test bench/bench.test.mjs",
-    "bench:report": "npm run build && node bench/run.mjs"
+    "bench:report": "npm run build && node bench/run.mjs",
+    "empaquetar": "node scripts/empaquetar-cli.mjs"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
