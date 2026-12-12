@@ -15,7 +15,8 @@
   "dependencies": {
     "@remand/motor": "0.5.7",
     "@remand/deshacer": "0.5.7",
-    "@remand/hook-claude": "0.5.7"
+    "@remand/hook-claude": "0.5.7",
+    "@remand/sandbox": "0.5.7"
   },
   "scripts": {
     "build": "tsc -b"

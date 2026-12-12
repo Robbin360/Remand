@@ -45,6 +45,7 @@ import { runBackgroundFlush, startAsyncFlush } from '@remand/hook-claude/deliver
 import { deliverDecision, emitInternalDeny, planDecision, tinyDecision, writeStderr, writeStdout, type DecisionEmission } from '@remand/hook-claude/mapping';
 import { initPolicy, loadHookPolicy } from '@remand/hook-claude/policy-store';
 import { digestAction, digestValue, redactPreview } from '@remand/hook-claude/redact';
+import { correrSandbox } from '../sandbox.js';
 
 async function main(): Promise<void> {
   // Este archivo es el binario (`remand` o su alias `reins-hook`): el instalador y el
@@ -78,6 +79,18 @@ async function main(): Promise<void> {
     case 'undo':
       runDeshacer(args.slice(1));
       return;
+    case 'sandbox':
+      {
+        let codigo: number;
+        try {
+          codigo = await correrSandbox(args.slice(1));
+        } catch (error) {
+          writeStderr(`remand sandbox: ${message(error)}\n`);
+          codigo = 2;
+        }
+        // srt deja temporizadores propios; se sale explícitamente con el código del agente.
+        process.exit(codigo);
+      }
     case 'version':
     case '--version':
     case '-v':
@@ -741,6 +754,8 @@ Usage:
   reins-hook audit verify|tail|path
   reins-hook flush --url URL [--key KEY]
   reins-hook deshacer lista|ver <id>|<id>|limpiar [--mas-viejos-que 7d]
+  reins-hook sandbox [--agente A] [--permitir-host H] -- <command>   Run an agent under the OS sandbox
+  reins-hook sandbox verificar|mostrar|config <file.json>
   reins-hook version
 
 Environment:
