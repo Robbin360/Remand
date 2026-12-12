@@ -491,12 +491,40 @@ function analyzeSecretWrites(
     }
   }
 
-  if (/\bsed\b[^\n]*\s-i\b/i.test(command)) {
+  // In-place edits (sed -i, perl -pi, ruby -i): only the flags of the editing
+  // program itself, in this pipeline segment, count. `sed -n 1p .env | grep -i x`
+  // reads the secret; the `-i` belongs to grep.
+  if (editsInPlace(tokens)) {
     for (const token of tokens) {
       const resolved = resolveActionPath(token, ctx);
       if (isSecretPath(resolved)) deny('shell.secret-write', 'critical', 'Edits a secret store in place');
     }
   }
+}
+
+/** True when this segment runs sed/perl/ruby with an in-place edit flag (case-sensitive). */
+export function editsInPlace(tokens: string[]): boolean {
+  for (let i = 0; i < tokens.length; i++) {
+    const base = baseName(tokens[i]);
+    let flag: RegExp | null = null;
+    // sed: -i, -i.bak, -ni, -Ei, --in-place[=SUF]; BSD sed: -I
+    if (base === 'sed' || base === 'gsed') flag = /^(?:--in-place(?:=.*)?|-[A-Za-z]*[iI].*)$/;
+    // perl -i, -i.bak, -pi, -0777 -pi -e (but not -I, which is an include dir)
+    else if (base === 'perl') flag = /^-[0-9aclnpsTtUuwWXE]*i.*$/;
+    // ruby -i, -i.bak, -pi (ruby -I is an include dir)
+    else if (base === 'ruby') flag = /^-[0-9aclnpsvwWdx]*i.*$/;
+    if (!flag) continue;
+    for (const arg of tokens.slice(i + 1)) {
+      if (arg === '--') break;
+      if (!arg.startsWith('-')) {
+        // sed -e SCRIPT / -f FILE: the next token is a value, keep scanning
+        continue;
+      }
+      if (base === 'sed' && /^-[A-Za-z]*[efl]$/.test(arg)) continue;
+      if (flag.test(arg)) return true;
+    }
+  }
+  return false;
 }
 
 function analyzeSecretReads(
