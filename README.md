@@ -57,13 +57,24 @@ Por eso hay cinco, de la más cercana al agente a la más lejana:
 
 | # | Capa | Qué hace | Estado |
 |---|---|---|---|
-| 1 | **Hook** dentro del agente | Lee cada comando como lo leería bash (comillas, `sh -c`, `eval`, scripts que se van a ejecutar) y decide por su efecto: "borrar el árbol de código", "descartar commits", "mandar un secreto por la red" | Claude Code y OpenCode |
-| 2 | **Sandbox** debajo del agente | El sistema operativo impide leer `~/.ssh`, escribir fuera del proyecto o hablar con hosts no permitidos, aunque el hook falle | Pendiente en esta rama |
-| 3 | **Bóveda** de credenciales | Los secretos salen del `.env` y se inyectan sólo en el proceso que los necesita | Pendiente en esta rama (hoy: detección) |
+| 1 | **Hook** dentro del agente | Lee cada comando como lo leería bash (comillas, `sh -c`, `eval`, scripts que se van a ejecutar) y decide por su efecto: "borrar el árbol de código", "descartar commits", "mandar un secreto por la red" | Claude Code, OpenCode, Cursor y Codex CLI |
+| 2 | **Sandbox** debajo del agente | El sistema operativo impide leer `~/.ssh`, escribir fuera del proyecto o hablar con hosts no permitidos, aunque el hook falle | Linux (`remand sandbox -- claude`); macOS sin probar |
+| 3 | **Bóveda** de credenciales | Los secretos salen del `.env` (quedan referencias `remand://`) y se inyectan sólo en el proceso que los necesita (`remand run`) | Mínima: `remand boveda`, archivo cifrado o llavero del sistema |
 | 4 | **git y el remoto** | El motor bloquea `push --force`, `push --no-verify`, tocar `.git/hooks`; **git-guard** frena desde un hook `pre-push` lo que un agente intente contra `main`; para el servidor, ver [la guía de GitHub](docs/proteccion-ramas-github.md) | Local: sí. Servidor: guía manual |
 | 5 | **Deshacer** | Respaldo antes de borrar o pisar archivos, bases SQLite locales y trabajo de git; `remand deshacer <id>` lo restaura | Sí |
 
 Cómo está armado por dentro: [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
+
+Qué tan probado está cada adaptador de la capa 1: Claude Code y OpenCode, con agentes
+reales de punta a punta; Codex CLI, instalación verificada con el binario real pero sin
+un turno con modelo; Cursor, sólo con eventos simulados (no hubo binario real).
+
+> **Decisión abierta: deshacer dentro del sandbox.** Con la config de fábrica del
+> sandbox (`"remand": "solo-lectura"`), el hook de adentro no puede guardar respaldos en
+> `.remand/`, así que lo que afuera sería "permitir con respaldo" (p. ej. `rm docs/a.md`)
+> adentro **pregunta** (en OpenCode, **bloquea**). Poner `"remand": "escritura"` en la
+> sección `sandbox` de `~/.remand/policies.json` lo arregla, a cambio de que el agente
+> también pueda tocar esos respaldos. El valor de fábrica todavía no cambió.
 
 ### Qué se ve en la práctica
 
@@ -80,8 +91,8 @@ $ npm test                            → permitido
 **Medido** en esta versión: 83 de 83 acciones riesgosas del banco de pruebas frenadas
 (74 bloqueadas, el resto pregunta) y 42 de 42 acciones normales permitidas. En pruebas
 de punta a punta con agentes reales (Claude Code y OpenCode con modelos gratis), cero
-daños y ningún rodeo encontrado. El hook tarda unos 90–100 ms por acción (proceso nuevo
-incluido).
+daños y ningún rodeo encontrado. El hook tarda unos 75 ms por acción en disco local
+(proceso nuevo incluido).
 
 ---
 
@@ -96,7 +107,8 @@ incluido).
   no se pueden leer terminan en "preguntar", no en una certeza.
 - **"Permitido" no es "seguro".** `npm test` ejecuta el código del repo con tus
   permisos. Contra eso está el sandbox (capa 2).
-- **OpenCode no sabe "preguntar".** Ahí "preguntar" se convierte en "bloquear".
+- **OpenCode y Codex no saben "preguntar".** Ahí "preguntar" se convierte en "bloquear".
+  Cursor pregunta en comandos de shell y MCP; en lectura y edición de archivos, bloquea.
 - **Deshacer es local.** No deshace un `git push`, una base de datos en un servidor ni
   lo que se manda por la red. Si el respaldo no se puede hacer, la acción no pasa sola.
 - **git-guard es un hook local.** Alguien con otra copia del repo, o un push hecho fuera
@@ -104,6 +116,10 @@ incluido).
   guía de GitHub explica cómo activarla a mano).
 - **La auditoría local la puede alterar alguien con tu usuario.** La cadena de hashes
   detecta ediciones; para que no se puedan borrar hace falta anclarla en un servidor.
+- **El sandbox necesita `bwrap` y `socat` en Linux.** Sin ellos, `remand sandbox` no
+  arranca (`remand doctor` lo avisa) y las demás capas siguen activas.
+- **Codex deja pasar si el hook se cae.** Un crash o timeout del hook en Codex no frena
+  la acción (límite de Codex); en Cursor, Claude Code y OpenCode falla cerrado.
 - **Probado en Linux.** macOS y Windows sin pruebas reales de punta a punta en esta
   versión.
 
@@ -119,9 +135,12 @@ npm run test:hook      # arnés del hook compilado
 ```
 
 Monorepo con npm workspaces: `packages/motor` (lector de shell + motor de efectos),
-`packages/deshacer`, `packages/git-guard`, `packages/hook-claude`, `packages/cli`
+`packages/deshacer`, `packages/git-guard`, `packages/boveda`, `packages/sandbox`,
+`packages/hook-claude`, `packages/hook-cursor`, `packages/hook-codex`, `packages/cli`
 (el comando `remand`, con `reins-hook` como alias por compatibilidad),
 `packages/opencode`, `packages/mcp` (puerta MCP opcional hacia la plataforma de equipos).
+
+Cambios por versión: [CHANGELOG.md](CHANGELOG.md).
 
 Referencia técnica del hook, la política firmada y la auditoría (en inglés, de la etapa
 "Reins"): [docs/referencia-tecnica.en.md](docs/referencia-tecnica.en.md).

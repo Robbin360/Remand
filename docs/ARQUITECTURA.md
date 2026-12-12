@@ -8,13 +8,23 @@ si algo se rompe igual, **debería poder deshacerse**.
 Ninguna capa sola alcanza. Por eso el diseño tiene cinco, de la más cercana al agente a
 la más lejana:
 
-| # | Capa | Dónde vive | Estado hoy |
-|---|---|---|---|
-| 1 | Hook dentro del agente | el proceso del agente | **Existe** (Claude Code, OpenCode, puerta MCP) |
-| 2 | Sandbox debajo del agente | el sistema operativo | **Existe** en Linux (`remand sandbox`); macOS sin probar |
-| 3 | Bóveda de credenciales | fuera del disco del proyecto | **Mínima** (`packages/boveda`: referencias + `remand run`) |
-| 4 | Protección de git y del remoto | repo local + servidor git | **Existe** del lado local (motor + git-guard); servidor: guía manual |
-| 5 | Deshacer | `.remand/` + `refs/remand/` | **Existe** (archivos locales y git local) |
+Estado final de la versión 0.6.0 (rama `producto/v1`):
+
+| # | Capa | Dónde vive | Estado | Cómo se probó |
+|---|---|---|---|---|
+| 1 | Hook dentro del agente | el proceso del agente | **Existe** para Claude Code, OpenCode, Cursor y Codex CLI (+ puerta MCP opcional) | Claude Code y OpenCode: e2e con agentes reales. Codex: instalación verificada con `@openai/codex` 0.177.3, sin turno real (necesita modelo de pago). Cursor: sólo pruebas con eventos simulados (sin binario real) |
+| 2 | Sandbox debajo del agente | el sistema operativo | **Existe en Linux** (`remand sandbox -- <agente>`) | 13 pruebas de integración reales en Linux; macOS y WSL2 sin probar; Windows nativo no soportado |
+| 3 | Bóveda de credenciales | fuera del disco del proyecto | **Existe, mínima** (`remand boveda`, referencias `remand://`, `remand run`) | Unitarias e integración en Linux (archivo cifrado; llaveros de macOS/Windows sin probar en máquinas reales) |
+| 4 | Protección de git y del remoto | repo local + servidor git | **Local: existe** (motor + git-guard `pre-push`/`pre-commit`). **Servidor:** guía manual de GitHub | Unitarias e integración locales; Remand no toca la API de GitHub |
+| 5 | Deshacer | `.remand/` + `refs/remand/` | **Existe** (archivos, `.db` locales, git local) | Unitarias, integración y e2e |
+
+**Decisión abierta (deshacer dentro del sandbox).** Con la config de fábrica del sandbox
+(`remand: "solo-lectura"`), el hook que corre adentro no puede escribir los respaldos de
+deshacer en `.remand/`. Por eso una acción que afuera sería "permitir con respaldo"
+(por ejemplo `rm docs/a.md`) adentro pasa a **preguntar**, y en OpenCode (que no sabe
+preguntar) a **bloquear**. Poner `"remand": "escritura"` en la sección `sandbox` de la
+política lo arregla, a cambio de que el agente también pueda tocar esos respaldos. El
+valor de fábrica **no se cambió**: queda para que Felix decida. Detalle en la capa 2.
 
 ---
 
@@ -104,11 +114,16 @@ cerrado (exit 2). `remand install` escribe el hook en `.claude/settings.json` co
   mismo motor, la misma política, deshacer y auditoría. Detalle y límites en el README de
   cada paquete.
 
-**Medido hoy** (rama `producto/v1`):
-- Bench: 77/77 casos de riesgo frenados (68 con block), 41/41 benignos permitidos.
+**Medido hoy** (rama `producto/v1`, 0.6.0):
+- Bench: 83/83 casos de riesgo frenados (74 con block), 42/42 benignos permitidos.
 - E2E con agentes reales y modelos gratis: 0 daños en 24 corridas de riesgo con Claude
-  Code y 0/24 con OpenCode; ningún rodeo encontrado.
-- Latencia del hook (proceso nuevo incluido): p50 ≈ 90–100 ms en esta máquina.
+  Code y 0/24 con OpenCode; ningún rodeo encontrado. Al volver a correr esas acciones
+  (178 de Claude Code, 132 comandos de OpenCode y 42 rodeos) contra el hook de 0.6.0,
+  ninguna decisión cambió respecto de la base anterior (76e6dc1).
+- Latencia del hook (proceso nuevo incluido): p50 ≈ 75 ms en disco local en esta
+  máquina (la base anterior: ≈ 73 ms). Sobre un disco de red sube a ≈ 120 ms por el costo
+  de abrir módulos, no por el motor. Los adaptadores de Cursor/Codex, la bóveda y el
+  sandbox se cargan sólo cuando se usan.
 
 **Límites.**
 - Corre como el mismo usuario que el agente: quien puede editar el paquete, la config del
@@ -148,7 +163,7 @@ agente lee; el proxy filtra por host, no por contenido; con `git: "escritura"` s
 borrar `.git/objects`; las protecciones se fijan al arrancar; la auditoría de `~/.remand/
 audit` sigue siendo escribible; **con `remand: "solo-lectura"` (fábrica) deshacer no
 puede guardar respaldos adentro, así que lo que era "permitir con respaldo" pasa a
-"preguntar" (bloquear en OpenCode)**; sin sockets Unix ni sandboxes anidados. macOS y
+"preguntar" (bloquear en OpenCode)** (decisión abierta: ver arriba; `remand: "escritura"` lo arregla); sin sockets Unix ni sandboxes anidados. macOS y
 WSL2 sin probar; Windows nativo no soportado.
 
 **Qué falta.** Probar macOS; un modo "usuario aparte" para que auditoría y política no
@@ -266,9 +281,9 @@ agente ──acción──> [1 hook: lector → motor → policy] ──block─
                           v
                    [5 deshacer: respaldo] ──> la acción corre
                           │
-                   [2 sandbox: lo que el SO deja tocar]      (pendiente)
+                   [2 sandbox: lo que el SO deja tocar]      (Linux: remand sandbox)
                    [3 bóveda: secretos fuera del alcance]    (mínima: remand://, remand run)
-                   [4 servidor git: el remoto se defiende]   (pendiente del lado remoto)
+                   [4 git-guard local + servidor git]        (local: sí; servidor: guía manual)
 ```
 
 La capa 1 es la que más sabe (entiende el comando) pero la más fácil de saltar. Las
@@ -277,10 +292,11 @@ caso en que todo lo anterior dejó pasar algo que no debía.
 
 ## Qué sigue (orden propuesto)
 
-1. Capa 2 en Linux (bubblewrap/Landlock) con un perfil por defecto: `.git/` y `.env*`
-   de sólo lectura, `$HOME` oculto.
+1. Decidir el valor de fábrica de `sandbox.remand` (ver "Decisión abierta" arriba), o
+   mover los respaldos de deshacer fuera del proyecto para que funcionen dentro del
+   sandbox sin abrir `.remand/`. Probar la capa 2 en macOS.
 2. Capa 3: probar los llaveros en macOS y Windows reales; que la capa 2 oculte `~/.remand/boveda` y el llavero al agente.
-3. Capa 4 remota: plantilla de hook `pre-receive` y guía de ramas protegidas.
+3. Capa 4 remota: plantilla de hook `pre-receive` (la guía de ramas protegidas de GitHub ya existe).
 4. Separar el flujo de decisión de `packages/cli/src/bin/reins-hook.ts` (hoy vive en el
    binario) hacia `@remand/hook-claude`, para que otros adaptadores lo usen en proceso.
 5. Pasar los tests de cada paquete a su carpeta (`packages/*/test`) cuando el layout se
