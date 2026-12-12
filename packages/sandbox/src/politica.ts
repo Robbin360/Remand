@@ -62,6 +62,8 @@ export interface PoliticaSandbox {
     leer: string[];
     hosts: string[];
     gitDirs: string[];
+    /** Modo de `.remand/`: `escritura` (A, fábrica) o `solo-lectura` (B). */
+    remand: ConfigSandbox['remand'];
   };
   avisos: string[];
   /**
@@ -114,7 +116,11 @@ export function generarPolitica(e: EntradaPolitica): PoliticaSandbox {
 
   // ---- nunca escribir (gana sobre escribir)
   const noEscribir: string[] = [];
+  // `.remand/` del proyecto. B (`solo-lectura`): entera. A (`escritura`, fábrica): sólo
+  // `snapshots/` queda escribible (ahí guarda deshacer); el manifiesto de instalación, el
+  // `.gitignore` y cualquier otra cosa que ya esté en `.remand/` siguen de sólo lectura.
   if (cfg.remand === 'solo-lectura') noEscribir.push(enProyecto('.remand'));
+  else noEscribir.push(...protegidasRemandA(proyecto));
   const envs = archivosEnv(proyecto);
   noEscribir.push(...envs, ...ENV_SIEMPRE.map(enProyecto));
   // Config de agentes en el proyecto: la de TODOS los agentes conocidos, aunque no exista.
@@ -138,7 +144,11 @@ export function generarPolitica(e: EntradaPolitica): PoliticaSandbox {
     noEscribir.push(...git.dirs);
     if (git.esArchivo) noEscribir.push(enProyecto('.git'));
   } else {
-    for (const d of git.comunes) noEscribir.push(path.join(d, 'hooks'), path.join(d, 'config'), path.join(d, 'refs', 'remand'), path.join(d, 'info'));
+    for (const d of git.comunes) {
+      noEscribir.push(path.join(d, 'hooks'), path.join(d, 'config'), path.join(d, 'info'));
+      // Con A, deshacer guarda el trabajo de git en `refs/remand/snapshots/`; con B, ni eso.
+      if (cfg.remand === 'solo-lectura') noEscribir.push(path.join(d, 'refs', 'remand'));
+    }
     for (const d of git.dirs) noEscribir.push(path.join(d, 'config.worktree'));
   }
   // la política del hook
@@ -245,6 +255,7 @@ export function generarPolitica(e: EntradaPolitica): PoliticaSandbox {
       leer: lecturas,
       hosts,
       gitDirs: git.dirs,
+      remand: cfg.remand,
     },
     avisos,
   };
@@ -262,6 +273,49 @@ export function rutasBoveda(remandHome: string, entorno: NodeJS.ProcessEnv): str
   const rutas = [entorno.REMAND_BOVEDA_DIR ? path.resolve(entorno.REMAND_BOVEDA_DIR) : path.join(remandHome, 'boveda')];
   if (entorno.REMAND_BOVEDA_LLAVE) rutas.push(path.resolve(entorno.REMAND_BOVEDA_LLAVE));
   return rutas.map(real);
+}
+
+/** Contenido del `.gitignore` de `.remand/` (el mismo que escribe @remand/deshacer). */
+export const GITIGNORE_REMAND = '# Respaldos locales de Remand (deshacer). No se suben.\n*\n';
+/** Lo único de `.remand/` que el agente necesita escribir con `remand: "escritura"` (A). */
+export const ESCRIBIBLE_REMAND_A = 'snapshots';
+
+/**
+ * Con A, qué de `.remand/` sigue protegido: el manifiesto de instalación y el `.gitignore`
+ * (existan o no) y cualquier otra cosa que ya esté ahí, salvo `snapshots/`.
+ */
+export function protegidasRemandA(proyecto: string): string[] {
+  const base = path.join(proyecto, '.remand');
+  const nombres = new Set(['instalacion.json', '.gitignore']);
+  try {
+    for (const n of fs.readdirSync(base)) nombres.add(n);
+  } catch {
+    /* todavía no existe */
+  }
+  nombres.delete(ESCRIBIBLE_REMAND_A);
+  return [...nombres].sort().map((n) => path.join(base, n));
+}
+
+/**
+ * Con A, crea (en el equipo, antes de armar el sandbox) `.remand/snapshots/` y el
+ * `.gitignore` de `.remand/`, para que adentro el `.gitignore` pueda quedar de sólo
+ * lectura y los respaldos nunca aparezcan en `git status`. Sólo si faltan; devuelve lo creado.
+ */
+export function prepararAlmacenRemand(proyecto: string): string[] {
+  const creadas: string[] = [];
+  const base = path.join(proyecto, '.remand');
+  const snapshots = path.join(base, ESCRIBIBLE_REMAND_A);
+  if (!existe(base)) creadas.push(base);
+  if (!existe(snapshots)) {
+    fs.mkdirSync(snapshots, { recursive: true, mode: 0o700 });
+    if (!creadas.includes(base)) creadas.push(snapshots);
+  }
+  const ignorar = path.join(base, '.gitignore');
+  if (!existe(ignorar)) {
+    fs.writeFileSync(ignorar, GITIGNORE_REMAND, { flag: 'wx' });
+    if (!creadas.includes(base)) creadas.push(ignorar);
+  }
+  return creadas;
 }
 
 export interface CarpetasPreparadas {

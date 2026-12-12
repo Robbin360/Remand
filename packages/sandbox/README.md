@@ -32,8 +32,8 @@ bubblewrap + seccomp + un proxy de red en Linux, Seatbelt en macOS.
 |---|---|
 | Archivos del proyecto | se leen y se escriben |
 | `.env`, `.env.*` del proyecto | se leen, **no se escriben** (ni se crean `.env` / `.env.local`) |
-| `.remand/` del proyecto (respaldos de deshacer) | **no se escribe** (ver límites: afecta a deshacer) |
-| `.git/` | commits y ramas sí; `hooks/`, `config`, `info/`, `refs/remand` **no** |
+| `.remand/` del proyecto (respaldos de deshacer) | sólo `.remand/snapshots/` se escribe, para que deshacer funcione adentro; el manifiesto de instalación y el `.gitignore` **no** (ver [Deshacer dentro del sandbox](#deshacer-dentro-del-sandbox-a-o-b)) |
+| `.git/` | commits y ramas sí (también `refs/remand/`, donde deshacer guarda el trabajo de git); `hooks/`, `config`, `info/` **no** |
 | Config de agentes en el proyecto (`.claude/settings*.json`, `.claude/hooks`, `opencode.json(c)`, `.opencode/plugins`...) | **no se escribe**, de todos los agentes, aunque no exista todavía |
 | `$HOME` | **invisible**, salvo herramientas (`.nvm`, `.cargo`, cachés de npm/pip...) y las carpetas del agente |
 | `~/.ssh`, `~/.aws`, `~/.config/gh`, `.netrc`, `.npmrc`, llaveros, perfiles de navegador | **nunca se leen**, en ningún modo |
@@ -88,7 +88,7 @@ recalcular, la política deja de valer y el sandbox no arranca.
   "hogar": "oculto",
   "git": "escritura",
   "env": "solo-lectura",
-  "remand": "solo-lectura",
+  "remand": "escritura",
   "entorno": "filtrar",
   "entornoPermitir": ["MI_VARIABLE_TOKEN"]
 }
@@ -99,11 +99,45 @@ recalcular, la política deja de valer y el sandbox no arranca.
 | `hogar` | `oculto` (fábrica) / `lista-negra` | `lista-negra` deja ver `$HOME` salvo los secretos conocidos |
 | `git` | `escritura` (fábrica) / `solo-lectura` | `solo-lectura`: `.git` intocable (no hay commits) |
 | `env` | `solo-lectura` (fábrica) / `oculto` | `oculto`: los `.env*` ni se leen |
-| `remand` | `solo-lectura` (fábrica) / `escritura` | `escritura`: deshacer puede guardar respaldos (pero el agente también podría tocarlos) |
+| `remand` | `escritura` (fábrica, A) / `solo-lectura` (B) | `solo-lectura`: `.remand/` y `refs/remand/` intocables; sin respaldo, cada borrado pregunta (en OpenCode, se bloquea) |
 | `entorno` | `filtrar` (fábrica) / `heredar` | `heredar`: pasan todas las variables |
 
 Una clave desconocida o un valor inválido es un **error** (un typo no afloja nada en
 silencio). Para una sola sesión: `--permitir-host <host>`.
+
+### Deshacer dentro del sandbox (A o B)
+
+El hook de Remand corre **dentro** del sandbox y guarda los respaldos de deshacer en el
+proyecto (`.remand/snapshots/` y `refs/remand/`). Hay dos modos:
+
+| Modo | Valor | Qué pasa con `rm docs/a.md` adentro |
+|---|---|---|
+| **A** (fábrica) | `"remand": "escritura"` | Se permite con respaldo; `remand deshacer <id>` lo restaura. Igual en Claude Code y en OpenCode |
+| **B** (máxima seguridad) | `"remand": "solo-lectura"` | No se puede guardar el respaldo: Claude Code **pregunta**; OpenCode, que no sabe preguntar, **bloquea** |
+
+Para pasar a B, una línea en la sección `sandbox`:
+
+```json
+{ "remand": "solo-lectura" }
+```
+
+guardada con `remand sandbox config mi.json` (recalcula el hash de la política). Para
+volver a A, quitar la línea o poner `"remand": "escritura"`. `remand doctor` dice cuál
+está activo: `copias de deshacer: activadas (A)` o `copias de deshacer: solo lectura (B)`.
+
+Con A se abre lo mínimo: sólo `.remand/snapshots/` y `refs/remand/`. El manifiesto de
+instalación (`.remand/instalacion.json`), el `.gitignore` de `.remand/` y cualquier otra
+cosa que ya esté en `.remand/` siguen de sólo lectura; la política, la bóveda y la config
+de hooks siguen igual que en B. `remand sandbox` crea `.remand/snapshots/` y su
+`.gitignore` antes de arrancar, así que los respaldos nunca aparecen en `git status`.
+
+**Riesgo de A, dicho claro:** el agente corre en el mismo sandbox que el hook, así que el
+sistema operativo no le impide escribir en `.remand/snapshots/` ni en `refs/remand/`. Los
+intentos directos (`rm -rf .remand`, editar un respaldo, `git update-ref -d
+refs/remand/...`, `mv`, `sed -i`, `truncate`, `ln -sf`...) los bloquea el hook antes de
+ejecutarse (hay pruebas de regresión). Pero en teoría un truco indirecto que el hook no
+reconozca podría alterar o borrar un respaldo. Si eso importa más que poder deshacer
+adentro, usa B.
 
 ---
 
@@ -111,7 +145,7 @@ silencio). Para una sola sesión: `--permitir-host <host>`.
 
 | Plataforma | Cómo | Estado |
 |---|---|---|
-| Linux (x86-64, arm64) | bubblewrap + seccomp + socat (proxy de red) + ripgrep | **Probado** en esta máquina: 14 pruebas de integración reales pasan |
+| Linux (x86-64, arm64) | bubblewrap + seccomp + socat (proxy de red) + ripgrep | **Probado** en esta máquina: 18 pruebas de integración reales pasan |
 | WSL2 | igual que Linux | Sin probar (debería andar igual; WSL1 no sirve) |
 | macOS | Seatbelt (`sandbox-exec`) vía sandbox-runtime | **Sin probar** con Remand |
 | Windows nativo | — | **No soportado**: `remand sandbox` se niega y sugiere WSL2 |
@@ -145,13 +179,11 @@ Lo que este sandbox **no** resuelve:
    escribible para que el hook de adentro anote sus decisiones. El agente puede escribir
    ahí también. La cadena de hashes detecta una edición, pero no la impide; para que
    no se pueda borrar hace falta el anclaje en el servidor o un usuario aparte.
-8. **Deshacer y el sandbox chocan (verificado).** Con `remand: "solo-lectura"`
-   (fábrica), `.remand/` no se puede escribir, así que el hook de adentro no puede
-   guardar el respaldo previo. Resultado: una acción que fuera *permitida con respaldo*
-   (por ejemplo `rm docs/a.md`) se convierte en **preguntar**; en clientes sin
-   "preguntar" (OpenCode) eso es **bloquear**. Lo mismo para respaldos de git
-   (`refs/remand` está protegido). Con `remand: "escritura"` el respaldo funciona (lo
-   probamos), a cambio de que el agente pueda tocar los respaldos.
+8. **Con A (fábrica), los respaldos de deshacer no están protegidos por el sistema
+   operativo**, sólo por el hook: un truco indirecto que el hook no reconozca podría
+   alterarlos. Los intentos directos se bloquean. Con B quedan intocables, pero entonces
+   cada borrado pregunta (en OpenCode, se bloquea). Ver
+   [Deshacer dentro del sandbox](#deshacer-dentro-del-sandbox-a-o-b).
 9. **Sin sockets Unix, sin sandboxes anidados, sin "permitir siempre".** Docker, el
    agente SSH, D-Bus y similares no funcionan adentro. No se puede crear otro *user
    namespace* adentro (por eso no se puede correr `remand sandbox` dentro de otro). No

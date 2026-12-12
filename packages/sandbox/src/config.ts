@@ -15,7 +15,13 @@ export type Agente = 'claude' | 'opencode' | 'generico';
 export type ModoHogar = 'oculto' | 'lista-negra';
 export type ModoGit = 'escritura' | 'solo-lectura';
 export type ModoEnv = 'solo-lectura' | 'oculto';
-export type ModoRemand = 'solo-lectura' | 'escritura';
+export const MODOS_REMAND = ['escritura', 'solo-lectura'] as const;
+export type ModoRemand = (typeof MODOS_REMAND)[number];
+
+/** Cómo se describe cada modo de `.remand/` (doctor, `mostrar`). */
+export function describirModoRemand(modo: ModoRemand): string {
+  return modo === 'escritura' ? 'copias de deshacer: activadas (A)' : 'copias de deshacer: solo lectura (B)';
+}
 export type ModoEntorno = 'filtrar' | 'heredar';
 
 export interface ConfigSandbox {
@@ -43,7 +49,15 @@ export interface ConfigSandbox {
   git: ModoGit;
   /** `.env*` del proyecto: `solo-lectura` (se leen, no se tocan) u `oculto` (ni se leen). */
   env: ModoEnv;
-  /** `.remand/` del proyecto (respaldos de deshacer). */
+  /**
+   * `.remand/` del proyecto (respaldos de deshacer).
+   * - `escritura` (fábrica, opción A): el hook de adentro puede guardar respaldos en
+   *   `.remand/snapshots/` y `refs/remand/`, así que "permitir con respaldo" sigue
+   *   funcionando. El resto de `.remand/` (manifiesto de instalación, `.gitignore`) queda
+   *   de sólo lectura, y el motor bloquea los intentos directos del agente sobre los respaldos.
+   * - `solo-lectura` (opción B, máxima seguridad): `.remand/` y `refs/remand/` intocables
+   *   desde adentro; sin respaldo, cada borrado pregunta (en OpenCode, se bloquea).
+   */
   remand: ModoRemand;
   /** Variables de entorno: `filtrar` quita las que parecen secretos; `heredar` pasa todas. */
   entorno: ModoEntorno;
@@ -57,7 +71,7 @@ export const CONFIG_POR_DEFECTO: ConfigSandbox = {
   hogar: 'oculto',
   git: 'escritura',
   env: 'solo-lectura',
-  remand: 'solo-lectura',
+  remand: 'escritura',
   entorno: 'filtrar',
   entornoPermitir: [],
 };
@@ -137,7 +151,7 @@ export function leerConfigSandbox(crudo: unknown): LecturaConfig {
   config.hogar = opcion(r.hogar, 'sandbox.hogar', ['oculto', 'lista-negra'] as const, config.hogar);
   config.git = opcion(r.git, 'sandbox.git', ['escritura', 'solo-lectura'] as const, config.git);
   config.env = opcion(r.env, 'sandbox.env', ['solo-lectura', 'oculto'] as const, config.env);
-  config.remand = opcion(r.remand, 'sandbox.remand', ['solo-lectura', 'escritura'] as const, config.remand);
+  config.remand = opcion(r.remand, 'sandbox.remand', MODOS_REMAND, config.remand);
   config.entorno = opcion(r.entorno, 'sandbox.entorno', ['filtrar', 'heredar'] as const, config.entorno);
   config.entornoPermitir = listaTextos(r.entornoPermitir, 'sandbox.entornoPermitir');
   return { config, errores };

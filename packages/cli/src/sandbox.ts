@@ -22,6 +22,7 @@ import {
   generarPolitica,
   leerConfigSandbox,
   limpiarTemporales,
+  prepararAlmacenRemand,
   prepararCarpetasAgente,
   type CarpetasPreparadas,
   validarHost,
@@ -42,6 +43,10 @@ Opciones:
   --agente claude|opencode|generico   perfil (por defecto se adivina por el comando)
   --proyecto <dir>                    raíz escribible (por defecto: la raíz git del directorio actual)
   --permitir-host <host>              host extra permitido sólo para esta sesión (se puede repetir)
+
+Respaldos de deshacer dentro del sandbox (sección "sandbox" de la política):
+  "remand": "escritura"     (fábrica, A) deshacer guarda respaldos en .remand/snapshots
+  "remand": "solo-lectura"  (B) .remand intocable; cada borrado pregunta (OpenCode: bloquea)
 
 Si el sandbox no se puede armar, el comando NO se ejecuta (falla cerrado).
 `;
@@ -147,6 +152,14 @@ function armar(op: Opciones, tmpSesion: string, preparadas?: CarpetasPreparadas)
     for (const c of p.creadas) {
       const temporal = p.temporales.some((t) => t.ruta === c);
       process.stderr.write(`remand sandbox: se creó ${c} (${temporal ? 'vacío, sólo durante la sesión' : 'el agente la necesita'})\n`);
+    }
+    // A (fábrica): deshacer guarda adentro; `.remand/snapshots` y su `.gitignore` se crean
+    // afuera para que el `.gitignore` quede de sólo lectura en la sesión.
+    if (config.remand === 'escritura') {
+      for (const c of prepararAlmacenRemand(raizReal(proyecto))) {
+        preparadas.creadas.push(c);
+        process.stderr.write(`remand sandbox: se creó ${c} (respaldos de deshacer, ignorado por git)\n`);
+      }
     }
   }
   const politica = generarPolitica({

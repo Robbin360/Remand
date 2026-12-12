@@ -30,8 +30,18 @@ se instala desde el repositorio con `npm run empaquetar`.
 - `remand sandbox -- <agente>` corre al agente dentro de un sandbox del sistema operativo
   (`@anthropic-ai/sandbox-runtime` 0.0.83: bubblewrap, seccomp y proxy de red). Sin
   acceso a `$HOME` ni a secretos conocidos, sin escritura fuera del proyecto ni sobre
-  `.env*`, `.remand/`, `.git/hooks` o la config de los agentes, y red sólo hacia hosts
+  `.env*`, `.git/hooks` o la config de los agentes, y red sólo hacia hosts
   permitidos. Falla cerrado. macOS sin probar.
+- **Deshacer funciona dentro del sandbox (opción A, de fábrica):** `"remand": "escritura"`.
+  Sólo `.remand/snapshots/` y `refs/remand/` quedan escribibles; el manifiesto de
+  instalación y el `.gitignore` de `.remand/` siguen de sólo lectura, y el hook bloquea
+  los intentos directos del agente sobre los respaldos (`rm -rf .remand`, editar un
+  respaldo, `git update-ref -d refs/remand/...`). Riesgo: un truco indirecto que el hook
+  no reconozca podría, en teoría, alterar un respaldo.
+- **Opción B (máxima seguridad):** `"remand": "solo-lectura"` en la sección `sandbox`.
+  `.remand/` y `refs/remand/` intocables; cada borrado pregunta (en OpenCode, se bloquea).
+- `remand doctor` muestra el modo: `copias de deshacer: activadas (A)` o
+  `copias de deshacer: solo lectura (B)`.
 
 ### Capa 3: bóveda de credenciales (mínima)
 
@@ -76,10 +86,3 @@ se instala desde el repositorio con `npm run empaquetar`.
 - E2E con agentes reales (Claude Code y OpenCode con modelos gratis): 0 daños, ningún
   rodeo encontrado.
 - Latencia del hook: p50 ≈ 75 ms por acción en disco local (proceso nuevo incluido).
-
-### Decisión pendiente
-
-- Con la config de fábrica del sandbox (`"remand": "solo-lectura"`) deshacer no puede
-  guardar respaldos adentro: lo que sería "permitir con respaldo" pasa a preguntar (en
-  OpenCode, a bloquear). `"remand": "escritura"` lo arregla. El valor de fábrica no
-  cambió en esta versión.

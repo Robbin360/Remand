@@ -11,7 +11,7 @@
 import { spawnSync } from 'node:child_process';
 import { hookEnvironment } from '@remand/hook-claude/env';
 import { loadHookPolicy } from '@remand/hook-claude/policy-store';
-import { leerConfigSandbox } from '@remand/sandbox/config';
+import { CONFIG_POR_DEFECTO, describirModoRemand, leerConfigSandbox } from '@remand/sandbox/config';
 import type { Chequeo, Contexto } from './registro.js';
 import { registrarCapa } from './registro.js';
 import { enPath } from './util.js';
@@ -29,12 +29,12 @@ function chequearConfig(ctx: Contexto): Chequeo {
   const env = hookEnvironment({ ...ctx.env, HOME: ctx.home, USERPROFILE: ctx.env.USERPROFILE ?? ctx.home });
   const cargada = loadHookPolicy(env);
   if (!cargada.snapshot) {
-    return { capa, nombre: 'configuración', estado: 'ok', detalle: 'valores de fábrica ($HOME oculto, red sólo al modelo y registros, .env/.remand/.git/hooks de sólo lectura)' };
+    return { capa, nombre: 'configuración', estado: 'ok', detalle: `valores de fábrica ($HOME oculto, red sólo al modelo y registros, .env/.git/hooks de sólo lectura; ${describirModoRemand(CONFIG_POR_DEFECTO.remand)})` };
   }
   const seccion = (cargada.snapshot as unknown as Record<string, unknown>).sandbox;
   const lectura = leerConfigSandbox(seccion);
   if (lectura.errores.length) return { capa, nombre: 'configuración', estado: 'fallo', detalle: `la sección "sandbox" de la política no es válida (el sandbox no arrancaría): ${lectura.errores.join('; ')}` };
-  return { capa, nombre: 'configuración', estado: 'ok', detalle: seccion === undefined ? 'valores de fábrica' : `hogar ${lectura.config.hogar}, git ${lectura.config.git}, .remand ${lectura.config.remand}, ${lectura.config.red.permitir.length} host(s) extra` };
+  return { capa, nombre: 'configuración', estado: 'ok', detalle: seccion === undefined ? `valores de fábrica; ${describirModoRemand(lectura.config.remand)}` : `hogar ${lectura.config.hogar}, git ${lectura.config.git}, ${describirModoRemand(lectura.config.remand)}, ${lectura.config.red.permitir.length} host(s) extra` };
 }
 
 export function verificarSandbox(ctx: Contexto, opciones: { ejecutar: boolean }): Chequeo[] {

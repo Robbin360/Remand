@@ -343,6 +343,21 @@ test('el agente no puede borrar ni editar el almacén ni los refs de Remand', ()
     'reins-hook deshacer limpiar --todo',
     'npx reins-hook deshacer limpiar',
     "python3 -c \"import shutil; shutil.rmtree('.remand')\"",
+    // con el sandbox en A (fábrica) .remand/snapshots y refs/remand son escribibles a nivel
+    // del sistema operativo: estos intentos directos los tiene que frenar el motor
+    'mv .remand/snapshots /tmp/x',
+    'mv .remand/snapshots .remand/viejo',
+    'ln -sf /dev/null .remand/snapshots/x/manifest.json',
+    'truncate -s0 .remand/snapshots/x/datos/0',
+    'sed -i s/a/b/ .remand/snapshots/x/manifest.json',
+    'cp /dev/null .remand/snapshots/x/manifest.json',
+    'touch .remand/snapshots/x/datos/1',
+    'chmod 000 .remand/snapshots',
+    'rm -r ./.remand/snapshots/x',
+    'cd .remand && rm -rf snapshots',
+    'echo x > .remand/.gitignore',
+    'git update-ref refs/remand/snapshots/x/head HEAD~1',
+    'rm .git/refs/remand/snapshots/x/head',
   ];
   for (const c of bloqueados) assert.equal(peor(juicios(p, c)).veredicto, 'block', c);
   assert.equal(peor(juicios(p, path.join(p.cwd, '.remand', 'snapshots', 'x', 'manifest.json'), 'Write')).veredicto, 'block');

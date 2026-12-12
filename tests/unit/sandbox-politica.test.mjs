@@ -10,6 +10,10 @@ import {
   archivosEnv,
   citar,
   CONFIG_POR_DEFECTO,
+  describirModoRemand,
+  GITIGNORE_REMAND,
+  protegidasRemandA,
+  prepararAlmacenRemand,
   detectarAgente,
   expandirLecturas,
   filtrarEntorno,
@@ -63,7 +67,7 @@ test('config: sin sección sandbox se usan los valores por defecto', () => {
   assert.equal(config.hogar, 'oculto');
   assert.equal(config.git, 'escritura');
   assert.equal(config.env, 'solo-lectura');
-  assert.equal(config.remand, 'solo-lectura');
+  assert.equal(config.remand, 'escritura', 'fábrica: opción A (deshacer funciona adentro)');
   assert.equal(config.entorno, 'filtrar');
   assert.equal(config.red.porDefecto, true);
 });
@@ -108,24 +112,59 @@ test('política: .env* (también anidados, no en node_modules), .remand y la con
   assert.ok(no.includes(path.join(e.proyecto, 'apps', 'web', '.env.production')));
   assert.ok(no.includes(path.join(e.proyecto, '.env.local')), '.env.local se protege aunque no exista');
   assert.ok(!no.includes(path.join(e.proyecto, 'node_modules', 'x', '.env')));
-  assert.ok(no.includes(path.join(e.proyecto, '.remand')));
+  // fábrica (A): .remand/ no entero, pero sí su manifiesto y su .gitignore
+  assert.ok(!no.includes(path.join(e.proyecto, '.remand')));
+  assert.ok(no.includes(path.join(e.proyecto, '.remand', 'instalacion.json')));
+  assert.ok(no.includes(path.join(e.proyecto, '.remand', '.gitignore')));
   assert.ok(no.includes(path.join(e.proyecto, '.claude', 'settings.local.json')));
   assert.ok(no.includes(path.join(e.home, '.claude', 'settings.json')));
   assert.ok(no.includes(path.join(e.proyecto, '.git', 'hooks')));
   assert.ok(no.includes(path.join(e.proyecto, '.git', 'config')));
-  assert.ok(no.includes(path.join(e.proyecto, '.git', 'refs', 'remand')));
+  assert.ok(!no.includes(path.join(e.proyecto, '.git', 'refs', 'remand')), 'A: deshacer guarda el trabajo de git en refs/remand');
+  assert.equal(p.resumen.remand, 'escritura');
   // .env se puede leer por defecto
   assert.ok(!p.srt.filesystem.denyRead.includes(path.join(e.proyecto, '.env')));
 });
 
-test('política: env "oculto" también lo saca de la lectura; remand "escritura" deja escribir .remand', () => {
+test('política: env "oculto" también lo saca de la lectura; remand "solo-lectura" (B) protege .remand y refs/remand enteros', () => {
   const e = escenario();
   const config = structuredClone(CONFIG_POR_DEFECTO);
   config.env = 'oculto';
-  config.remand = 'escritura';
+  config.remand = 'solo-lectura';
   const p = politica(e, { config });
   assert.ok(p.srt.filesystem.denyRead.includes(path.join(e.proyecto, '.env')));
-  assert.ok(!p.srt.filesystem.denyWrite.includes(path.join(e.proyecto, '.remand')));
+  assert.ok(p.srt.filesystem.denyWrite.includes(path.join(e.proyecto, '.remand')));
+  assert.ok(p.srt.filesystem.denyWrite.includes(path.join(e.proyecto, '.git', 'refs', 'remand')));
+  assert.equal(p.resumen.remand, 'solo-lectura');
+});
+
+test('política A: en .remand/ sólo snapshots/ queda escribible; lo demás que exista sigue protegido', () => {
+  const e = escenario();
+  fs.mkdirSync(path.join(e.proyecto, '.remand', 'snapshots'), { recursive: true });
+  fs.writeFileSync(path.join(e.proyecto, '.remand', 'instalacion.json'), '{}');
+  fs.writeFileSync(path.join(e.proyecto, '.remand', 'otra-cosa'), 'x');
+  const no = politica(e).srt.filesystem.denyWrite;
+  for (const n of ['instalacion.json', '.gitignore', 'otra-cosa']) assert.ok(no.includes(path.join(e.proyecto, '.remand', n)), n);
+  assert.ok(!no.some((r) => r === path.join(e.proyecto, '.remand', 'snapshots') || r.startsWith(path.join(e.proyecto, '.remand', 'snapshots') + path.sep)));
+  assert.deepEqual(protegidasRemandA(e.proyecto).map((r) => path.basename(r)), ['.gitignore', 'instalacion.json', 'otra-cosa']);
+});
+
+test('prepararAlmacenRemand: crea snapshots/ y el .gitignore una sola vez', () => {
+  const e = escenario();
+  const creadas = prepararAlmacenRemand(e.proyecto);
+  assert.deepEqual(creadas, [path.join(e.proyecto, '.remand')]);
+  assert.ok(fs.statSync(path.join(e.proyecto, '.remand', 'snapshots')).isDirectory());
+  assert.equal(fs.readFileSync(path.join(e.proyecto, '.remand', '.gitignore'), 'utf8'), GITIGNORE_REMAND);
+  assert.deepEqual(prepararAlmacenRemand(e.proyecto), []);
+});
+
+test('config: remand acepta "escritura" (A) y "solo-lectura" (B); otro valor es error', () => {
+  assert.equal(leerConfigSandbox({ remand: 'solo-lectura' }).config.remand, 'solo-lectura');
+  assert.equal(leerConfigSandbox({ remand: 'escritura' }).config.remand, 'escritura');
+  const malo = leerConfigSandbox({ remand: 'lectura' });
+  assert.match(malo.errores.join('\n'), /sandbox\.remand debe ser uno de: escritura, solo-lectura/);
+  assert.equal(describirModoRemand('escritura'), 'copias de deshacer: activadas (A)');
+  assert.equal(describirModoRemand('solo-lectura'), 'copias de deshacer: solo lectura (B)');
 });
 
 test('política: git "solo-lectura" protege .git entero', () => {

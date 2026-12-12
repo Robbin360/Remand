@@ -69,12 +69,14 @@ Qué tan probado está cada adaptador de la capa 1: Claude Code y OpenCode, con 
 reales de punta a punta; Codex CLI, instalación verificada con el binario real pero sin
 un turno con modelo; Cursor, sólo con eventos simulados (no hubo binario real).
 
-> **Decisión abierta: deshacer dentro del sandbox.** Con la config de fábrica del
-> sandbox (`"remand": "solo-lectura"`), el hook de adentro no puede guardar respaldos en
-> `.remand/`, así que lo que afuera sería "permitir con respaldo" (p. ej. `rm docs/a.md`)
-> adentro **pregunta** (en OpenCode, **bloquea**). Poner `"remand": "escritura"` en la
-> sección `sandbox` de `~/.remand/policies.json` lo arregla, a cambio de que el agente
-> también pueda tocar esos respaldos. El valor de fábrica todavía no cambió.
+> **Deshacer dentro del sandbox.** De fábrica (opción A), el hook que corre dentro de
+> `remand sandbox` guarda sus respaldos en `.remand/snapshots/`, así que `rm docs/a.md`
+> pasa con respaldo también adentro (en Claude Code y en OpenCode). El hook bloquea los
+> intentos directos del agente sobre esos respaldos; en teoría un truco indirecto podría
+> alterarlos. Para máxima seguridad (opción B), una línea en la sección `sandbox` de
+> `~/.remand/policies.json`: `"remand": "solo-lectura"`. Con B, cada borrado pregunta (en
+> OpenCode, se bloquea). `remand doctor` muestra el modo activo.
+> Detalle: [packages/sandbox/README.md](packages/sandbox/README.md#deshacer-dentro-del-sandbox-a-o-b).
 
 ### Qué se ve en la práctica
 

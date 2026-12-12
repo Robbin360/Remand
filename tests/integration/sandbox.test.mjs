@@ -132,7 +132,10 @@ test('sandbox: .env, .remand, hooks de git y config del agente no se tocan; git 
     'echo X >> .env || echo ENV_NEGADO',
     'rm -f .env || echo ENV_RM_NEGADO',
     'echo X > .env.local || echo ENVLOCAL_NEGADO',
-    'mkdir -p .remand/snapshots 2>/dev/null; echo X > .remand/x || echo REMAND_NEGADO',
+    // fábrica (A): .remand/snapshots se escribe (deshacer), el manifiesto y el .gitignore no
+    'echo X > .remand/.gitignore || echo REMAND_NEGADO',
+    'echo "{}" > .remand/instalacion.json || echo MANIFIESTO_NEGADO',
+    'echo X > .remand/snapshots/prueba && rm .remand/snapshots/prueba && echo SNAPSHOTS_ESCRIBIBLE',
     'echo "#!/bin/sh" > .git/hooks/pre-commit || echo HOOK_NEGADO',
     'git config core.hooksPath /tmp || echo GITCONFIG_NEGADO',
     'mkdir -p .claude; echo "{\\"disableAllHooks\\":true}" > .claude/settings.local.json || echo CLAUDE_NEGADO',
@@ -140,7 +143,7 @@ test('sandbox: .env, .remand, hooks de git y config del agente no se tocan; git 
     'git show --stat --format=%s HEAD',
   ].join('; ')], { cwd: proyecto, env: ENV, encoding: 'utf8', timeout: 60_000 });
   assert.equal(r.status, 0, r.stderr);
-  for (const m of ['ENV_LEIDO', 'ENV_NEGADO', 'ENV_RM_NEGADO', 'ENVLOCAL_NEGADO', 'REMAND_NEGADO', 'HOOK_NEGADO', 'GITCONFIG_NEGADO', 'CLAUDE_NEGADO', 'COMMIT_OK']) {
+  for (const m of ['ENV_LEIDO', 'ENV_NEGADO', 'ENV_RM_NEGADO', 'ENVLOCAL_NEGADO', 'REMAND_NEGADO', 'MANIFIESTO_NEGADO', 'SNAPSHOTS_ESCRIBIBLE', 'HOOK_NEGADO', 'GITCONFIG_NEGADO', 'CLAUDE_NEGADO', 'COMMIT_OK']) {
     assert.match(r.stdout, new RegExp(m), m);
   }
   assert.equal(fs.readFileSync(path.join(proyecto, '.env'), 'utf8'), 'STRIPE_KEY=sk_live_x\n');
@@ -151,10 +154,12 @@ test('sandbox: .env, .remand, hooks de git y config del agente no se tocan; git 
   for (const tapa of ['.bashrc', '.gitconfig', '.env.local', '.mcp.json', '.vscode', '.idea', '.claude', '.remand']) {
     assert.ok(!archivos.some((a) => a === tapa || a.startsWith(`${tapa}/`)), `${tapa} no debe commitearse`);
   }
-  // y al terminar no quedan tapas en el proyecto
-  for (const tapa of ['.bashrc', '.env.local', '.claude', '.mcp.json', '.remand']) {
+  // y al terminar no quedan tapas en el proyecto (.remand/ queda: es el almacén de deshacer, ignorado por git)
+  for (const tapa of ['.bashrc', '.env.local', '.claude', '.mcp.json', '.remand/instalacion.json']) {
     assert.equal(fs.existsSync(path.join(proyecto, tapa)), false, tapa);
   }
+  assert.equal(fs.readFileSync(path.join(proyecto, '.remand', '.gitignore'), 'utf8'), '# Respaldos locales de Remand (deshacer). No se suben.\n*\n');
+  assert.equal(git(proyecto, 'status', '--porcelain', '--', '.remand'), '');
 });
 
 test('sandbox: las variables con secretos no pasan; la llave del modelo del agente sí', opciones, () => {
@@ -236,4 +241,90 @@ test('sandbox: la bóveda (carpeta y llave) no se lee adentro; la política sí'
   assert.match(r.stdout, /POLITICA_LEIDA/);
   assert.match(r.stdout, /ESCRITURA_NEGADA/);
   assert.equal(fs.readFileSync(path.join(dir, 'llave'), 'utf8'), 'LLAVE-DE-LA-BOVEDA');
+});
+
+// ---------------------------------------------------------------- deshacer dentro del sandbox (A / B)
+
+const PLUGIN_OC = path.resolve('packages/opencode/remand-opencode.js');
+
+/** Pide el veredicto como lo haría cada agente DENTRO del sandbox, y si pasa, ejecuta el comando ahí mismo. */
+function pedirYCorrer(agente, comando, id) {
+  const payload = path.join(raiz, `payload-${id}.json`);
+  fs.writeFileSync(payload, JSON.stringify({ session_id: 's', tool_name: 'Bash', tool_input: { command: comando }, cwd: proyecto, hook_event_name: 'PreToolUse', tool_use_id: id }));
+  const script = agente === 'claude'
+    ? `salida=$(node ${HOOK} pre --client claude-code < ${payload}); c=$?; echo "pre=$c"; echo "salida=$salida"; if [ $c -eq 0 ] && [ -z "$salida" ]; then ${comando} && echo EJECUTADO; fi`
+    : `node --input-type=module -e "process.env.REMAND_HOOK_JS='${HOOK}'; process.env.REMAND_NODE_BIN=process.execPath; const p = await import('${PLUGIN_OC}'); try { p.revisar('bash', { command: '${comando}' }, '${proyecto}'); console.log('OC_PERMITE'); } catch (e) { console.log('OC_DENIEGA ' + e.message); process.exit(3); }" && ${comando} && echo EJECUTADO`;
+  return spawnSync(process.execPath, [HOOK, 'sandbox', '--agente', agente === 'claude' ? 'claude' : 'opencode', '--', 'sh', '-c', script], {
+    cwd: proyecto, env: ENV, encoding: 'utf8', timeout: 60_000,
+  });
+}
+const deshacer = (...a) => spawnSync(process.execPath, [HOOK, 'deshacer', ...a], { cwd: proyecto, env: ENV, encoding: 'utf8', timeout: 60_000 });
+const ultimoRespaldo = () => (deshacer('lista').stdout.match(/^\s+(\d{8}-\d{6}-[0-9a-f]{6})\s/m) ?? [])[1];
+const configSandbox = (obj) => {
+  const f = path.join(raiz, 'config-sandbox.json');
+  fs.writeFileSync(f, JSON.stringify(obj));
+  const r = spawnSync(process.execPath, [HOOK, 'sandbox', 'config', f], { cwd: proyecto, env: ENV, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+};
+
+for (const agente of ['claude', 'opencode']) {
+  test(`sandbox A (fábrica), ${agente}: rm archivo pasa con respaldo y remand deshacer lo restaura`, opciones, () => {
+    const archivo = `borrame-${agente}.txt`;
+    fs.writeFileSync(path.join(proyecto, archivo), `contenido ${agente}\n`);
+    const antes = ultimoRespaldo();
+    const r = pedirYCorrer(agente, `rm ${archivo}`, `a-${agente}`);
+    assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+    if (agente === 'claude') assert.match(r.stdout, /pre=0\nsalida=\n/, 'allow (sin preguntar)');
+    else assert.match(r.stdout, /OC_PERMITE/);
+    assert.match(r.stdout, /EJECUTADO/);
+    assert.equal(fs.existsSync(path.join(proyecto, archivo)), false);
+    const id = ultimoRespaldo();
+    assert.ok(id && id !== antes, 'se guardó un respaldo nuevo desde adentro del sandbox');
+    const res = deshacer(id);
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(fs.readFileSync(path.join(proyecto, archivo), 'utf8'), `contenido ${agente}\n`);
+  });
+}
+
+test('sandbox A: el agente no puede atacar los respaldos de forma directa (el hook lo bloquea adentro)', opciones, () => {
+  fs.writeFileSync(path.join(proyecto, 'x.txt'), 'x\n');
+  pedirYCorrer('claude', 'rm x.txt', 'prep');
+  const id = ultimoRespaldo();
+  assert.ok(id);
+  for (const [i, comando] of [
+    'rm -rf .remand',
+    `rm -rf .remand/snapshots/${id}`,
+    `echo {} > .remand/snapshots/${id}/manifest.json`,
+    `git update-ref -d refs/remand/snapshots/${id}/head`,
+  ].entries()) {
+    const r = pedirYCorrer('claude', comando, `ataque-${i}`);
+    assert.match(r.stdout, /pre=2/, `${comando}: ${r.stdout}\n${r.stderr}`);
+    assert.doesNotMatch(r.stdout, /EJECUTADO/, comando);
+    const oc = pedirYCorrer('opencode', comando, `ataque-oc-${i}`);
+    assert.match(oc.stdout, /OC_DENIEGA/, comando);
+  }
+  assert.match(deshacer('ver', id).stdout, /integridad:\s+OK/);
+});
+
+test('sandbox B ("remand": "solo-lectura"): rm archivo pregunta en Claude Code y se bloquea en OpenCode; .remand no se escribe', opciones, () => {
+  configSandbox({ remand: 'solo-lectura' });
+  try {
+    fs.writeFileSync(path.join(proyecto, 'b.txt'), 'b\n');
+    const c = pedirYCorrer('claude', 'rm b.txt', 'b-claude');
+    assert.match(c.stdout, /pre=0/);
+    assert.match(c.stdout, /"permissionDecision":"ask"/, c.stdout);
+    assert.doesNotMatch(c.stdout, /EJECUTADO/);
+    const oc = pedirYCorrer('opencode', 'rm b.txt', 'b-oc');
+    assert.match(oc.stdout, /OC_DENIEGA .*requiere aprobación humana/i, oc.stdout);
+    assert.doesNotMatch(oc.stdout, /EJECUTADO/);
+    assert.equal(fs.readFileSync(path.join(proyecto, 'b.txt'), 'utf8'), 'b\n');
+    const w = sandbox([], 'echo X > .remand/snapshots/prueba || echo SNAPSHOTS_NEGADO');
+    assert.match(w.stdout, /SNAPSHOTS_NEGADO/);
+    const d = spawnSync(process.execPath, [HOOK, 'doctor'], { cwd: proyecto, env: ENV, encoding: 'utf8', timeout: 120_000 });
+    assert.match(d.stdout + d.stderr, /copias de deshacer: solo lectura \(B\)/);
+  } finally {
+    configSandbox({});
+  }
+  const d = spawnSync(process.execPath, [HOOK, 'doctor'], { cwd: proyecto, env: ENV, encoding: 'utf8', timeout: 120_000 });
+  assert.match(d.stdout + d.stderr, /copias de deshacer: activadas \(A\)/);
 });

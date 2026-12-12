@@ -13,18 +13,26 @@ Estado final de la versión 0.6.0 (rama `producto/v1`):
 | # | Capa | Dónde vive | Estado | Cómo se probó |
 |---|---|---|---|---|
 | 1 | Hook dentro del agente | el proceso del agente | **Existe** para Claude Code, OpenCode, Cursor y Codex CLI (+ puerta MCP opcional) | Claude Code y OpenCode: e2e con agentes reales. Codex: instalación verificada con `@openai/codex` 0.177.3, sin turno real (necesita modelo de pago). Cursor: sólo pruebas con eventos simulados (sin binario real) |
-| 2 | Sandbox debajo del agente | el sistema operativo | **Existe en Linux** (`remand sandbox -- <agente>`) | 13 pruebas de integración reales en Linux; macOS y WSL2 sin probar; Windows nativo no soportado |
+| 2 | Sandbox debajo del agente | el sistema operativo | **Existe en Linux** (`remand sandbox -- <agente>`) | 18 pruebas de integración reales en Linux; macOS y WSL2 sin probar; Windows nativo no soportado |
 | 3 | Bóveda de credenciales | fuera del disco del proyecto | **Existe, mínima** (`remand boveda`, referencias `remand://`, `remand run`) | Unitarias e integración en Linux (archivo cifrado; llaveros de macOS/Windows sin probar en máquinas reales) |
 | 4 | Protección de git y del remoto | repo local + servidor git | **Local: existe** (motor + git-guard `pre-push`/`pre-commit`). **Servidor:** guía manual de GitHub | Unitarias e integración locales; Remand no toca la API de GitHub |
 | 5 | Deshacer | `.remand/` + `refs/remand/` | **Existe** (archivos, `.db` locales, git local) | Unitarias, integración y e2e |
 
-**Decisión abierta (deshacer dentro del sandbox).** Con la config de fábrica del sandbox
-(`remand: "solo-lectura"`), el hook que corre adentro no puede escribir los respaldos de
-deshacer en `.remand/`. Por eso una acción que afuera sería "permitir con respaldo"
-(por ejemplo `rm docs/a.md`) adentro pasa a **preguntar**, y en OpenCode (que no sabe
-preguntar) a **bloquear**. Poner `"remand": "escritura"` en la sección `sandbox` de la
-política lo arregla, a cambio de que el agente también pueda tocar esos respaldos. El
-valor de fábrica **no se cambió**: queda para que Felix decida. Detalle en la capa 2.
+**Decisión: deshacer funciona dentro del sandbox (opción A, de fábrica).** El hook que
+corre adentro puede escribir sus respaldos en `.remand/snapshots/` y `refs/remand/`
+(`"remand": "escritura"` en la sección `sandbox` de la política). Así, una acción que
+afuera es "permitir con respaldo" (por ejemplo `rm docs/a.md`) adentro también lo es, en
+Claude Code y en OpenCode, y `remand deshacer <id>` la restaura. El resto de `.remand/`
+(manifiesto de instalación, `.gitignore`), la política, la auditoría fuera del proyecto,
+la bóveda y la config de hooks siguen protegidos igual.
+
+*Riesgo:* el agente corre en el mismo sandbox que el hook, así que el sistema operativo
+no le impide escribir en los respaldos. Los intentos directos (`rm -rf .remand`, editar un
+respaldo, `git update-ref -d refs/remand/...`) los bloquea el hook, con pruebas de
+regresión; en teoría, un truco indirecto que el hook no reconozca podría alterarlos.
+Para máxima seguridad está la **opción B** (`"remand": "solo-lectura"`): `.remand/` y
+`refs/remand/` intocables, y cada borrado pregunta (en OpenCode, se bloquea).
+`remand doctor` dice cuál está activa. Detalle en la capa 2.
 
 ---
 
@@ -153,22 +161,24 @@ La config vive en `~/.remand/policies.json` (cubierta por el hash/la firma), nun
 proyecto. Antes de arrancar crea las carpetas que el agente escribe en su primer arranque
 (`~/.claude`, `~/.config/opencode`...) para que puedan montarse escribibles.
 
-**Medido.** 13 pruebas de integración reales en Linux (escritura dentro/fuera, secretos,
+**Medido.** 18 pruebas de integración reales en Linux (escritura dentro/fuera, secretos,
 red por proxy y saltándolo, `npm test` adentro, git commit en repo y worktree, escape por
-user namespace, falla cerrado) + 22 unitarias de la política. `opencode models` y
+user namespace, falla cerrado; deshacer adentro con A en Claude Code y OpenCode, ataques
+directos a los respaldos bloqueados, y B preguntando/bloqueando) + 27 unitarias de la
+política. `opencode models` y
 `claude -p` arrancan adentro con el plugin/hook de Remand instalado.
 
 **Límites** (detalle en `packages/sandbox/README.md`): la API del modelo recibe lo que el
 agente lee; el proxy filtra por host, no por contenido; con `git: "escritura"` se puede
 borrar `.git/objects`; las protecciones se fijan al arrancar; la auditoría de `~/.remand/
-audit` sigue siendo escribible; **con `remand: "solo-lectura"` (fábrica) deshacer no
-puede guardar respaldos adentro, así que lo que era "permitir con respaldo" pasa a
-"preguntar" (bloquear en OpenCode)** (decisión abierta: ver arriba; `remand: "escritura"` lo arregla); sin sockets Unix ni sandboxes anidados. macOS y
+audit` sigue siendo escribible; **con A (fábrica) los respaldos de deshacer los protege
+el hook, no el sistema operativo** (B los deja intocables, a cambio de que cada borrado
+pregunte o, en OpenCode, se bloquee); sin sockets Unix ni sandboxes anidados. macOS y
 WSL2 sin probar; Windows nativo no soportado.
 
 **Qué falta.** Probar macOS; un modo "usuario aparte" para que auditoría y política no
-sean escribibles por el agente; respaldos de deshacer fuera del proyecto para que la capa
-5 funcione dentro del sandbox sin abrir `.remand/`.
+sean escribibles por el agente; respaldos de deshacer fuera del alcance del agente (otro
+usuario o un proceso aparte) para que A no dependa sólo del hook.
 
 ## Capa 3 — Bóveda de credenciales (mínima)
 
@@ -292,9 +302,9 @@ caso en que todo lo anterior dejó pasar algo que no debía.
 
 ## Qué sigue (orden propuesto)
 
-1. Decidir el valor de fábrica de `sandbox.remand` (ver "Decisión abierta" arriba), o
-   mover los respaldos de deshacer fuera del proyecto para que funcionen dentro del
-   sandbox sin abrir `.remand/`. Probar la capa 2 en macOS.
+1. Probar la capa 2 en macOS. Más adelante, guardar los respaldos de deshacer fuera del
+   alcance del agente (otro usuario o un proceso aparte), para que la opción A no dependa
+   sólo del hook.
 2. Capa 3: probar los llaveros en macOS y Windows reales; que la capa 2 oculte `~/.remand/boveda` y el llavero al agente.
 3. Capa 4 remota: plantilla de hook `pre-receive` (la guía de ramas protegidas de GitHub ya existe).
 4. Separar el flujo de decisión de `packages/cli/src/bin/reins-hook.ts` (hoy vive en el
