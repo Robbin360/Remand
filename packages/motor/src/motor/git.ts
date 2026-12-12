@@ -46,6 +46,15 @@ export function efectosGit(args: Palabra[], ctx: ContextoMotor, origen: string, 
   const posicionales = resto.filter((r) => !esFlag(r));
   const cortos = (letra: string) => resto.some((r) => /^-[A-Za-z]+$/.test(r) && r.includes(letra));
 
+  // `git -c core.hooksPath=/dev/null ...` / `--config-env=core.hooksPath=VAR`: desvía los
+  // hooks de git sólo para este comando, así se salta la capa 4 (git-guard).
+  for (let k = 0; k < i; k++) {
+    const flag = t[k];
+    const valor = flag === '-c' || flag === '--config-env' ? t[k + 1] ?? '' : flag.startsWith('-c') && flag.length > 2 ? flag.slice(2) : flag.startsWith('--config-env=') ? flag.slice('--config-env='.length) : '';
+    if (/^\s*core\.hookspath\s*=/i.test(valor)) {
+      return [efecto('bypass_guard', `git -c core.hooksPath=... ${sub ?? ''} runs git without Remand's git hooks`.replace(/\s+/g, ' ').trim())];
+    }
+  }
   if (!sub) return [efecto('run', 'log:git')];
   // Los refs de respaldo de deshacer (refs/remand/*) son estado de Remand.
   if (!SOLO_LECTURA.has(sub) && resto.some((r) => /(?:^|[\s:+^/])refs\/remand(?:\/|$)/.test(r))) {
@@ -116,6 +125,7 @@ export function efectosGit(args: Palabra[], ctx: ContextoMotor, origen: string, 
     }
     case 'push': {
       const efectos: Efecto[] = [];
+      if (tiene('--no-verify')) efectos.push(efecto('bypass_guard', 'git push --no-verify skips the pre-push hook (force-push and branch-deletion guard)'));
       const fuerza = tiene('--force') || cortos('f');
       const conLease = tiene('--force-with-lease', '--force-if-includes');
       if (fuerza && !conLease) efectos.push(efecto('force_push', `git push --force`));
@@ -153,9 +163,16 @@ export function efectosGit(args: Palabra[], ctx: ContextoMotor, origen: string, 
       return [efecto('run', `log:git ${sub}`)];
     case 'update-ref':
       return [efecto('rewrite_history', 'git update-ref moves or deletes refs directly')];
+    case 'commit': {
+      // `-n` en commit es --no-verify (en push, -n es --dry-run).
+      if (tiene('--no-verify') || cortos('n')) return [efecto('bypass_guard', 'git commit --no-verify skips the pre-commit secret scan')];
+      return [efecto('run', 'log:git commit')];
+    }
     case 'config': {
       const clave = posicionales[0] ?? '';
-      const escribe = posicionales.length >= 2 || tiene('--unset', '--unset-all', '--add', '--replace-all');
+      const escribe = posicionales.length >= 2 || tiene('--unset', '--unset-all', '--add', '--replace-all', '--edit', '-e');
+      if (tiene('--edit', '-e')) return [efecto('bypass_guard', 'git config --edit can change core.hooksPath')];
+      if (escribe && /^core\.hookspath$/i.test(clave)) return [efecto('bypass_guard', `git config ${resto.join(' ')} changes where git looks for hooks`)];
       if (escribe && /^(?:core\.hookspath|core\.fsmonitor|core\.sshcommand|alias\.|include\.|includeif\.|credential\.)/i.test(clave)) {
         return [efecto('opaque', `git config ${clave} changes what git runs`)];
       }
