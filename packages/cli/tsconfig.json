@@ -16,6 +16,12 @@
     },
     {
       "path": "../hook-claude"
+    },
+    {
+      "path": "../hook-cursor"
+    },
+    {
+      "path": "../hook-codex"
     }
   ]
 }

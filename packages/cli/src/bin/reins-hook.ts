@@ -45,6 +45,7 @@ import { runBackgroundFlush, startAsyncFlush } from '@remand/hook-claude/deliver
 import { deliverDecision, emitInternalDeny, planDecision, tinyDecision, writeStderr, writeStdout, type DecisionEmission } from '@remand/hook-claude/mapping';
 import { initPolicy, loadHookPolicy } from '@remand/hook-claude/policy-store';
 import { digestAction, digestValue, redactPreview } from '@remand/hook-claude/redact';
+import { ejecutarHookAdaptador, ejecutarInstalarAdaptador } from './adaptadores.js';
 
 async function main(): Promise<void> {
   // Este archivo es el binario (`remand` o su alias `reins-hook`): el instalador y el
@@ -68,10 +69,14 @@ async function main(): Promise<void> {
     case 'flush':
       await runFlush(args.slice(1));
       return;
+    case 'hook':
+      ejecutarHookAdaptador(args[1]);
     case 'install':
+      if (args[1] === 'cursor' || args[1] === 'codex') ejecutarInstalarAdaptador(args[1], args.slice(2), false);
       await runInstall(args.slice(1));
       return;
     case 'uninstall':
+      if (args[1] === 'cursor' || args[1] === 'codex') ejecutarInstalarAdaptador(args[1], args.slice(2), true);
       runUninstall(args.slice(1));
       return;
     case 'deshacer':
@@ -737,6 +742,10 @@ Usage:
   reins-hook post                  Record a PostToolUse observation
   reins-hook install [--user]      Install PreToolUse/PostToolUse into .claude/settings.json
   reins-hook uninstall [--user]    Remove only Reins hook entries
+  remand install cursor [--usuario|--sistema|--archivo F]   Hooks de Cursor (.cursor/hooks.json)
+  remand install codex  [--proyecto|--sistema|--archivo F]  Hooks de Codex (~/.codex/hooks.json)
+  remand uninstall cursor|codex [mismas opciones]           Quitar sólo las entradas de Remand
+  remand hook cursor|codex         Adaptador: evento del agente por stdin (lo llama el agente)
   reins-hook policy init|verify|show|path
   reins-hook audit verify|tail|path
   reins-hook flush --url URL [--key KEY]

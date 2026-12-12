@@ -9,6 +9,8 @@
     "packages/motor",
     "packages/deshacer",
     "packages/hook-claude",
+    "packages/hook-cursor",
+    "packages/hook-codex",
     "packages/cli",
     "packages/opencode",
     "packages/mcp"

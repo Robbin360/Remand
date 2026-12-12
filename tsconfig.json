@@ -11,6 +11,12 @@
       "path": "packages/hook-claude"
     },
     {
+      "path": "packages/hook-cursor"
+    },
+    {
+      "path": "packages/hook-codex"
+    },
+    {
       "path": "packages/cli"
     },
     {
