@@ -11,7 +11,7 @@ la más lejana:
 | # | Capa | Dónde vive | Estado hoy |
 |---|---|---|---|
 | 1 | Hook dentro del agente | el proceso del agente | **Existe** (Claude Code, OpenCode, puerta MCP) |
-| 2 | Sandbox debajo del agente | el sistema operativo | **Pendiente** |
+| 2 | Sandbox debajo del agente | el sistema operativo | **Existe** en Linux (`remand sandbox`); macOS sin probar |
 | 3 | Bóveda de credenciales | fuera del disco del proyecto | **Pendiente** (sólo hay detección) |
 | 4 | Protección de git y del remoto | repo local + servidor git | **Parcial** (sólo del lado local) |
 | 5 | Deshacer | `.remand/` + `refs/remand/` | **Existe** (archivos locales y git local) |
@@ -27,6 +27,7 @@ packages/
   hook-claude/  @remand/hook-claude  protocolo PreToolUse/PostToolUse, auditoría WAL, política firmada, instalador
   cli/          @remand/cli          binario `remand` (alias `reins-hook`, por compatibilidad)
   opencode/     @remand/opencode     plugin de OpenCode que le pregunta a `remand pre`
+  sandbox/      @remand/sandbox      capa 2: corre el agente dentro de un sandbox del sistema operativo
   mcp/          @remand/mcp          puerta MCP opcional hacia la plataforma (no es el núcleo)
 bench/          casos de riesgo y benignos contra el hook compilado
 tests/          unitarios, integración y hook-harness (usan los builds de packages/*)
@@ -105,26 +106,41 @@ cerrado (exit 2). `remand install` escribe el hook en `.claude/settings.json` co
 - No es un sandbox: un comando permitido (`npm test`) ejecuta código del repo con los
   permisos del usuario.
 
-## Capa 2 — Sandbox debajo del agente (pendiente)
+## Capa 2 — Sandbox debajo del agente (existe en Linux)
 
-**Qué haría.** Ejecutar el agente (o cada comando que lanza) con un sistema de archivos
-y una red limitados por el sistema operativo, de modo que aunque la capa 1 se equivoque
-o se desactive, el proceso **no pueda** tocar lo protegido: sólo lectura para `.git/`,
-`.env*` invisibles o vacíos, `$HOME` fuera de alcance, red sólo hacia destinos
-permitidos.
+**Qué hace.** `remand sandbox -- claude` (u `opencode`, o cualquier comando) lanza al
+agente debajo de un sandbox del sistema operativo. Aunque la capa 1 se equivoque o se
+desactive, el proceso **no puede**: leer `$HOME` (salvo herramientas y las carpetas del
+agente) ni secretos conocidos (`~/.ssh`, `~/.aws`, `.netrc`, llaveros...), escribir fuera
+del proyecto, tocar `.env*`, `.remand/`, `.git/hooks|config|info`, `refs/remand`, la
+config de cualquier agente (en el proyecto y la del propio agente en `$HOME`, donde vive
+el plugin de Remand), ni conectarse a hosts fuera de la lista (API del modelo + npm/PyPI).
+Las variables de entorno que parecen secretos no pasan.
 
-**Qué existe hoy.** Nada a nivel de sistema operativo. Las reglas del policy engine que
-se llaman `sandbox.*` son chequeos estáticos de la capa 1, no aislamiento real.
+**Cómo** (`packages/sandbox`, paquete `@remand/sandbox`): traduce la sección `sandbox` de
+la política de Remand + el perfil del agente a la config de
+`@anthropic-ai/sandbox-runtime` 0.0.83 (Apache-2.0; bubblewrap + seccomp + proxy en
+Linux, Seatbelt en macOS). Falla cerrado: si el sandbox no se arma, el agente no corre.
+La config vive en `~/.remand/policies.json` (cubierta por el hash/la firma), nunca en el
+proyecto. Antes de arrancar crea las carpetas que el agente escribe en su primer arranque
+(`~/.claude`, `~/.config/opencode`...) para que puedan montarse escribibles.
 
-**Qué falta.**
-- Linux: bubblewrap o Landlock (+ seccomp) con montajes de sólo lectura y un espacio de
-  red propio.
-- macOS: `sandbox-exec` / perfil de Seatbelt.
-- Windows: AppContainer o un usuario aparte.
-- Un modo "usuario aparte" (otra identidad del sistema operativo) para que la auditoría
-  y la política no sean editables por el agente.
-- Decidir qué se pierde en comodidad (herramientas que escriben en `$HOME`, cachés de
-  npm/pip) y cómo se configura por proyecto.
+**Medido.** 13 pruebas de integración reales en Linux (escritura dentro/fuera, secretos,
+red por proxy y saltándolo, `npm test` adentro, git commit en repo y worktree, escape por
+user namespace, falla cerrado) + 22 unitarias de la política. `opencode models` y
+`claude -p` arrancan adentro con el plugin/hook de Remand instalado.
+
+**Límites** (detalle en `packages/sandbox/README.md`): la API del modelo recibe lo que el
+agente lee; el proxy filtra por host, no por contenido; con `git: "escritura"` se puede
+borrar `.git/objects`; las protecciones se fijan al arrancar; la auditoría de `~/.remand/
+audit` sigue siendo escribible; **con `remand: "solo-lectura"` (fábrica) deshacer no
+puede guardar respaldos adentro, así que lo que era "permitir con respaldo" pasa a
+"preguntar" (bloquear en OpenCode)**; sin sockets Unix ni sandboxes anidados. macOS y
+WSL2 sin probar; Windows nativo no soportado.
+
+**Qué falta.** Probar macOS; un modo "usuario aparte" para que auditoría y política no
+sean escribibles por el agente; respaldos de deshacer fuera del proyecto para que la capa
+5 funcione dentro del sandbox sin abrir `.remand/`.
 
 ## Capa 3 — Bóveda de credenciales (pendiente)
 
