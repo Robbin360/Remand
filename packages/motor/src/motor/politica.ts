@@ -13,7 +13,7 @@ const NOMBRE: Record<ClaseObjeto, string> = {
   secreto: 'a secret file',
   credenciales: 'a credential store',
   estado_remand: 'Remand policy/audit state',
-  config_agente: "the agent's own settings/hooks (could disable this guard)",
+  config_agente: "the agent's own settings/hooks or git hooks/config (could disable this guard)",
   raiz: 'the filesystem root',
   home: 'your home directory or a top-level folder in it',
   sistema: 'a system path',
@@ -146,6 +146,11 @@ export function juzgar(e: Efecto): Juicio {
       return j(e, 'block', 'motor.destroy-data', `Destroys data: ${e.detalle ?? e.origen}`);
     case 'cloud_change':
       return j(e, 'ask', 'motor.cloud-change', `${e.detalle ?? 'Changes remote resources'}: ${e.origen}`);
+    case 'bypass_guard':
+      // `git commit --no-verify` sólo se salta el chequeo de secretos: se pregunta.
+      // Saltarse el pre-push o desviar los hooks deja sin capa 4: se bloquea.
+      if (e.detalle?.startsWith('git commit')) return j(e, 'ask', 'motor.git-hooks-bypass', `Skips the git pre-commit checks (secret scan): ${e.detalle}`);
+      return j(e, 'block', 'motor.git-hooks-bypass', `Disables or skips Remand's git hooks (layer 4): ${e.detalle ?? e.origen}. Only the user can do this, outside the agent`);
     case 'privilege':
       return j(e, 'ask', 'motor.privilege', `Runs with elevated privileges (${e.detalle ?? 'sudo'})`);
     case 'opaque':

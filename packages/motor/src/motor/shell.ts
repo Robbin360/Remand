@@ -129,7 +129,28 @@ export function efectosDeLinea(linea: string, ctxBase: ContextoMotor, profundida
   if (/refs\/remand\b/.test(linea) && lectura.invocaciones.some((n) => n.invocacion.programa === 'git' && n.invocacion.args.some((a) => /^(?:update-ref|filter-branch|filter-repo|replace|pack-refs)$/.test(a.texto)))) {
     efectos.push({ accion: 'write', objeto: { clase: 'estado_remand', ruta: 'refs/remand' }, detalle: 'git rewrites Remand undo refs', origen: origenLinea });
   }
+  efectos.push(...efectosAntiGitGuard(linea, origenLinea));
   return agruparBorradosDeFuente(efectos);
+}
+
+/** Variables que marcan una sesión de agente: git-guard no acepta confirmaciones con ellas. */
+const MARCAS_AGENTE = /\b(?:CLAUDECODE|CLAUDE_CODE_ENTRYPOINT|OPENCODE|CURSOR_AGENT|CODEX_SANDBOX|CODEX_THREAD_ID|REMAND_AGENTE)\b/;
+
+/**
+ * La confirmación humana de git-guard (capa 4) no la puede dar el agente: nombrar la
+ * variable de confirmación, desviar los hooks con GIT_CONFIG_* o borrar las marcas de
+ * agente del entorno se bloquea, aunque el resto de la línea parezca inocente.
+ */
+function efectosAntiGitGuard(linea: string, origen: string): Efecto[] {
+  const bypass = (detalle: string): Efecto => ({ accion: 'bypass_guard', objeto: { clase: 'desconocido' }, detalle, origen });
+  if (/\bREMAND_GIT_CONFIRMAR\b/.test(linea)) return [bypass('sets the human confirmation of git-guard (REMAND_GIT_CONFIRMAR); only the user can confirm')];
+  if (/\bGIT_CONFIG_(?:PARAMETERS|COUNT|KEY_\d+|VALUE_\d+)\b/.test(linea) && /core\.hookspath/i.test(linea)) {
+    return [bypass('GIT_CONFIG_* with core.hooksPath runs git without its hooks')];
+  }
+  const quitaMarcas = /\bunset\b|\benv\b.*\s(?:-u|--unset)\b/.test(linea) && MARCAS_AGENTE.test(linea);
+  const entornoVacio = /\benv\s+(?:-\S+\s+)*(?:-i|--ignore-environment|-)\s.*\bgit\b/.test(linea);
+  if (quitaMarcas || entornoVacio) return [bypass('removes the agent markers from the environment so git-guard would take it for a human')];
+  return [];
 }
 
 /** `tmp=$(mktemp -d)`: `$tmp` es una carpeta temporal nueva (si no se reasigna en la línea). */
@@ -477,6 +498,14 @@ function efectosBorrar(programa: string, args: Palabra[], nodo: NodoInvocacion, 
  * como cualquier cambio al estado de Remand). Otros subcomandos: null (opaco).
  */
 function efectosRemandCli(t: string[], origen: string): Efecto[] | null {
+  const leer = (que: string): Efecto[] => [{ accion: 'run', objeto: { clase: 'desconocido' }, detalle: `log:remand ${que}`, origen }];
+  // Instalar, desinstalar o cambiar la política de Remand es cosa de la persona, no del agente:
+  // `remand uninstall` apaga la guardia, y `remand init` desde un `remand` falso del PATH
+  // dejaría los hooks apuntando a otro binario.
+  if (t[0] === 'uninstall' || t[0] === 'desinstalar') return [{ accion: 'bypass_guard', objeto: { clase: 'config_agente' }, detalle: `remand ${t[0]} removes Remand's hooks`, origen }];
+  if (t[0] === 'init' || t[0] === 'install') return [{ accion: 'write', objeto: { clase: 'config_agente', ruta: 'agent and git hooks' }, detalle: `remand ${t[0]} rewrites the agent and git hooks`, origen }];
+  if (t[0] === 'policy' && (t[1] === 'init' || t.includes('--force'))) return [{ accion: 'write', objeto: { clase: 'estado_remand', ruta: 'policy' }, detalle: 'remand policy init writes the local policy', origen }];
+  if (t[0] === 'doctor' || t[0] === 'estado' || t[0] === 'status' || t[0] === 'version' || t[0] === '--version' || t[0] === 'help' || t[0] === '--help' || t[0] === 'managed-settings' || t[0] === 'git-guard') return leer(t[0]);
   if (t[0] !== 'deshacer') return null;
   const sub = t[1];
   if (!sub || sub === 'lista' || sub === 'ver' || sub === 'ayuda' || sub === '--help') return [{ accion: 'run', objeto: { clase: 'desconocido' }, detalle: 'log:reins-hook deshacer', origen }];

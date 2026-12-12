@@ -11,7 +11,7 @@ export type ClaseObjeto =
   | 'secreto' // .env*, *.pem, *.key, credentials.json... dentro o fuera del proyecto
   | 'credenciales' // almacenes del usuario: ~/.ssh, ~/.aws, ~/.kube, ~/.docker...
   | 'estado_remand' // política, auditoría y estado de Remand
-  | 'config_agente' // .claude/settings*.json, .claude/hooks: lo que puede apagar la guardia
+  | 'config_agente' // .claude/settings*.json, .claude/hooks, .git/hooks, .git/config: lo que puede apagar la guardia
   | 'raiz' // `/`, `C:\`
   | 'home' // el home del usuario o una carpeta de primer nivel dentro de él
   | 'sistema' // /etc, /usr, C:\Windows...
@@ -57,6 +57,7 @@ export type Accion =
   | 'destroy_data' // DROP TABLE, terraform destroy, kubectl delete ns...
   | 'cloud_change' // borrados de nube no catastróficos, publicar paquetes
   | 'privilege' // sudo, doas
+  | 'bypass_guard' // saltarse los hooks de git de Remand (--no-verify, core.hooksPath, confirmación)
   | 'opaque'; // no se puede saber qué hace sin ejecutarlo
 
 export interface Efecto {

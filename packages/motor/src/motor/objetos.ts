@@ -72,6 +72,16 @@ export function esConfigAgente(resuelta: string, ctx: ContextoMotor): boolean {
   }
   const base = partes[partes.length - 1] ?? '';
   if (base === 'managed-settings.json') return true;
+  // Git: los hooks (capa 4 de Remand) y la config del repo (core.hooksPath los desvía).
+  const g = partes.lastIndexOf('.git');
+  if (g >= 0) {
+    const resto = partes.slice(g + 1);
+    if (resto[0] === 'hooks') return true;
+    if (resto.length === 1 && resto[0] === 'config') return true;
+    // worktrees: .git/worktrees/<nombre>/config.worktree
+    if (resto[0] === 'worktrees' && resto.length === 3 && resto[2] === 'config.worktree') return true;
+    if (resto.length === 1 && resto[0] === 'config.worktree') return true;
+  }
   // OpenCode: opencode.json[c] (proyecto o global), .opencode/ entero (plugins,
   // agentes, comandos) y ~/.config/opencode/ entero (plugins globales, config).
   if (base === 'opencode.json' || base === 'opencode.jsonc') return true;

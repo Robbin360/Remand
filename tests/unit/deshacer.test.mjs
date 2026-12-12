@@ -385,7 +385,7 @@ test('hook: respalda antes de dejar pasar y registra el id en la auditoría', ()
   assert.equal(listarRespaldos(f.cwd)[0].id, r.audit.snapshotId);
   // ask: el id va en el motivo que ve el humano
   const a = pre(f, 'git reset --hard');
-  assert.match(JSON.parse(a.stdout).hookSpecificOutput.permissionDecisionReason, /reins-hook deshacer \d{8}-/);
+  assert.match(JSON.parse(a.stdout).hookSpecificOutput.permissionDecisionReason, /(?:remand|reins-hook) deshacer \d{8}-/);
   assert.ok(a.audit.snapshotId);
   // sin acción destructiva: no hay respaldo ni almacén nuevo
   const ls = pre(f, 'ls -la');

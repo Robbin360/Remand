@@ -1,0 +1,238 @@
+// remand init / doctor / estado / uninstall sobre un HOME y repos temporales:
+// idempotencia, respaldo de config existente, detección de agentes y diagnóstico.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const aqui = path.dirname(fileURLToPath(import.meta.url));
+const raiz = path.resolve(aqui, '..', '..');
+const BIN = path.join(raiz, 'packages', 'cli', 'build', 'bin', 'reins-hook.js');
+const VERSION = JSON.parse(fs.readFileSync(path.join(raiz, 'packages', 'cli', 'package.json'), 'utf8')).version;
+
+function fixture(t, { agentes = ['claude'], git = true } = {}) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-init-'));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const home = path.join(base, 'home');
+  const bin = path.join(base, 'bin');
+  const proyecto = path.join(base, 'proyecto');
+  for (const d of [home, bin, proyecto]) fs.mkdirSync(d, { recursive: true });
+  for (const a of agentes) {
+    fs.writeFileSync(path.join(bin, a), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  }
+  const env = {
+    HOME: home,
+    USERPROFILE: home,
+    PATH: [bin, path.dirname(process.execPath), '/usr/local/bin', '/usr/bin', '/bin'].join(path.delimiter),
+    TMPDIR: os.tmpdir(),
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'Prueba', GIT_AUTHOR_EMAIL: 'p@example.com', GIT_COMMITTER_NAME: 'Prueba', GIT_COMMITTER_EMAIL: 'p@example.com',
+  };
+  if (git) {
+    spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: proyecto, env });
+    fs.writeFileSync(path.join(proyecto, 'README.md'), 'hola\n');
+    spawnSync('git', ['add', '.'], { cwd: proyecto, env });
+    spawnSync('git', ['commit', '-qm', 'inicio'], { cwd: proyecto, env });
+  }
+  const remand = (args, opciones = {}) => {
+    const r = spawnSync(process.execPath, [BIN, ...args], { cwd: opciones.cwd ?? proyecto, env: { ...env, ...opciones.env }, encoding: 'utf8', timeout: 60_000 });
+    return { code: r.status, out: r.stdout, err: r.stderr };
+  };
+  return { base, home, bin, proyecto, env, remand };
+}
+
+const leer = (p) => fs.readFileSync(p, 'utf8');
+const respaldos = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.includes('.remand-respaldo-')) : []);
+
+test('--version dice remand <versión de package.json> y todos los paquetes están en esa versión', (t) => {
+  const f = fixture(t, { agentes: [], git: false });
+  const r = f.remand(['--version']);
+  assert.equal(r.code, 0);
+  assert.equal(r.out.trim(), `remand ${VERSION}`);
+  assert.equal(VERSION, '0.6.0');
+  for (const p of fs.readdirSync(path.join(raiz, 'packages'))) {
+    const pkg = JSON.parse(leer(path.join(raiz, 'packages', p, 'package.json')));
+    assert.equal(pkg.version, VERSION, p);
+    for (const [dep, v] of Object.entries(pkg.dependencies ?? {})) if (dep.startsWith('@remand/')) assert.equal(v, VERSION, `${p} -> ${dep}`);
+  }
+});
+
+test('init instala Claude Code, política y git-guard; la segunda vez no cambia nada', (t) => {
+  const f = fixture(t);
+  const uno = f.remand(['init']);
+  assert.equal(uno.code, 0, uno.out + uno.err);
+  assert.match(uno.out, /Agentes detectados: Claude Code/);
+  const settings = path.join(f.proyecto, '.claude', 'settings.local.json');
+  const s = JSON.parse(leer(settings));
+  const pre = s.hooks.PreToolUse[0].hooks[0];
+  assert.match(pre.command, /reins-hook\.js'? pre --client claude-code$/);
+  assert.equal(pre.onFailure, 'block');
+  assert.equal(s.hooks.PostToolUse.length, 1);
+  assert.ok(fs.existsSync(path.join(f.home, '.remand', 'policies.json')));
+  assert.ok(fs.existsSync(path.join(f.home, '.remand', 'audit', 'wal.jsonl')));
+  const prePush = path.join(f.proyecto, '.git', 'hooks', 'pre-push');
+  assert.match(leer(prePush), /# remand-git-guard: pre-push/);
+  assert.match(leer(path.join(f.proyecto, '.git', 'info', 'exclude')), /\/\.claude\/settings\.local\.json/);
+  assert.equal(JSON.parse(leer(path.join(f.proyecto, '.remand', 'git-guard.json'))).ramasProtegidas.includes('main'), true);
+
+  const antes = { settings: leer(settings), prePush: leer(prePush), preCommit: leer(path.join(f.proyecto, '.git', 'hooks', 'pre-commit')), exclude: leer(path.join(f.proyecto, '.git', 'info', 'exclude')) };
+  const dos = f.remand(['init']);
+  assert.equal(dos.code, 0, dos.out + dos.err);
+  assert.match(dos.out, /no cambié nada/);
+  assert.equal(leer(settings), antes.settings);
+  assert.equal(leer(prePush), antes.prePush);
+  assert.equal(leer(path.join(f.proyecto, '.git', 'hooks', 'pre-commit')), antes.preCommit);
+  assert.equal(leer(path.join(f.proyecto, '.git', 'info', 'exclude')), antes.exclude);
+  assert.deepEqual(respaldos(path.join(f.proyecto, '.claude')), []);
+});
+
+test('init respalda la config existente, conserva lo ajeno y no repite el respaldo', (t) => {
+  const f = fixture(t);
+  const settings = path.join(f.proyecto, '.claude', 'settings.local.json');
+  fs.mkdirSync(path.dirname(settings), { recursive: true });
+  const original = { permissions: { allow: ['Bash(npm test)'] }, hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'mi-linter' }] }] } };
+  fs.writeFileSync(settings, JSON.stringify(original, null, 2));
+  const r = f.remand(['init']);
+  assert.equal(r.code, 0, r.out + r.err);
+  const copias = respaldos(path.dirname(settings));
+  assert.equal(copias.length, 1);
+  assert.deepEqual(JSON.parse(leer(path.join(path.dirname(settings), copias[0]))), original);
+  const s = JSON.parse(leer(settings));
+  assert.deepEqual(s.permissions, original.permissions);
+  assert.equal(s.hooks.PreToolUse.length, 2);
+  assert.ok(s.hooks.PreToolUse.some((e) => e.hooks[0].command === 'mi-linter'));
+  f.remand(['init']);
+  assert.equal(respaldos(path.dirname(settings)).length, 1);
+});
+
+test('init encadena un hook de git existente y uninstall lo devuelve intacto', (t) => {
+  const f = fixture(t);
+  const hook = path.join(f.proyecto, '.git', 'hooks', 'pre-commit');
+  const propio = '#!/bin/sh\necho "lint propio" >&2\n';
+  fs.writeFileSync(hook, propio, { mode: 0o755 });
+  assert.equal(f.remand(['init']).code, 0);
+  assert.equal(leer(hook + '.remand-previo'), propio);
+  assert.match(leer(hook), /remand-git-guard/);
+  fs.writeFileSync(path.join(f.proyecto, 'b.txt'), 'b\n');
+  spawnSync('git', ['add', 'b.txt'], { cwd: f.proyecto, env: f.env });
+  const c = spawnSync('git', ['commit', '-qm', 'b'], { cwd: f.proyecto, env: f.env, encoding: 'utf8' });
+  assert.equal(c.status, 0, c.stderr);
+  assert.match(c.stderr, /lint propio/);
+
+  const u = f.remand(['uninstall']);
+  assert.equal(u.code, 0, u.out + u.err);
+  assert.equal(leer(hook), propio);
+  assert.ok(!fs.existsSync(hook + '.remand-previo'));
+  assert.ok(!fs.existsSync(path.join(f.proyecto, '.git', 'hooks', 'pre-push')));
+  assert.ok(!fs.existsSync(path.join(f.proyecto, '.claude', 'settings.local.json')), 'el settings que creó init se borra si quedó vacío');
+  const u2 = f.remand(['uninstall']);
+  assert.equal(u2.code, 0);
+  assert.match(u2.out, /No encontré nada/);
+  assert.equal(leer(hook), propio);
+});
+
+test('doctor: 0 después de init, 1 sin instalar o con el hook roto; estado siempre 0', (t) => {
+  const f = fixture(t);
+  const sin = f.remand(['doctor']);
+  assert.equal(sin.code, 1);
+  assert.match(sin.out, /Claude Code está .* sin hook de Remand/);
+  assert.equal(f.remand(['estado']).code, 0);
+
+  assert.equal(f.remand(['init']).code, 0);
+  const ok = f.remand(['doctor']);
+  assert.equal(ok.code, 0, ok.out + ok.err);
+  for (const esperado of [/✓ hook instalado/, /✓ falla cerrado: onFailure: block/, /✓ el hook responde: 'git status' pasa/, /✓ el hook bloquea: 'rm -rf \/' bloqueado/, /✓ almacén escribible/, /✓ pre-push/, /✓ pre-commit/, /sandbox: no instalado/, /bóveda: no instalada/, /✓ política/]) {
+    assert.match(ok.out, esperado);
+  }
+  const json = JSON.parse(f.remand(['doctor', '--json']).out);
+  assert.ok(json.chequeos.length > 8);
+  assert.equal(json.chequeos.filter((c) => c.estado === 'fallo').length, 0);
+
+  // Hook apuntando a un binario que ya no existe.
+  const settings = path.join(f.proyecto, '.claude', 'settings.local.json');
+  fs.writeFileSync(settings, leer(settings).replaceAll(BIN, path.join(f.base, 'no-existe', 'remand.js')));
+  const roto = f.remand(['doctor']);
+  assert.equal(roto.code, 1);
+  assert.match(roto.out, /no-existe\/remand\.js, que no existe/);
+
+  // git-guard borrado a mano.
+  assert.equal(f.remand(['init']).code, 0);
+  fs.rmSync(path.join(f.proyecto, '.git', 'hooks', 'pre-push'));
+  const sinGuard = f.remand(['doctor']);
+  assert.equal(sinGuard.code, 1);
+  assert.match(sinGuard.out, /✗ pre-push/);
+});
+
+test('OpenCode: plugin global idempotente; uninstall lo deja salvo con --todo', (t) => {
+  const f = fixture(t, { agentes: ['opencode'] });
+  const r = f.remand(['init']);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.match(r.out, /Agentes detectados: OpenCode/);
+  const plugin = path.join(f.home, '.config', 'opencode', 'plugins', 'remand.js');
+  const texto = leer(plugin);
+  assert.ok(texto.includes(JSON.stringify(BIN)), 'el plugin apunta al hook');
+  assert.ok(!texto.includes('__REMAND_HOOK_JS__'));
+  assert.ok(!fs.existsSync(path.join(f.proyecto, '.claude')), 'sin Claude Code no se toca .claude');
+  assert.equal(f.remand(['init']).code, 0);
+  assert.equal(leer(plugin), texto);
+  assert.deepEqual(respaldos(path.dirname(plugin)), []);
+  const d = f.remand(['doctor']);
+  assert.equal(d.code, 0, d.out);
+  assert.match(d.out, /hook OpenCode\n {2}✓ plugin instalado/);
+  const u = f.remand(['uninstall']);
+  assert.match(u.out, /el plugin global sigue/);
+  assert.ok(fs.existsSync(plugin));
+  f.remand(['uninstall', '--todo']);
+  assert.ok(!fs.existsSync(plugin));
+});
+
+test('agentes sin integración (Cursor, Codex) se detectan y se avisa; --solo fuerza uno', (t) => {
+  const f = fixture(t, { agentes: ['cursor-agent', 'codex'] });
+  const r = f.remand(['init']);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.match(r.out, /Cursor detectado .*todavía no viene en esta versión.*remand install cursor/);
+  assert.match(r.out, /Codex detectado/);
+  assert.ok(!fs.existsSync(path.join(f.proyecto, '.claude')));
+  const solo = f.remand(['init', '--solo', 'claude']);
+  assert.equal(solo.code, 0);
+  assert.ok(fs.existsSync(path.join(f.proyecto, '.claude', 'settings.local.json')));
+  assert.equal(f.remand(['install', 'cursor']).code, 2);
+  assert.equal(f.remand(['init', '--solo', 'vscode']).code, 1);
+});
+
+test('--usuario instala Claude Code en ~/.claude/settings.json; uninstall sin --todo no lo toca', (t) => {
+  const f = fixture(t);
+  assert.equal(f.remand(['init', '--usuario', '--sin-git']).code, 0);
+  const usuario = path.join(f.home, '.claude', 'settings.json');
+  assert.equal(JSON.parse(leer(usuario)).hooks.PreToolUse.length, 1);
+  assert.ok(!fs.existsSync(path.join(f.proyecto, '.git', 'hooks', 'pre-push')), '--sin-git');
+  assert.equal(f.remand(['doctor']).code, 0);
+  const u = f.remand(['uninstall']);
+  assert.match(u.out, /sigue el hook global/);
+  assert.equal(JSON.parse(leer(usuario)).hooks.PreToolUse.length, 1);
+  f.remand(['uninstall', '--todo']);
+  assert.ok(!fs.existsSync(usuario) || JSON.parse(leer(usuario)).hooks.PreToolUse.length === 0);
+});
+
+test('fuera de un repo git: init funciona y omite git-guard', (t) => {
+  const f = fixture(t, { git: false });
+  const r = f.remand(['init']);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.match(r.out, /no es un repo git; se omite/);
+  const d = f.remand(['doctor']);
+  assert.equal(d.code, 0, d.out);
+  assert.match(d.out, /el proyecto no es un repo git/);
+});
+
+test('install/uninstall --settings siguen como en 0.5.x', (t) => {
+  const f = fixture(t, { agentes: [], git: false });
+  const s = path.join(f.base, 'otro', 'settings.json');
+  assert.equal(f.remand(['install', '--settings', s]).code, 0);
+  assert.equal(JSON.parse(leer(s)).hooks.PreToolUse.length, 1);
+  const u = f.remand(['uninstall', '--settings', s]);
+  assert.equal(u.code, 0);
+  assert.match(u.out, /PreToolUse removed=1/);
+});

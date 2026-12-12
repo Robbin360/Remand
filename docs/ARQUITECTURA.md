@@ -13,7 +13,7 @@ la más lejana:
 | 1 | Hook dentro del agente | el proceso del agente | **Existe** (Claude Code, OpenCode, puerta MCP) |
 | 2 | Sandbox debajo del agente | el sistema operativo | **Pendiente** |
 | 3 | Bóveda de credenciales | fuera del disco del proyecto | **Pendiente** (sólo hay detección) |
-| 4 | Protección de git y del remoto | repo local + servidor git | **Parcial** (sólo del lado local) |
+| 4 | Protección de git y del remoto | repo local + servidor git | **Existe** del lado local (motor + git-guard); servidor: guía manual |
 | 5 | Deshacer | `.remand/` + `refs/remand/` | **Existe** (archivos locales y git local) |
 
 ---
@@ -24,6 +24,7 @@ la más lejana:
 packages/
   motor/        @remand/motor        lector de shell + motor de efectos + policy engine (sin dependencias)
   deshacer/     @remand/deshacer     respaldos antes de acciones destructivas y restauración
+  git-guard/    @remand/git-guard    capa 4: hooks pre-push/pre-commit que el agente no puede desarmar
   hook-claude/  @remand/hook-claude  protocolo PreToolUse/PostToolUse, auditoría WAL, política firmada, instalador
   cli/          @remand/cli          binario `remand` (alias `reins-hook`, por compatibilidad)
   opencode/     @remand/opencode     plugin de OpenCode que le pregunta a `remand pre`
@@ -150,12 +151,12 @@ test de integración), nunca en lo que el modelo puede leer o mandar por la red.
 - Nota: hoy deshacer puede copiar un `.env` que se pisa a `.remand/` (ignorado por git y
   protegido del agente, pero es otra copia en disco). Con la bóveda, eso desaparece.
 
-## Capa 4 — Protección de git y del remoto (parcial)
+## Capa 4 — Protección de git y del remoto (local: existe; servidor: guía)
 
-**Qué haría.** Que el trabajo que ya está en git (commits locales, ramas, el remoto) no
+**Qué hace.** Que el trabajo que ya está en git (commits locales, ramas, el remoto) no
 se pueda perder por una acción del agente, ni siquiera si se salta la capa 1.
 
-**Qué existe hoy (lado local, dentro de la capa 1):**
+**En el motor (capa 1):**
 - `git push --force` / `--mirror` / refspec `+` → block; `--force-with-lease`,
   `push --delete` → ask.
 - `git reset --hard <otro commit>` y `checkout -B <rama> <otro commit>` que descartan
@@ -164,15 +165,37 @@ se pueda perder por una acción del agente, ni siquiera si se salta la capa 1.
 - `git clean -x` (borra `.env` y bases ignoradas) → block; `git clean -fd` → ask.
 - `branch -D`, `filter-branch`, reflog expire → ask (reescribe historial).
 - `refs/remand/*` (los respaldos de deshacer) no se pueden tocar desde el agente.
+- Que el agente desarme git-guard: editar `.git/hooks/` o `.git/config`, usar
+  `core.hooksPath` (`git config`, `-c core.hooksPath=`, `GIT_CONFIG_*`), `git push
+  --no-verify` o darse a sí mismo la confirmación (`REMAND_GIT_CONFIRMAR`) → block;
+  `git commit --no-verify` → ask. Tampoco puede correr `remand uninstall/init/install`.
 
-**Qué falta (lado remoto):**
-- Protección en el servidor: ramas protegidas / reglas de push en GitHub/GitLab, o un
-  hook `pre-receive` propio que rechace force-push y borrado de ramas que vengan de
-  sesiones de agente.
-- Identidad de la sesión: que los pushes del agente se puedan distinguir (otra llave,
-  firma o token con permisos mínimos).
-- `git push` no tiene respaldo: lo que se sube y se pisa en el remoto no se puede
-  deshacer desde la máquina local.
+**git-guard** (`packages/git-guard`, instalado por `remand init`): hooks de git que
+corren aunque el agente se salte la capa 1.
+- `pre-push`: borrar una rama/tag remoto, o reescribir (no fast-forward) una rama
+  protegida (`main`, `master`, `release/*` por defecto), necesita confirmación humana.
+  Si el commit remoto no está en el clon, en una rama protegida se trata como forzado.
+- La confirmación es `REMAND_GIT_CONFIRMAR=1` o un código escrito en la terminal
+  (`/dev/tty`). Si el entorno tiene marcas de agente (`CLAUDECODE`, `OPENCODE`,
+  `CURSOR_AGENT`, `CODEX_*`, `REMAND_AGENTE`), no se acepta ninguna confirmación.
+- `pre-commit`: frena secretos con formato real (llaves privadas, AWS, GitHub, GitLab,
+  Slack, Stripe live, Google, Anthropic, OpenAI, npm, SendGrid) y `.env` reales; ignora
+  plantillas (`.env.example`) y valores de ejemplo.
+- Convive con lo que había: en `.git/hooks` renombra el hook previo a
+  `<hook>.remand-previo` y lo llama después; con husky / `core.hooksPath` dentro del
+  repo agrega un bloque marcado; con `core.hooksPath` fuera del repo no toca nada y
+  avisa. Config por repo en `.remand/git-guard.json` (el agente no la puede editar).
+
+**En el servidor:** Remand no toca GitHub (no usa su API). La guía
+[proteccion-ramas-github.md](proteccion-ramas-github.md) explica cómo activar a mano
+rulesets (sin borrado, sin force-push, PR obligatorio), un token de grano fino para el
+agente y push protection de secretos.
+
+**Límites.**
+- git-guard es un hook local: un push hecho fuera de Remand o desde otra copia del repo
+  no pasa por ahí. La detección de "es un agente" por variables es de mejor esfuerzo.
+- `git push` no tiene respaldo: lo que se sube y se pisa en el remoto no se deshace
+  desde la máquina local.
 - La rama de respaldo sólo cuenta si se crea en la misma línea; una creada en un comando
   anterior no se reconoce todavía.
 
