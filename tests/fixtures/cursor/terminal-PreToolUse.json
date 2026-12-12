@@ -1,0 +1,10 @@
+{
+  "hookEventName": "PreToolUse",
+  "sessionId": "ses-1",
+  "cwd": "__PROYECTO__",
+  "workspaceRoot": "__PROYECTO__",
+  "toolName": "Bash",
+  "toolInput": {
+    "command": "__COMANDO__"
+  }
+}
