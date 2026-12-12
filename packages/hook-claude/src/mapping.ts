@@ -10,6 +10,15 @@ export interface DecisionEmission {
   deliveryError?: string;
 }
 
+/**
+ * Clients whose hook protocol can really put an ASK in front of a human.
+ * Cursor only enforces `ask` on beforeShellExecution/beforeMCPExecution, so the
+ * Cursor adapter uses client `cursor` there and `cursor-sin-ask` elsewhere.
+ * Codex parses `ask` in PreToolUse but does not support it (the tool call
+ * continues), so `codex` is not in this list: ASK becomes DENY.
+ */
+export const CLIENTS_WITH_ASK: ReadonlySet<string> = new Set(['claude-code', 'cursor']);
+
 /** Map the engine decision to an explicit client capability before auditing. */
 export function planDecision(decision: Decision, client: string): DecisionEmission {
   if (decision.effect === 'deny') {
@@ -21,7 +30,7 @@ export function planDecision(decision: Decision, client: string): DecisionEmissi
       reason: decision.reason,
     };
   }
-  if (decision.effect === 'ask' && client !== 'claude-code') {
+  if (decision.effect === 'ask' && !CLIENTS_WITH_ASK.has(client)) {
     return {
       engineEffect: 'ask',
       emittedEffect: 'deny',
