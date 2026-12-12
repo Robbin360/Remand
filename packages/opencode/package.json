@@ -1,0 +1,17 @@
+{
+  "name": "@remand/opencode",
+  "version": "0.5.7",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "description": "Plugin de OpenCode que pide el veredicto al hook de Remand (remand pre).",
+  "main": "./remand-opencode.js",
+  "files": [
+    "remand-opencode.js",
+    "instalar.mjs",
+    "README.md"
+  ],
+  "scripts": {
+    "instalar": "node instalar.mjs"
+  }
+}

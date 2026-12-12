@@ -1,28 +1,28 @@
 {
-  "name": "@reins/mcp",
+  "name": "remand",
   "version": "0.5.7",
+  "private": true,
   "type": "module",
-  "bin": {
-    "reins-mcp": "build/adaptadores/mcp/index.js",
-    "reins-hook": "build/bin/reins-hook.js"
-  },
+  "license": "MIT",
+  "description": "Remand: capa de seguridad para agentes de código (monorepo local).",
+  "workspaces": [
+    "packages/motor",
+    "packages/deshacer",
+    "packages/hook-claude",
+    "packages/cli",
+    "packages/opencode",
+    "packages/mcp"
+  ],
   "scripts": {
-    "build": "tsc",
-    "prepare": "tsc",
-    "dev": "tsx watch src/adaptadores/mcp/index.ts",
-    "test:client": "tsx examples/test-client.ts",
+    "build": "tsc -b",
+    "clean": "tsc -b --clean",
+    "prepare": "tsc -b",
     "test": "npm run build && node --test tests/unit/*.test.mjs tests/integration/*.test.mjs bench/bench.test.mjs",
     "test:hook": "npm run build && node tests/hook-harness/run.mjs",
     "test:security": "npm run build && node --test tests/integration/security.test.mjs",
     "sync:policy-engine": "node scripts/sync-policy-engine.mjs",
     "bench": "npm run build && node --test bench/bench.test.mjs",
-    "bench:report": "npm run build && node bench/run.mjs",
-    "bench:deshacer": "npm run build && node bench/deshacer-latencia.mjs"
-  },
-  "dependencies": {
-    "@modelcontextprotocol/sdk": "1.32.2",
-    "dotenv": "^16.4.5",
-    "zod": "^4.6.7"
+    "bench:report": "npm run build && node bench/run.mjs"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",

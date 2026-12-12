@@ -89,12 +89,12 @@ cd reins-mcp
 npm install
 npm run build
 
-node build/bin/reins-hook.js install --user     # ~/.claude/settings.json
+node packages/cli/build/bin/reins-hook.js install --user     # ~/.claude/settings.json
 # or, for the current project:
-node build/bin/reins-hook.js install            # ./.claude/settings.json
+node packages/cli/build/bin/reins-hook.js install            # ./.claude/settings.json
 
-node build/bin/reins-hook.js policy init
-node build/bin/reins-hook.js policy verify
+node packages/cli/build/bin/reins-hook.js policy init
+node packages/cli/build/bin/reins-hook.js policy verify
 ```
 
 The installer merges into an existing `settings.json`, preserves unrelated hooks, and is idempotent. It writes `--client claude-code` explicitly into both commands. It also creates the audit directory, an empty WAL, the installation ID, and a genesis high-water mark once, so the first real tool call does not pay ACL setup. `--global` remains an alias for `--user`; neither installs a system-wide hook. `--settings <path>` targets a custom file and `--print` shows the commands without writing. `reins-hook uninstall [--user]` removes only Reins entries and preserves every unrelated hook. Windows installation/state creation applies explicit user/SYSTEM ACLs with `icacls`; POSIX files/directories use `0600`/`0700`.
@@ -338,7 +338,7 @@ Both hosted install options expose these same 10 tools: the stdio server is a th
 Claude Code ──PreToolUse──▶ reins-hook ──▶ @reins/policy-engine
                                   │              │
                                   │              ├─ deny-overrides rules
-                                  │              └─ effect engine (src/lector + src/motor)
+                                  │              └─ effect engine (packages/motor: lector + motor)
                                   ▼
                          hash-chained WAL (~/.remand/audit/wal.jsonl)
                                   │
@@ -397,7 +397,7 @@ npm run test:hook    # build + 19-case acceptance harness, evasion corpus, fail-
 
 CI runs the same harness and security regressions on `ubuntu-latest`, `macos-latest`, and `windows-latest` (`.github/workflows/hook-harness.yml`) and uploads `results.json`/`RESULTS.md` as artifacts.
 
-The canonical policy engine lives in [`reins-platform/packages/policy-engine`](https://github.com/Robbin360/reins-platform/tree/main/packages/policy-engine). This repo carries a generated copy under `src/policy-engine` so it installs standalone; refresh it with `npm run sync:policy-engine` against a sibling checkout. CI checks out the exact commit recorded in `src/policy-engine/SOURCE.json`, regenerates the copy, and fails on any `git diff`.
+The canonical policy engine lives in [`reins-platform/packages/policy-engine`](https://github.com/Robbin360/reins-platform/tree/main/packages/policy-engine). This repo carries a generated copy under `packages/motor/src/policy-engine` so it installs standalone; refresh it with `npm run sync:policy-engine` against a sibling checkout. CI checks out the exact commit recorded in `packages/motor/src/policy-engine/SOURCE.json`, regenerates the copy, and fails on any `git diff`.
 
 ## Why not just use LangSmith or MCP's built-in auth?
 

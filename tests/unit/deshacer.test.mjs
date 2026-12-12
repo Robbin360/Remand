@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { analizar } from '../../build/motor/index.js';
+import { analizar } from '../../packages/motor/build/motor/index.js';
 import {
   configDeshacer,
   crearRespaldo,
@@ -16,9 +16,9 @@ import {
   respaldarAntes,
   restaurarRespaldo,
   verificarRespaldo,
-} from '../../build/deshacer/index.js';
+} from '../../packages/deshacer/build/index.js';
 
-const HOOK = path.resolve('build/bin/reins-hook.js');
+const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
 const raizTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-deshacer-'));
 test.after(() => fs.rmSync(raizTmp, { recursive: true, force: true }));
 let n = 0;

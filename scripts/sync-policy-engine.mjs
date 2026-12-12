@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 if (process.env.REMAND_FORCE_SYNC !== '1') {
   console.error(
-    'refusing to sync: src/policy-engine/engine.ts diverged locally (phase 1 effect engine).\n' +
+    'refusing to sync: packages/motor/src/policy-engine/ diverged locally (phase 1 effect engine).\n' +
       'Port the changes to the platform package first, or set REMAND_FORCE_SYNC=1 to overwrite them.'
   );
   process.exit(2);
@@ -21,7 +21,7 @@ if (process.env.REMAND_FORCE_SYNC !== '1') {
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const platformRoot = path.resolve(process.env.REINS_PLATFORM_DIR ?? path.join(repoRoot, '..', 'reins-platform'));
 const sourceDir = path.join(platformRoot, 'packages', 'policy-engine', 'src');
-const targetDir = path.join(repoRoot, 'src', 'policy-engine');
+const targetDir = path.join(repoRoot, 'packages', 'motor', 'src', 'policy-engine');
 
 if (!fs.existsSync(sourceDir)) {
   console.error(`policy engine source not found: ${sourceDir}`);

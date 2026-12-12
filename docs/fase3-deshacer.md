@@ -9,9 +9,9 @@ agente se porte bien.
 ```
 payload -> motor (efectos -> juicios) -> decisión del engine
         -> si la decisión emitida no es deny:
-             plan de respaldo (src/deshacer/plan.ts)
+             plan de respaldo (packages/deshacer/src/plan.ts)
              -> vacío: nada (latencia ~+1 ms)
-             -> respaldo (src/deshacer/almacen.ts, git.ts)
+             -> respaldo (packages/deshacer/src/almacen.ts, git.ts)
                   ok      -> id en el motivo y en la auditoría (snapshotId)
                   límite  -> allow pasa a ask (regla deshacer.limite)
                   fallo   -> allow pasa a ask (regla deshacer.fallo)

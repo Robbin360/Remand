@@ -1,0 +1,23 @@
+{
+  "name": "@remand/cli",
+  "version": "0.5.7",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "description": "Binario remand (alias reins-hook): pre/post, install, policy, audit, deshacer.",
+  "bin": {
+    "remand": "build/bin/reins-hook.js",
+    "reins-hook": "build/bin/reins-hook.js"
+  },
+  "files": [
+    "build"
+  ],
+  "dependencies": {
+    "@remand/motor": "0.5.7",
+    "@remand/deshacer": "0.5.7",
+    "@remand/hook-claude": "0.5.7"
+  },
+  "scripts": {
+    "build": "tsc -b"
+  }
+}

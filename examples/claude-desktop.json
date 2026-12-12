@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "reins": {
-      "command": "node",
-      "args": ["C:/proyectos/reins-mcp/build/adaptadores/mcp/index.js"]
-    }
-  }
-}

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { analizar, clasificarRuta } from '../../build/motor/index.js';
+import { analizar, clasificarRuta } from '../../packages/motor/build/motor/index.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-motor-'));
 const cwd = path.join(root, 'proj');

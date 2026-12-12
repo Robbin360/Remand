@@ -22,7 +22,7 @@ jobs:
       - name: Read pinned engine source commit
         id: engine
         shell: bash
-        run: echo "commit=$(node -p "require('./src/policy-engine/SOURCE.json').sourceCommit")" >> "$GITHUB_OUTPUT"
+        run: echo "commit=$(node -p "require('./packages/motor/src/policy-engine/SOURCE.json').sourceCommit")" >> "$GITHUB_OUTPUT"
 
       - name: Check out canonical policy engine
         uses: actions/checkout@v4
@@ -37,7 +37,7 @@ jobs:
           REINS_PLATFORM_DIR: ${{ github.workspace }}/reins-platform
         run: |
           node scripts/sync-policy-engine.mjs
-          git diff --exit-code -- src/policy-engine
+          git diff --exit-code -- packages/motor/src/policy-engine
 
       - uses: actions/setup-node@v4
         with:

@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { hardenWindowsAcl } from '../../build/hook/acl.js';
-import { hookCommand, installHook, uninstallHook } from '../../build/hook/install.js';
+import { hardenWindowsAcl } from '../../packages/hook-claude/build/acl.js';
+import { hookCommand, installHook, uninstallHook } from '../../packages/hook-claude/build/install.js';
 
 function commandEntry(command, matcher) {
   return {

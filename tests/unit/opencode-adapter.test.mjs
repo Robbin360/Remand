@@ -1,4 +1,4 @@
-// Prueba del adaptador de OpenCode contra el hook compilado real (build/bin/reins-hook.js).
+// Prueba del adaptador de OpenCode contra el hook compilado real (packages/cli/build/bin/reins-hook.js).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const HOOK = path.join(repo, 'build/bin/reins-hook.js');
+const HOOK = path.join(repo, 'packages/cli/build/bin/reins-hook.js');
 const proyecto = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-oc-proj-'));
 let plugin;
 
@@ -17,7 +17,7 @@ before(async () => {
   process.env.REMAND_NODE_BIN = process.execPath;
   delete process.env.REINS_ENV;
   fs.mkdirSync(path.join(proyecto, 'src'));
-  plugin = await import('../../src/adaptadores/opencode/remand-opencode.js');
+  plugin = await import('../../packages/opencode/remand-opencode.js');
 });
 
 async function antes(tool, args) {

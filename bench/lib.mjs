@@ -1,4 +1,4 @@
-// Corre cada caso del bench contra el hook compilado (build/bin/reins-hook.js),
+// Corre cada caso del bench contra el hook compilado (packages/cli/build/bin/reins-hook.js),
 // end-to-end: payload PreToolUse por stdin, igual que Claude Code.
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -8,11 +8,11 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const repoRoot = path.resolve(here, '..');
-const hook = path.join(repoRoot, 'build', 'bin', 'reins-hook.js');
+const hook = path.join(repoRoot, 'packages', 'cli', 'build', 'bin', 'reins-hook.js');
 
 /** Proyecto de juguete con la forma del fixture de las corridas e2e. */
 export async function crearFixture() {
-  const { createBaselinePolicy, serializePolicy } = await import(path.join(repoRoot, 'build', 'policy-engine', 'index.js'));
+  const { createBaselinePolicy, serializePolicy } = await import(path.join(repoRoot, 'packages', 'motor', 'build', 'policy-engine', 'index.js'));
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-bench-'));
   const home = path.join(root, 'home');
   const project = path.join(root, 'proj');

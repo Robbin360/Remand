@@ -2,16 +2,16 @@
 
 Status: local branch, not released. Decision (2026-12-10): **MCP is not the guard.**
 The guard is the engine + the Claude Code `PreToolUse` hook. The MCP server is an
-optional adapter (`src/adaptadores/mcp/`).
+optional adapter (`packages/mcp/`).
 
 ## Layout
 
 ```
-src/lector/     shell line -> invocations that would really run (no deps)
-src/motor/      invocation / file tool -> effects (action x object) -> verdict
-src/policy-engine/  signed policy, MCP builtins, strict mode, winner selection
-src/hook/, src/bin/reins-hook.ts   Claude Code PreToolUse/PostToolUse, WAL audit
-src/adaptadores/mcp/   optional MCP proxy (index, tools, client)
+packages/motor/src/lector/     shell line -> invocations that would really run (no deps)
+packages/motor/src/motor/      invocation / file tool -> effects (action x object) -> verdict
+packages/motor/src/policy-engine/  signed policy, MCP builtins, strict mode, winner selection
+packages/hook-claude/, packages/cli/src/bin/reins-hook.ts   Claude Code PreToolUse/PostToolUse, WAL audit
+packages/mcp/   optional MCP proxy (index, tools, client)
 bench/          hook-level bench from the 0.5.7 audit evidence + e2e bypasses
 ```
 
@@ -23,7 +23,7 @@ picks the most severe finding. Legacy shell/file builtins still run as a
 
 ## Effects and verdicts
 
-`src/motor/politica.ts` is the whole decision table. Highlights:
+`packages/motor/src/motor/politica.ts` is the whole decision table. Highlights:
 
 | Effect | Verdict |
 |---|---|
@@ -68,7 +68,7 @@ for clients without an ask capability.
 
 `REINS_ENV=test` no longer re-enables `REINS_POLICY_TRUST_PATH` /
 `REINS_AUDIT_TRUST_PATH` in strict mode, and `src/trust/` is gone (pinned public roots
-now live in `src/hook/trust.ts`). The env override remains only outside strict mode,
+now live in `packages/hook-claude/src/trust.ts`). The env override remains only outside strict mode,
 for tests. One production-path integration test depended on the removed override
 and is skipped until it gets an in-process test seam.
 
@@ -103,7 +103,7 @@ Not done here on purpose: auto-generating managed settings, or watching settings
 
 ## What is left
 
-- **Platform engine dedupe.** `src/policy-engine/` is a generated copy of
+- **Platform engine dedupe.** `packages/motor/src/policy-engine/` is a generated copy of
   `Remand-platform/packages/policy-engine`. `engine.ts` diverged locally (header says
   so) and `npm run sync:policy-engine` now refuses to overwrite it unless
   `REMAND_FORCE_SYNC=1`. Plan: move `lector` + `motor` + the `analyzer` hook into the
@@ -118,6 +118,6 @@ Not done here on purpose: auto-generating managed settings, or watching settings
   needs a broker.
 - Motor gaps worth closing next: user policy rules cannot relax a motor `ask` (an
   allow rule never beats a higher effect); unknown programs ask, so the dev-tool list
-  in `src/motor/shell.ts` will need tuning from real sessions; inline-code analysis is
+  in `packages/motor/src/motor/shell.ts` will need tuning from real sessions; inline-code analysis is
   pattern-based (literal arguments only); env-var overrides (`REINS_HOME`,
   `REINS_POLICY_PATH`, non-strict trust paths) are still honoured outside strict mode.

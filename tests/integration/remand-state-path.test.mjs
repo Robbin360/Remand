@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-const HOOK = path.resolve('build/bin/reins-hook.js');
+const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reins-remand-state-'));

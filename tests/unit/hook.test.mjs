@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { createBaselinePolicy, validatePolicy } from '../../build/policy-engine/index.js';
-import { appendAudit, findDecisionByToolUseId, readAuditEntries, verifyAuditFile } from '../../build/hook/audit.js';
-import { installHook } from '../../build/hook/install.js';
+import { createBaselinePolicy, validatePolicy } from '../../packages/motor/build/policy-engine/index.js';
+import { appendAudit, findDecisionByToolUseId, readAuditEntries, verifyAuditFile } from '../../packages/hook-claude/build/audit.js';
+import { installHook } from '../../packages/hook-claude/build/install.js';
 
 function tempEnvironment() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reins-unit-'));

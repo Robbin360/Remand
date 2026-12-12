@@ -6,9 +6,9 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { createBaselinePolicy, serializePolicy } from '../../build/policy-engine/index.js';
+import { createBaselinePolicy, serializePolicy } from '../../packages/motor/build/policy-engine/index.js';
 
-const HOOK = path.resolve('build/bin/reins-hook.js');
+const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reins-hook-fail-closed-'));

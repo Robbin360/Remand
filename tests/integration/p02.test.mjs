@@ -12,11 +12,11 @@ import {
   createBaselinePolicy,
   serializePolicy,
   signPolicyV2,
-} from '../../build/policy-engine/index.js';
-import { appendAudit, readLocalHead, withFinalEffects } from '../../build/hook/audit.js';
-import { startAsyncFlush } from '../../build/hook/delivery.js';
+} from '../../packages/motor/build/policy-engine/index.js';
+import { appendAudit, readLocalHead, withFinalEffects } from '../../packages/hook-claude/build/audit.js';
+import { startAsyncFlush } from '../../packages/hook-claude/build/delivery.js';
 
-const HOOK = path.resolve('build/bin/reins-hook.js');
+const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reins-p02-integration-'));

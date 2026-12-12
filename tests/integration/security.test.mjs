@@ -15,9 +15,9 @@ import {
   signPolicyV2,
   TrustStore,
   validatePolicy,
-} from '../../build/policy-engine/index.js';
+} from '../../packages/motor/build/policy-engine/index.js';
 
-const HOOK = path.resolve('build/bin/reins-hook.js');
+const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reins-security-integration-'));

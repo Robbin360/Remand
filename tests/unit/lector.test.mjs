@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { leer } from '../../build/lector/index.js';
+import { leer } from '../../packages/motor/build/lector/index.js';
 
 const programas = (linea) => leer(linea).invocaciones.map((n) => n.invocacion).filter((i) => i.nombreOriginal);
 const resumen = (linea) => programas(linea).map((i) => [i.programa, ...i.args.map((a) => a.texto)].join(' '));

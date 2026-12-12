@@ -5,9 +5,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { analizarSql } from '../../build/motor/sql.js';
-import { leerHead, refCreadaEnHead } from '../../build/motor/git.js';
-import { literalesDeCodigo } from '../../build/motor/codigo.js';
+import { analizarSql } from '../../packages/motor/build/motor/sql.js';
+import { leerHead, refCreadaEnHead } from '../../packages/motor/build/motor/git.js';
+import { literalesDeCodigo } from '../../packages/motor/build/motor/codigo.js';
 
 const tipos = (sql) => analizarSql(sql).map((h) => h.tipo);
 

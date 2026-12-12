@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 
-const HOOK = path.resolve('build/bin/reins-hook.js');
+const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
 const N = Number.parseInt(process.argv[2] ?? '30', 10);
 const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-lat-'));
 const home = path.join(raiz, 'home');
