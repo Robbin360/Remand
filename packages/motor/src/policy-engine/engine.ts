@@ -4,7 +4,8 @@
 //   - defaults are never `allow` when nothing matched and there is no policy
 //   - strict allowlist also checks an `allow` winner
 // Do not re-sync from the platform until these changes are ported there
-// (see docs/fase1-motor-efecto.md). `npm run sync:policy-engine` refuses for now.
+// (see docs/fase1-motor-efecto.md). There is no sync script anymore: the platform
+// must take these changes later (see docs/ARQUITECTURA.md).
 
 import path from 'node:path';
 import type {

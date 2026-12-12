@@ -5,7 +5,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 async function main() {
   const transport = new StdioClientTransport({
     command: 'node',
-    args: ['build/adaptadores/mcp/index.js'],
+    args: ['build/index.js'], // correr desde packages/mcp
   });
 
   const client = new Client({ name: 'test-client', version: '0.3.0' });

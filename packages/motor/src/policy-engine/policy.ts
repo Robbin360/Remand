@@ -1,5 +1,6 @@
 // GENERATED from reins-platform/packages/policy-engine/src/policy.ts
-// Do not edit here. Run: npm run sync:policy-engine
+// Copia vendorizada (commit de origen en SOURCE.json). Ya no hay sync automático:
+// los cambios se llevan a la plataforma a mano (ver docs/ARQUITECTURA.md).
 
 import { readFileSync } from 'node:fs';
 import { hashPolicyDocument, hashPolicyV2Document, policyV2SigningPayload } from './canonical.js';

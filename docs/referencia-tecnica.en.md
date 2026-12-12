@@ -395,9 +395,9 @@ npm run test:security # ASK/EPIPE, signed policy, rollback, WAL anchor, paths, A
 npm run test:hook    # build + 19-case acceptance harness, evasion corpus, fail-closed paths
 ```
 
-CI runs the same harness and security regressions on `ubuntu-latest`, `macos-latest`, and `windows-latest` (`.github/workflows/hook-harness.yml`) and uploads `results.json`/`RESULTS.md` as artifacts.
+CI runs `npm test` (unit, integration, bench), the bench report and the hook harness on `ubuntu-latest`, `macos-latest`, and `windows-latest` (`.github/workflows/hook-harness.yml`) and uploads `results.json`/`RESULTS.md` as artifacts.
 
-The canonical policy engine lives in [`reins-platform/packages/policy-engine`](https://github.com/Robbin360/reins-platform/tree/main/packages/policy-engine). This repo carries a generated copy under `packages/motor/src/policy-engine` so it installs standalone; refresh it with `npm run sync:policy-engine` against a sibling checkout. CI checks out the exact commit recorded in `packages/motor/src/policy-engine/SOURCE.json`, regenerates the copy, and fails on any `git diff`.
+The policy engine under `packages/motor/src/policy-engine` started as a copy of [`reins-platform/packages/policy-engine`](https://github.com/Robbin360/reins-platform/tree/main/packages/policy-engine) (origin commit in `SOURCE.json`) and has since diverged here (effect engine, never-allow defaults). There is no sync script or CI drift check anymore; the platform must take these changes later (see `docs/ARQUITECTURA.md`).
 
 ## Why not just use LangSmith or MCP's built-in auth?
 

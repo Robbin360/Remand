@@ -101,6 +101,14 @@ y queda registrado), `ask` (pregunta a la persona) o `block` (no corre).
 4. **Policy engine** (`src/policy-engine/`): política firmada, modo estricto, reglas
    heredadas; el veredicto final es el más estricto de los dos.
 
+   Es una copia del `policy-engine` de Remand-platform (commit de origen en
+   `src/policy-engine/SOURCE.json`) que ya divergió acá (motor de efectos, defaults
+   que nunca son allow). Por eso este repo **ya no trae script de sync ni chequeo de
+   CI de "cero diferencia" con la plataforma**: la dirección ahora es al revés.
+   **Pendiente:** la plataforma tiene que tomar estos cambios más adelante (llevar
+   `lector` + `motor` + el `analyzer` al paquete de la plataforma o a uno compartido);
+   recién ahí se puede volver a tener una sola fuente y un chequeo de deriva.
+
 **Dónde se engancha** (`packages/hook-claude` + `packages/cli`): el binario `remand pre`
 recibe el payload por stdin, decide, escribe la auditoría (WAL encadenado con hashes,
 anclado con firma del servidor cuando hay plataforma) y responde. Si algo falla, falla

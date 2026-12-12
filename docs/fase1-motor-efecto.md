@@ -105,8 +105,8 @@ Not done here on purpose: auto-generating managed settings, or watching settings
 
 - **Platform engine dedupe.** `packages/motor/src/policy-engine/` is a generated copy of
   `Remand-platform/packages/policy-engine`. `engine.ts` diverged locally (header says
-  so) and `npm run sync:policy-engine` now refuses to overwrite it unless
-  `REMAND_FORCE_SYNC=1`. Plan: move `lector` + `motor` + the `analyzer` hook into the
+  so). The sync script and the CI zero-drift check were removed in 0.6.0; the
+  platform has to take these changes later (see `docs/ARQUITECTURA.md`). Plan: move `lector` + `motor` + the `analyzer` hook into the
   platform package (or a shared package), make the platform API evaluate through the
   same motor, then drop the legacy shell builtins and the generated copy. The platform
   repo was not touched in phase 1.
