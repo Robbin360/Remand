@@ -12,3 +12,6 @@ unit-security-tests.log
 *.tsbuildinfo
 *.tgz
 packages/cli/paquete/
+
+# salida de `npm run bench:report` (se regenera; los resultados con nombre sí se versionan)
+bench/resultados/actual.*

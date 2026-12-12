@@ -104,7 +104,7 @@ config de la app (`.../Cursor/User/settings.json`, donde está el interruptor de
   shell/exec → `Bash`, edit/write → `Write`, delete → `rm`, read → `Read`) y no se probó
   con el binario real. Un crash/timeout es fail-open salvo `failClosed: true` (lo
   ponemos).
-- **Doble evaluación con Claude Code:** si además tenés Remand instalado para Claude Code
+- **Doble evaluación con Claude Code:** si además tienes Remand instalado para Claude Code
   en `.claude/settings.json`, Cursor también corre ese hook ("Third-Party Imports",
   activado por defecto). Es inofensivo (gana el deny), pero duplica auditoría y latencia.
 - **Latencia:** son dos procesos de Node (adaptador + `remand pre`): p50 ≈ 210 ms por

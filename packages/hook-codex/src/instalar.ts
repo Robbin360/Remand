@@ -93,7 +93,7 @@ export function avisosConfigToml(dir: string): string[] {
     const apagado = /^(?:hooks|codex_hooks)\s*=\s*false$/.test(l) && seccion === 'features';
     const apagadoPunto = /^features\.(?:hooks|codex_hooks)\s*=\s*false$/.test(l) && seccion === '';
     if (apagado || apagadoPunto) avisos.push(`${ruta} tiene los hooks apagados ([features] hooks = false): Remand no va a correr hasta que lo saques.`);
-    if (/^allow_managed_hooks_only\s*=\s*true$/.test(l)) avisos.push(`${ruta}: allow_managed_hooks_only = true ignora hooks de usuario y proyecto; usá --sistema.`);
+    if (/^allow_managed_hooks_only\s*=\s*true$/.test(l)) avisos.push(`${ruta}: allow_managed_hooks_only = true ignora hooks de usuario y proyecto; usa --sistema.`);
   }
   return avisos;
 }
@@ -114,7 +114,7 @@ export function instalarCodex(o: OpcionesInstalarCodex = {}): ResultadoInstalarC
     ...(path.dirname(archivo) !== codexHome(o) ? avisosConfigToml(codexHome(o)) : []),
   ];
   if (o.alcance !== 'sistema') {
-    avisos.push('Codex no corre un hook nuevo o cambiado hasta que lo revisás y le das confianza: abrí /hooks en Codex y aprobá el de Remand. Hasta entonces, NO protege.');
+    avisos.push('Codex no corre un hook nuevo o cambiado hasta que lo revisas y le das confianza: abre /hooks en Codex y aprueba el de Remand. Hasta entonces, NO protege.');
   }
   if (o.alcance === 'proyecto') avisos.push('Los hooks de proyecto sólo cargan si el proyecto es de confianza para Codex.');
   const base = { archivo, comando, config: nueva, avisos };

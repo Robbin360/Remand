@@ -330,7 +330,7 @@ async function main() {
   fs.writeFileSync(path.join(here, 'results.json'), `${JSON.stringify(results, null, 2)}\n`);
   fs.writeFileSync(path.join(here, 'RESULTS.md'), renderMarkdown(results));
 
-  console.log(`\nReins hook harness v${packageJson.version} on ${process.platform} (${process.arch})`);
+  console.log(`\nRemand hook harness v${packageJson.version} on ${process.platform} (${process.arch})`);
   console.log(`contract: ${contractMatched}/${contract.length}  evasion: ${evasionMatched}/${evasion.length}  fail-closed: ${failMatched}/${failClosed.length}  policy-strict: ${policyMatched}/${policyFailClosed.length}`);
   console.log(`audit verify: ${auditVerified ? 'OK' : 'FAIL'}  tamper: ${tamperDetected ? 'detected' : 'MISSED'}  flush retained: ${unsentRetained ? 'yes' : 'NO'}`);
   console.log(`end-to-end latency (spawn included): p50=${results.latency.p50}ms p95=${results.latency.p95}ms p99=${results.latency.p99}ms n=${latencySamples.length}`);

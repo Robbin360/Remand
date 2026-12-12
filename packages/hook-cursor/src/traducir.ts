@@ -232,7 +232,7 @@ export function respuesta(evento: string | undefined, v: VeredictoPuente, superf
   if (v.efecto === 'ask' && evento && EVENTOS_CON_ASK.has(evento)) {
     const msj = `Remand pide tu aprobación (${v.regla}): ${v.motivo}`;
     return {
-      stdout: `${JSON.stringify({ permission: 'ask', user_message: msj, agent_message: `${msj}. Esperá la decisión de la persona; no intentes rodearlo.` })}\n`,
+      stdout: `${JSON.stringify({ permission: 'ask', user_message: msj, agent_message: `${msj}. Espera la decisión de la persona; no intentes rodearlo.` })}\n`,
       stderr: '',
       exitCode: 0,
     };

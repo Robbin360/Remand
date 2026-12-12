@@ -38,9 +38,9 @@ remand uninstall codex [mismas opciones]
 - Entrada instalada: `PreToolUse` sin `matcher` (todas las herramientas), `timeout: 30`,
   `statusMessage: "Remand revisa la acción"`.
 
-**Paso obligatorio después de instalar (usuario o proyecto):** abrí Codex, entrá a
-`/hooks` y aprobá el hook de Remand. Codex guarda la confianza contra el hash de la
-definición: hasta que lo apruebes, y otra vez cada vez que cambie (p. ej. si movés el
+**Paso obligatorio después de instalar (usuario o proyecto):** abre Codex, entra a
+`/hooks` y aprueba el hook de Remand. Codex guarda la confianza contra el hash de la
+definición: hasta que lo apruebes, y otra vez cada vez que cambie (p. ej. si mueves el
 repo), **el hook no corre y Remand no protege nada**. Con `--sistema` no hace falta: los
 hooks de sistema son "managed" y ya vienen confiados por política.
 
