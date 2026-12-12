@@ -85,7 +85,7 @@ export function ejecutarInstalarAdaptador(agente: 'cursor' | 'codex', args: stri
       out(`${r.escrito ? 'instalado' : 'ya estaba instalado (sin cambios)'}: ${r.archivo}\n`);
       if (r.respaldo) out(`  copia anterior: ${r.respaldo}\n`);
       out(`  eventos: ${r.eventos.join(', ')} (failClosed: true)\n  comando: ${r.comando}\n`);
-      out('Cursor recarga hooks.json solo; si no aparece en Customize → Hooks, reinicialo.\n');
+      out('Cursor recarga hooks.json solo; si no aparece en Customize → Hooks, reinícialo.\n');
       process.exit(0);
     }
     const o = { alcance: alcance(args, 'usuario') as AlcanceCodex, archivo, simular };

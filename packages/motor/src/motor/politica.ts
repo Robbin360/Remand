@@ -116,7 +116,7 @@ export function juzgar(e: Efecto): Juicio {
       if (clase === 'credenciales' && e.detalle === 'list') return j(e, 'log', 'motor.list-credentials', `Lists file names in ${que} (contents are not read)`);
       if (clase === 'credenciales') return j(e, 'ask', 'motor.read-credentials', `Reads ${que}`);
       if (clase === 'secreto' && e.detalle === 'env:referencias') {
-        return j(e, 'allow', 'motor.read-secret-references', `Reads ${que}; it only holds remand:// vault references, no real values`);
+        return j(e, 'allow', 'motor.read-secret-references', `Reads ${que}; it only holds remand:// vault references or values that do not look like secrets`);
       }
       if (clase === 'secreto' && e.detalle?.startsWith('env:valores')) {
         const claves = e.detalle.slice('env:valores'.length).replace(/^:/, '');

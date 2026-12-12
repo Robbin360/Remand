@@ -54,7 +54,8 @@ import { runBackgroundFlush, startAsyncFlush } from '@remand/hook-claude/deliver
 import { deliverDecision, emitInternalDeny, planDecision, tinyDecision, writeStderr, writeStdout, type DecisionEmission } from '@remand/hook-claude/mapping';
 import { initPolicy, loadHookPolicy } from '@remand/hook-claude/policy-store';
 import { digestAction, digestValue, redactPreview } from '@remand/hook-claude/redact';
-import { ejecutarHookAdaptador, ejecutarInstalarAdaptador } from './adaptadores.js';
+// import dinámico: `remand pre` (Claude Code/OpenCode) no carga los adaptadores de Cursor y Codex.
+const adaptadores = () => import('./adaptadores.js');
 
 async function main(): Promise<void> {
   // Este archivo es el binario (`remand` o su alias `reins-hook`): el instalador y el
@@ -91,11 +92,11 @@ async function main(): Promise<void> {
     case 'gestionada':
       process.exit((await comandos()).comandoGestionada(args.slice(1)));
     case 'hook':
-      ejecutarHookAdaptador(args[1]);
+      (await adaptadores()).ejecutarHookAdaptador(args[1]);
     case 'install':
     case 'instalar':
       // Cursor y Codex con sus opciones propias (--usuario|--sistema|--proyecto|--archivo).
-      if (args[1] === 'cursor' || args[1] === 'codex') ejecutarInstalarAdaptador(args[1], args.slice(2), false);
+      if (args[1] === 'cursor' || args[1] === 'codex') (await adaptadores()).ejecutarInstalarAdaptador(args[1], args.slice(2), false);
       // `remand install <agente>` (claude, opencode, cursor, codex...); sin agente = Claude Code (0.5.x).
       if (args[1] && !args[1].startsWith('-') && args[1] !== 'claude' && args[1] !== 'claude-code') {
         process.exit((await comandos()).comandoInstalarAgente(args[1], args.slice(2)));
@@ -104,7 +105,7 @@ async function main(): Promise<void> {
       return;
     case 'uninstall':
     case 'desinstalar':
-      if (args[1] === 'cursor' || args[1] === 'codex') ejecutarInstalarAdaptador(args[1], args.slice(2), true);
+      if (args[1] === 'cursor' || args[1] === 'codex') (await adaptadores()).ejecutarInstalarAdaptador(args[1], args.slice(2), true);
       // `--settings <ruta>`: sólo ese archivo de Claude Code, como en 0.5.x.
       if (args.includes('--settings')) {
         runUninstall(args.slice(1));
