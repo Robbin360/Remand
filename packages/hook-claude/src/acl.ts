@@ -1,6 +1,7 @@
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 
 export interface WindowsAclResult {
   ok: boolean;
@@ -66,10 +67,22 @@ function currentWindowsIdentity(): string {
   return domain && username ? `${domain}\\${username}` : os.userInfo().username;
 }
 
+/**
+ * Resolve icacls through the Windows directory instead of relying on PATH.
+ * Sanitized environments (CI, IDE terminals, corporate shells) can omit
+ * System32 from PATH even though the binary is always present.
+ */
+function icaclsCommand(): string {
+  const root = process.env.SystemRoot ?? process.env.windir;
+  if (!root) return 'icacls';
+  const candidate = path.join(root, 'System32', 'icacls.exe');
+  return fs.existsSync(candidate) ? candidate : 'icacls';
+}
+
 function invokeIcacls(runner: WindowsAclRunner, args: string[]): string | undefined {
   let result: SpawnSyncReturns<string>;
   try {
-    result = runner('icacls', args);
+    result = runner(icaclsCommand(), args);
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }

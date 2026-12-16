@@ -12,7 +12,24 @@ import { fileURLToPath } from 'node:url';
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const VERSION = JSON.parse(fs.readFileSync(path.join(raiz, 'packages', 'cli', 'package.json'), 'utf8')).version;
-const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+// En Windows npm.cmd no se puede ejecutar con spawnSync sin shell. Si está,
+// invocamos el CLI de npm con el propio Node.
+const npmCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+const npm = fs.existsSync(npmCli) ? process.execPath : (process.platform === 'win32' ? 'npm.cmd' : 'npm');
+const npmArgs = (args) => (fs.existsSync(npmCli) ? [npmCli, ...args] : args);
+
+/** PATH mínimo y aislado: evita detectar agentes reales instalados en la máquina. */
+const systemDirs = (() => {
+  if (process.platform !== 'win32') return ['/usr/local/bin', '/usr/bin', '/bin'];
+  const root = process.env.SystemRoot ?? 'C:\\Windows';
+  const git = spawnSync('where', ['git'], { encoding: 'utf8' });
+  const gitDir = (git.stdout ?? '').split(/\r?\n/).map((l) => l.trim()).find(Boolean);
+  return [
+    path.join(root, 'System32'),
+    path.join(root, 'System32', 'Wbem'),
+    ...(gitDir ? [path.dirname(gitDir)] : []),
+  ];
+})();
 
 test('npm pack del CLI -> npm install -g en un prefijo temporal -> remand funciona', { timeout: 120_000 }, (t) => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-pack-'));
@@ -22,7 +39,7 @@ test('npm pack del CLI -> npm install -g en un prefijo temporal -> remand funcio
   const tgz = path.join(base, `remand-${VERSION}.tgz`);
   assert.ok(fs.existsSync(tgz), 'el tarball se llama remand-<versión>.tgz');
 
-  const lista = spawnSync('tar', ['-tzf', tgz], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean).sort();
+  const lista = spawnSync('tar', ['-tzf', tgz], { encoding: 'utf8' }).stdout.split(/\r?\n/).filter(Boolean).sort();
   assert.deepEqual(lista, ['package/LICENSE', 'package/NOTICE', 'package/README.md', 'package/dist/remand-opencode.js', 'package/dist/remand.js', 'package/package.json']);
   const pkg = JSON.parse(spawnSync('tar', ['-xzOf', tgz, 'package/package.json'], { encoding: 'utf8' }).stdout);
   assert.equal(pkg.private, true, 'no se puede publicar por accidente');
@@ -34,16 +51,29 @@ test('npm pack del CLI -> npm install -g en un prefijo temporal -> remand funcio
   const proyecto = path.join(base, 'proyecto');
   fs.mkdirSync(home);
   fs.mkdirSync(proyecto);
-  const env = { ...process.env, HOME: home, USERPROFILE: home, npm_config_cache: process.env.npm_config_cache || path.join(os.homedir(), '.npm'), npm_config_update_notifier: 'false' };
+  const env = {
+    ...process.env,
+    HOME: home,
+    USERPROFILE: home,
+    ...(process.platform === 'win32' ? { PATHEXT: process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD' } : {}),
+    npm_config_cache: process.env.npm_config_cache || path.join(os.homedir(), '.npm'),
+    npm_config_update_notifier: 'false',
+  };
+  for (const key of Object.keys(env)) if (key.toLowerCase() === 'path') delete env[key];
+  env.PATH = [path.dirname(process.execPath), ...systemDirs].join(path.delimiter);
   for (const m of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'OPENCODE', 'REINS_HOME', 'REINS_POLICY_PATH', 'REINS_AUDIT_PATH']) delete env[m];
-  const inst = spawnSync(npm, ['install', '-g', '--prefix', prefijo, '--prefer-offline', '--no-audit', '--no-fund', tgz], { env, encoding: 'utf8', timeout: 90_000 });
+  const inst = spawnSync(npm, npmArgs(['install', '-g', '--prefix', prefijo, '--prefer-offline', '--no-audit', '--no-fund', tgz]), { env, encoding: 'utf8', timeout: 90_000, shell: npm.endsWith('.cmd') });
   assert.equal(inst.status, 0, inst.stderr);
 
   const bin = process.platform === 'win32' ? path.join(prefijo, 'remand.cmd') : path.join(prefijo, 'bin', 'remand');
-  const remand = (args) => spawnSync(bin, args, { cwd: proyecto, env: { ...env, PATH: `${path.dirname(bin)}${path.delimiter}${env.PATH}` }, encoding: 'utf8', timeout: 60_000 });
-  assert.equal(remand(['--version']).stdout.trim(), `remand ${VERSION}`);
-  const alias = spawnSync(path.join(path.dirname(bin), 'reins-hook'), ['--version'], { env, encoding: 'utf8' });
-  assert.equal(alias.stdout.trim(), `remand ${VERSION}`);
+  // En Windows process.env puede exponer la clave como `Path`, no `PATH`.
+  const pathActual = env.PATH ?? env.Path ?? '';
+  const remand = (args) => spawnSync(bin, args, { cwd: proyecto, env: { ...env, PATH: `${path.dirname(bin)}${path.delimiter}${pathActual}` }, encoding: 'utf8', timeout: 60_000, shell: process.platform === 'win32' });
+  const version = remand(['--version']);
+  assert.equal(version.stdout.trim(), `remand ${VERSION}`, version.stderr || version.error?.message);
+  const aliasBin = path.join(path.dirname(bin), process.platform === 'win32' ? 'reins-hook.cmd' : 'reins-hook');
+  const alias = spawnSync(aliasBin, ['--version'], { env, encoding: 'utf8', shell: process.platform === 'win32' });
+  assert.equal(alias.stdout.trim(), `remand ${VERSION}`, alias.stderr || alias.error?.message);
 
   const antes = remand(['doctor']);
   assert.equal(antes.status, 1, 'sin instalar, doctor avisa con exit 1');
@@ -53,7 +83,19 @@ test('npm pack del CLI -> npm install -g en un prefijo temporal -> remand funcio
   const despues = remand(['doctor']);
   assert.equal(despues.status, 0, despues.stdout + despues.stderr);
   assert.match(despues.stdout, /✓ el hook bloquea/);
-  assert.match(despues.stdout, /sandbox\n  [✓!] disponible: /, 'doctor carga sandbox-runtime desde la instalación');
-  const settings = fs.readFileSync(path.join(proyecto, '.claude', 'settings.local.json'), 'utf8');
-  assert.ok(settings.includes(path.join('node_modules', 'remand', 'dist', 'remand.js')), 'el hook apunta al binario instalado');
+  assert.match(despues.stdout, /sandbox\n  [✓!·] disponible: /, 'doctor carga sandbox-runtime desde la instalación');
+  const settings = JSON.parse(fs.readFileSync(path.join(proyecto, '.claude', 'settings.local.json'), 'utf8'));
+  const comandos = [];
+  const visitar = (v) => {
+    if (Array.isArray(v)) v.forEach(visitar);
+    else if (v && typeof v === 'object') {
+      if (typeof v.command === 'string') comandos.push(v.command);
+      Object.values(v).forEach(visitar);
+    }
+  };
+  visitar(settings);
+  assert.ok(
+    comandos.some((c) => c.replaceAll('\\', '/').includes('node_modules/remand/dist/remand.js')),
+    'el hook apunta al binario instalado',
+  );
 });

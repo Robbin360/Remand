@@ -80,7 +80,14 @@ const paquete = {
 fs.writeFileSync(path.join(staging, 'package.json'), `${JSON.stringify(paquete, null, 2)}\n`);
 
 fs.mkdirSync(destino, { recursive: true });
-const salida = execFileSync('npm', ['pack', '--pack-destination', destino, '--silent'], { cwd: staging, encoding: 'utf8' }).trim().split('\n').pop();
+// En Windows `npm` es un shim .cmd que spawnSync no ejecuta sin shell. Si
+// existe, invocamos el CLI de npm con el propio Node; si no, usamos el shim.
+const npmCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+const npmArgs = ['pack', '--pack-destination', destino, '--silent'];
+const salida = (fs.existsSync(npmCli)
+  ? execFileSync(process.execPath, [npmCli, ...npmArgs], { cwd: staging, encoding: 'utf8' })
+  : execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', npmArgs, { cwd: staging, encoding: 'utf8', shell: process.platform === 'win32' })
+).trim().split('\n').pop();
 const tgz = path.join(destino, salida);
 const kb = (fs.statSync(tgz).size / 1024).toFixed(0);
 console.log(`listo: ${tgz} (${kb} KB)\nprobar: npm install -g --prefix /tmp/remand-prueba ${tgz} && /tmp/remand-prueba/bin/remand doctor`);

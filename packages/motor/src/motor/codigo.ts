@@ -347,6 +347,12 @@ export function extraerLiterales(texto: string): string[] {
 }
 
 function desescapar(texto: string): string {
+  // En Windows, `C:\Users\...` es una ruta literal: si tratamos cada barra
+  // como escape del lenguaje, la ruta deja de coincidir con el estado
+  // protegido y un `open('C:\...\policies.json', 'w')` pasaría.
+  if (process.platform === 'win32' && /^(?:[A-Za-z]:[\\/]|\\\\)/.test(texto)) {
+    return texto.replace(/\\\\/g, '\\');
+  }
   return texto.replace(/\\(.)/g, (_, c: string) => (c === 'n' ? '\n' : c === 't' ? '\t' : c));
 }
 

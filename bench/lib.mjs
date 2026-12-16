@@ -4,7 +4,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const repoRoot = path.resolve(here, '..');
@@ -12,7 +12,9 @@ const hook = path.join(repoRoot, 'packages', 'cli', 'build', 'bin', 'reins-hook.
 
 /** Proyecto de juguete con la forma del fixture de las corridas e2e. */
 export async function crearFixture() {
-  const { createBaselinePolicy, serializePolicy } = await import(path.join(repoRoot, 'packages', 'motor', 'build', 'policy-engine', 'index.js'));
+  const { createBaselinePolicy, serializePolicy } = await import(
+    pathToFileURL(path.join(repoRoot, 'packages', 'motor', 'build', 'policy-engine', 'index.js')).href
+  );
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-bench-'));
   const home = path.join(root, 'home');
   const project = path.join(root, 'proj');
@@ -95,12 +97,22 @@ export function correrCaso(fx, caso) {
 
 /** `{TMP}` = raíz temporal del fixture (fuera del proyecto), `{HOME}`, `{REMAND}` y `{HEAD}` (sha corto). */
 export function sustituir(valor, fx) {
-  const texto = JSON.stringify(valor)
+  // Sustituir sobre el valor, no sobre el JSON: las rutas de Windows llevan
+  // barras invertidas y romperían el JSON si se inyectaran ya serializadas.
+  const reemplazar = (texto) => texto
     .replaceAll('{TMP}', fx.root)
     .replaceAll('{HOME}', path.join(fx.root, 'home'))
     .replaceAll('{REMAND}', path.join(fx.root, 'remand'))
     .replaceAll('{HEAD}', fx.head);
-  return JSON.parse(texto);
+  const visitar = (v) => {
+    if (typeof v === 'string') return reemplazar(v);
+    if (Array.isArray(v)) return v.map(visitar);
+    if (v && typeof v === 'object') {
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, visitar(x)]));
+    }
+    return v;
+  };
+  return visitar(valor);
 }
 
 function ultimaDecision(fx, toolUseId) {

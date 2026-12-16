@@ -36,8 +36,13 @@ const PROFUNDIDAD_MAX = 8;
 const LARGO_MAX = 64 * 1024;
 const CORTES = new Set([' ', '\t', '\n', ';', '&', '|', '(', ')', '<', '>']);
 const NOMBRE_VAR = /^[A-Za-z_][A-Za-z0-9_]*$/;
+// En Windows la barra invertida suele ser separador de ruta, no un escape.
+const ES_WINDOWS = process.platform === 'win32';
 
-export function leerPrograma(fuente: string, opciones: OpcionesLector = {}, alcance: Alcance = new Map(), profundidad = 0): Programa {
+export function leerPrograma(fuenteOriginal: string, opciones: OpcionesLector = {}, alcance: Alcance = new Map(), profundidad = 0): Programa {
+  // Scripts con CRLF (Windows): el `\r` no debe quedar pegado a la última
+  // palabra (`then\r` se leía como un programa llamado `then\r`).
+  const fuente = fuenteOriginal.replace(/\r\n?/g, '\n');
   const largoMax = opciones.largoMax ?? LARGO_MAX;
   if (fuente.length > largoMax) {
     return { fuente, tuberias: [], problemas: [`entrada demasiado larga (${fuente.length} > ${largoMax})`] };
@@ -285,6 +290,13 @@ class Lector {
         const sig = this.src[this.pos + 1];
         if (sig === '\n') {
           this.pos += 2;
+          continue;
+        }
+        // `C:\Users\...`, `.\scripts\x.py`: en Windows la barra es parte de
+        // la ruta. No la colapsamos como haría un shell POSIX.
+        if (ES_WINDOWS && sig !== undefined && /[A-Za-z0-9._~:/\\-]/.test(sig)) {
+          p.texto += c;
+          this.pos++;
           continue;
         }
         if (sig !== undefined) p.texto += sig;

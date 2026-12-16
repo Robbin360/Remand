@@ -391,7 +391,7 @@ test('CLI: remand install/uninstall cursor|codex con --archivo', () => {
   const i2 = run('install', 'cursor', '--archivo', fc);
   assert.match(i2.stdout, /sin cambios/);
   const cmd = JSON.parse(fs.readFileSync(fc, 'utf8')).hooks.beforeShellExecution[0].command;
-  assert.match(cmd, /reins-hook\.js' hook cursor$/);
+  assert.match(cmd, /reins-hook\.js['"]? hook cursor$/);
   assert.equal(run('uninstall', 'cursor', '--archivo', fc).status, 0);
   const fx = path.join(dir, 'codex-hooks.json');
   const c1 = run('install', 'codex', '--archivo', fx);
@@ -399,7 +399,7 @@ test('CLI: remand install/uninstall cursor|codex con --archivo', () => {
   assert.match(c1.stdout, /AVISO: .*\/hooks/);
   assert.match(run('uninstall', 'codex', '--archivo', fx).stdout, /quitado/);
   // El comando instalado funciona de verdad (mismo binario).
-  const real = spawnSync('/bin/sh', ['-c', cmd], { input: fixture('cursor/beforeShellExecution.json', { __COMANDO__: 'ls' }), encoding: 'utf8', env });
+  const real = spawnSync(cmd, { shell: true, input: fixture('cursor/beforeShellExecution.json', { __COMANDO__: 'ls' }), encoding: 'utf8', env });
   assert.equal(real.status, 0, real.stderr);
   assert.equal(JSON.parse(real.stdout).permission, 'allow');
 });

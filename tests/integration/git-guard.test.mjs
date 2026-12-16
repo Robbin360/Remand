@@ -14,6 +14,16 @@ const aqui = path.dirname(fileURLToPath(import.meta.url));
 const BIN = path.resolve(aqui, '..', '..', 'packages', 'cli', 'build', 'bin', 'reins-hook.js');
 const MARCAS = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'OPENCODE', 'CURSOR_AGENT', 'CODEX_SANDBOX', 'CODEX_THREAD_ID', 'REMAND_AGENTE', 'REMAND_GIT_CONFIRMAR'];
 
+/** Directorios de Git en Windows: hooks y `sh` necesitan estar en PATH. */
+const GIT_DIRS = (() => {
+  if (process.platform !== 'win32') return [];
+  const found = spawnSync('where', ['git'], { encoding: 'utf8' });
+  const first = (found.stdout ?? '').split(/\r?\n/).map((line) => line.trim()).find(Boolean);
+  if (!first) return [];
+  const dir = path.dirname(first);
+  return [dir, path.resolve(dir, '..', 'bin'), path.resolve(dir, '..', 'usr', 'bin')];
+})();
+
 function repo(t, { instalar = true, antes } = {}) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-gg-'));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
@@ -23,8 +33,38 @@ function repo(t, { instalar = true, antes } = {}) {
   const remoto = path.join(base, 'remoto.git');
   for (const d of [home, bin, dir]) fs.mkdirSync(d, { recursive: true });
   // `remand` en el PATH (lo usan los bloques de husky / core.hooksPath).
+  // En Windows hacen falta los dos: los hooks corren con Git Bash (busca
+  // `remand` sin extensión) y cmd/PowerShell buscan `remand.cmd`.
   fs.writeFileSync(path.join(bin, 'remand'), `#!/bin/sh\nexec '${process.execPath}' '${BIN}' "$@"\n`, { mode: 0o755 });
-  const env = { HOME: home, PATH: [bin, path.dirname(process.execPath), '/usr/local/bin', '/usr/bin', '/bin'].join(path.delimiter), TMPDIR: os.tmpdir(), GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'P', GIT_AUTHOR_EMAIL: 'p@e.com', GIT_COMMITTER_NAME: 'P', GIT_COMMITTER_EMAIL: 'p@e.com' };
+  if (process.platform === 'win32') {
+    fs.writeFileSync(path.join(bin, 'remand.cmd'), `@echo off\r\n"${process.execPath}" "${BIN}" %*\r\n`);
+  }
+  const systemDirs = process.platform === 'win32'
+    ? [
+        path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32'),
+        path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'Wbem'),
+        path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0'),
+        ...GIT_DIRS,
+      ]
+    : ['/usr/local/bin', '/usr/bin', '/bin'];
+  const env = {
+    HOME: home,
+    USERPROFILE: home,
+    PATH: [bin, path.dirname(process.execPath), ...systemDirs].join(path.delimiter),
+    TMPDIR: os.tmpdir(),
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'P', GIT_AUTHOR_EMAIL: 'p@e.com', GIT_COMMITTER_NAME: 'P', GIT_COMMITTER_EMAIL: 'p@e.com',
+  };
+  if (process.platform === 'win32') {
+    Object.assign(env, {
+      SystemRoot: process.env.SystemRoot ?? 'C:\\Windows',
+      WINDIR: process.env.WINDIR ?? process.env.SystemRoot ?? 'C:\\Windows',
+      ComSpec: process.env.ComSpec ?? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe'),
+      PATHEXT: process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD',
+      TEMP: os.tmpdir(),
+      TMP: os.tmpdir(),
+    });
+  }
   for (const m of MARCAS) delete env[m];
   const git = (args, extra = {}, cwd = dir) => {
     const r = spawnSync('git', args, { cwd, env: { ...env, ...extra }, encoding: 'utf8', timeout: 60_000 });

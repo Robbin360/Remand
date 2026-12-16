@@ -92,7 +92,9 @@ export function partirComando(comando: string): string[] {
       hay = true;
       let j = i + 1;
       while (j < comando.length && comando[j] !== '"') {
-        if (comando[j] === '\\' && j + 1 < comando.length) j++;
+        // En Windows las comillas dobles no escapan las barras invertidas:
+        // "C:\Users\..." debe conservar cada separador de ruta.
+        if (comando[j] === '\\' && j + 1 < comando.length && process.platform !== 'win32') j++;
         actual += comando[j];
         j++;
       }

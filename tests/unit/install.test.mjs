@@ -163,7 +163,7 @@ test('Windows ACL hardening uses icacls argument arrays without a shell command 
 
   assert.deepEqual(result, { ok: true, errors: [] });
   assert.equal(calls.length, 3);
-  assert.ok(calls.every((call) => call.command === 'icacls' && Array.isArray(call.args)));
+  assert.ok(calls.every((call) => ['icacls', 'icacls.exe'].includes(call.command.split(/[\\/]/).pop().toLowerCase()) && Array.isArray(call.args)));
   assert.deepEqual(calls[0].args, [target, '/inheritance:r']);
   assert.deepEqual(calls[1].args.slice(0, 2), [target, '/grant:r']);
   assert.match(calls[1].args[2], /^.+:\(F\)$/);

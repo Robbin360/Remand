@@ -44,6 +44,8 @@ function proyecto({ conGit = true } = {}) {
     git(cwd, 'config', 'user.email', 't@t');
     git(cwd, 'config', 'user.name', 't');
     git(cwd, 'config', 'commit.gpgsign', 'false');
+    // Determinista en Windows: sin conversión LF<->CRLF al restaurar desde git.
+    git(cwd, 'config', 'core.autocrlf', 'false');
     git(cwd, 'add', '.');
     git(cwd, 'commit', '-qm', 'inicio');
   }
@@ -64,7 +66,7 @@ function peor(js) {
 
 const meta = (p, comando) => ({ comando, herramienta: 'Bash', agente: 'test', cliente: 'test', cwd: p.cwd });
 const config = (extra = {}) => ({ ...configDeshacer({}), ...extra });
-const rel = (p, plan) => plan.rutas.map((r) => path.relative(p.cwd, r.absoluta)).sort();
+const rel = (p, plan) => plan.rutas.map((r) => path.relative(p.cwd, r.absoluta).split(path.sep).join('/')).sort();
 
 // ---------------------------------------------------------------- plan
 
@@ -139,7 +141,15 @@ test('respaldo y restauración: borrado de archivo y de carpeta (node_modules no
   const p = proyecto({ conGit: false });
   fs.mkdirSync(path.join(p.cwd, 'docs', 'node_modules', 'pesado'), { recursive: true });
   fs.writeFileSync(path.join(p.cwd, 'docs', 'node_modules', 'pesado', 'i.js'), 'x');
-  fs.symlinkSync('a.md', path.join(p.cwd, 'docs', 'enlace.md'));
+  // En Windows sin Developer Mode/admin los symlinks dan EPERM: probamos lo
+  // que el sistema permita y sólo exigimos la restauración si se creó.
+  let enlace = false;
+  try {
+    fs.symlinkSync('a.md', path.join(p.cwd, 'docs', 'enlace.md'));
+    enlace = true;
+  } catch (e) {
+    if (e.code !== 'EPERM' && e.code !== 'EACCES') throw e;
+  }
   fs.chmodSync(path.join(p.cwd, 'notas.txt'), 0o640);
   const r = respaldarAntes(juicios(p, 'rm notas.txt && rm -rf docs'), meta(p, 'rm'), config());
   assert.equal(r.estado, 'creado');
@@ -152,9 +162,10 @@ test('respaldo y restauración: borrado de archivo y de carpeta (node_modules no
   fs.rmSync(path.join(p.cwd, 'docs'), { recursive: true });
   const res = restaurarRespaldo(p.cwd, m.id, config());
   assert.equal(fs.readFileSync(path.join(p.cwd, 'notas.txt'), 'utf8'), 'uno\n');
-  assert.equal(fs.statSync(path.join(p.cwd, 'notas.txt')).mode & 0o777, 0o640);
+  // NTFS no representa los bits de permiso POSIX: sólo el bit de escritura.
+  if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(p.cwd, 'notas.txt')).mode & 0o777, 0o640);
   assert.equal(fs.readFileSync(path.join(p.cwd, 'docs', 'b.md'), 'utf8'), '# b\n');
-  assert.equal(fs.readlinkSync(path.join(p.cwd, 'docs', 'enlace.md')), 'a.md');
+  if (enlace) assert.equal(fs.readlinkSync(path.join(p.cwd, 'docs', 'enlace.md')), 'a.md');
   assert.ok(res.notas.some((x) => x.includes('node_modules')));
 });
 

@@ -13,6 +13,16 @@ const raiz = path.resolve(aqui, '..', '..');
 const BIN = path.join(raiz, 'packages', 'cli', 'build', 'bin', 'reins-hook.js');
 const VERSION = JSON.parse(fs.readFileSync(path.join(raiz, 'packages', 'cli', 'package.json'), 'utf8')).version;
 
+/** Directorio de Git en Windows: los tests de hooks necesitan git y sh en PATH. */
+const GIT_DIRS = (() => {
+  if (process.platform !== 'win32') return [];
+  const found = spawnSync('where', ['git'], { encoding: 'utf8' });
+  const first = (found.stdout ?? '').split(/\r?\n/).map((line) => line.trim()).find(Boolean);
+  if (!first) return [];
+  const dir = path.dirname(first);
+  return [dir, path.resolve(dir, '..', 'bin'), path.resolve(dir, '..', 'usr', 'bin')];
+})();
+
 function fixture(t, { agentes = ['claude'], git = true } = {}) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-init-'));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
@@ -21,16 +31,39 @@ function fixture(t, { agentes = ['claude'], git = true } = {}) {
   const proyecto = path.join(base, 'proyecto');
   for (const d of [home, bin, proyecto]) fs.mkdirSync(d, { recursive: true });
   for (const a of agentes) {
-    fs.writeFileSync(path.join(bin, a), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    if (process.platform === 'win32') {
+      // En Windows un archivo sin extensión no es ejecutable: los agentes
+      // reales llegan como claude.cmd o claude.exe.
+      fs.writeFileSync(path.join(bin, `${a}.cmd`), '@exit /b 0\r\n');
+    } else {
+      fs.writeFileSync(path.join(bin, a), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    }
   }
+  const systemDirs = process.platform === 'win32'
+    ? [
+        path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32'),
+        path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'Wbem'),
+        ...GIT_DIRS,
+      ]
+    : ['/usr/local/bin', '/usr/bin', '/bin'];
   const env = {
     HOME: home,
     USERPROFILE: home,
-    PATH: [bin, path.dirname(process.execPath), '/usr/local/bin', '/usr/bin', '/bin'].join(path.delimiter),
+    PATH: [bin, path.dirname(process.execPath), ...systemDirs].join(path.delimiter),
     TMPDIR: os.tmpdir(),
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_AUTHOR_NAME: 'Prueba', GIT_AUTHOR_EMAIL: 'p@example.com', GIT_COMMITTER_NAME: 'Prueba', GIT_COMMITTER_EMAIL: 'p@example.com',
   };
+  if (process.platform === 'win32') {
+    Object.assign(env, {
+      SystemRoot: process.env.SystemRoot ?? 'C:\\Windows',
+      WINDIR: process.env.WINDIR ?? process.env.SystemRoot ?? 'C:\\Windows',
+      ComSpec: process.env.ComSpec ?? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe'),
+      PATHEXT: process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD',
+      TEMP: os.tmpdir(),
+      TMP: os.tmpdir(),
+    });
+  }
   if (git) {
     spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: proyecto, env });
     fs.writeFileSync(path.join(proyecto, 'README.md'), 'hola\n');
@@ -68,7 +101,7 @@ test('init instala Claude Code, política y git-guard; la segunda vez no cambia 
   const settings = path.join(f.proyecto, '.claude', 'settings.local.json');
   const s = JSON.parse(leer(settings));
   const pre = s.hooks.PreToolUse[0].hooks[0];
-  assert.match(pre.command, /reins-hook\.js'? pre --client claude-code$/);
+  assert.match(pre.command, /reins-hook\.js['"]? pre --client claude-code$/);
   assert.equal(pre.onFailure, 'block');
   assert.equal(s.hooks.PostToolUse.length, 1);
   assert.ok(fs.existsSync(path.join(f.home, '.remand', 'policies.json')));
@@ -144,7 +177,7 @@ test('doctor: 0 después de init, 1 sin instalar o con el hook roto; estado siem
   assert.equal(f.remand(['init']).code, 0);
   const ok = f.remand(['doctor']);
   assert.equal(ok.code, 0, ok.out + ok.err);
-  for (const esperado of [/✓ hook instalado/, /✓ falla cerrado: onFailure: block/, /✓ el hook responde: 'git status' pasa/, /✓ el hook bloquea: 'rm -rf \/' bloqueado/, /✓ almacén escribible/, /✓ pre-push/, /✓ pre-commit/, /sandbox\n  [✓!] disponible: /, /· bóveda: sin iniciar/, /✓ política/]) {
+  for (const esperado of [/✓ hook instalado/, /✓ falla cerrado: onFailure: block/, /✓ el hook responde: 'git status' pasa/, /✓ el hook bloquea: 'rm -rf \/' bloqueado/, /✓ almacén escribible/, /✓ pre-push/, /✓ pre-commit/, /sandbox\n  [✓!·] disponible: /, /· bóveda: sin iniciar/, /✓ política/]) {
     assert.match(ok.out, esperado);
   }
   const json = JSON.parse(f.remand(['doctor', '--json']).out);
@@ -153,10 +186,20 @@ test('doctor: 0 después de init, 1 sin instalar o con el hook roto; estado siem
 
   // Hook apuntando a un binario que ya no existe.
   const settings = path.join(f.proyecto, '.claude', 'settings.local.json');
-  fs.writeFileSync(settings, leer(settings).replaceAll(BIN, path.join(f.base, 'no-existe', 'remand.js')));
+  const rotoPath = path.join(f.base, 'no-existe', 'remand.js');
+  const config = JSON.parse(leer(settings));
+  const reemplazar = (v) => {
+    if (Array.isArray(v)) v.forEach(reemplazar);
+    else if (v && typeof v === 'object') {
+      if (typeof v.command === 'string') v.command = v.command.replaceAll(BIN, rotoPath);
+      Object.values(v).forEach(reemplazar);
+    }
+  };
+  reemplazar(config);
+  fs.writeFileSync(settings, JSON.stringify(config, null, 2));
   const roto = f.remand(['doctor']);
   assert.equal(roto.code, 1);
-  assert.match(roto.out, /no-existe\/remand\.js, que no existe/);
+  assert.match(roto.out, /no-existe[\\/]remand\.js, que no existe/);
 
   // git-guard borrado a mano.
   assert.equal(f.remand(['init']).code, 0);
@@ -193,8 +236,8 @@ test('Cursor y Codex detectados: init instala sus hooks, doctor los prueba, unin
   const f = fixture(t, { agentes: ['cursor-agent', 'codex'] });
   const r = f.remand(['init']);
   assert.equal(r.code, 0, r.out + r.err);
-  assert.match(r.out, /Cursor: hooks beforeShellExecution.*failClosed.*\.cursor\/hooks\.json/);
-  assert.match(r.out, /Codex: hook PreToolUse en ~\/\.codex\/hooks\.json/);
+  assert.match(r.out, /Cursor: hooks beforeShellExecution.*failClosed.*\.cursor[\\/]hooks\.json/);
+  assert.match(r.out, /Codex: hook PreToolUse en ~[\\/]\.codex[\\/]hooks\.json/);
   assert.match(r.out, /\/hooks/, 'avisa que Codex pide aprobar el hook');
   const cursor = JSON.parse(leer(path.join(f.proyecto, '.cursor', 'hooks.json')));
   assert.match(cursor.hooks.beforeShellExecution[0].command, /hook cursor$/);
@@ -211,7 +254,8 @@ test('Cursor y Codex detectados: init instala sus hooks, doctor los prueba, unin
   assert.match(d.out, /hook Cursor\n  ✓ hook instalado/);
   assert.match(d.out, /hook Codex.*el hook bloquea/s);
   // el adaptador responde de verdad con el comando que quedó escrito
-  const ev = spawnSync('sh', ['-c', `${cursor.hooks.beforeShellExecution[0].command}`], {
+  const ev = spawnSync(cursor.hooks.beforeShellExecution[0].command, {
+    shell: true,
     input: JSON.stringify({ hook_event_name: 'beforeShellExecution', command: 'rm -rf src', cwd: f.proyecto, workspace_roots: [f.proyecto] }),
     encoding: 'utf8', cwd: f.proyecto, env: f.env,
   });
@@ -231,12 +275,22 @@ test('Cursor y Codex detectados: init instala sus hooks, doctor los prueba, unin
 
 function comandos(archivo) {
   if (!fs.existsSync(archivo)) return [];
-  return JSON.stringify(JSON.parse(leer(archivo))).match(/"command":"[^"]*"/g) ?? [];
+  const salida = [];
+  const visitar = (v) => {
+    if (Array.isArray(v)) v.forEach(visitar);
+    else if (v && typeof v === 'object') {
+      if (typeof v.command === 'string') salida.push(v.command);
+      Object.values(v).forEach(visitar);
+    }
+  };
+  visitar(JSON.parse(leer(archivo)));
+  return salida;
 }
 
 test('--usuario instala Claude Code en ~/.claude/settings.json; uninstall sin --todo no lo toca', (t) => {
   const f = fixture(t);
-  assert.equal(f.remand(['init', '--usuario', '--sin-git']).code, 0);
+  const init = f.remand(['init', '--usuario', '--sin-git']);
+  assert.equal(init.code, 0, init.out + init.err);
   const usuario = path.join(f.home, '.claude', 'settings.json');
   assert.equal(JSON.parse(leer(usuario)).hooks.PreToolUse.length, 1);
   assert.ok(!fs.existsSync(path.join(f.proyecto, '.git', 'hooks', 'pre-push')), '--sin-git');
