@@ -209,7 +209,7 @@ test('ramas protegidas configurables en .remand/git-guard.json', (t) => {
   assert.notEqual(r.git(['push', '-q', '-f', 'origin', 'main:prod']).code, 0);
 });
 
-test('terminal real (pty): el código correcto confirma, otro cancela', { skip: !fs.existsSync('/usr/bin/script') && 'sin script(1)' }, async (t) => {
+test('terminal real (pty): el código correcto confirma, otro cancela', { skip: process.platform !== 'linux' && 'pty con script(1) de util-linux: sólo Linux' }, async (t) => {
   const r = repo(t);
   r.git(['push', '-q', 'origin', 'main:vieja']);
   const intentar = (correcto) =>

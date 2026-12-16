@@ -13,10 +13,14 @@ import { fileURLToPath } from 'node:url';
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const VERSION = JSON.parse(fs.readFileSync(path.join(raiz, 'packages', 'cli', 'package.json'), 'utf8')).version;
 // En Windows npm.cmd no se puede ejecutar con spawnSync sin shell. Si está,
-// invocamos el CLI de npm con el propio Node.
-const npmCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
-const npm = fs.existsSync(npmCli) ? process.execPath : (process.platform === 'win32' ? 'npm.cmd' : 'npm');
-const npmArgs = (args) => (fs.existsSync(npmCli) ? [npmCli, ...args] : args);
+// invocamos el CLI de npm con el propio Node (zip de Windows junto a node.exe;
+// Linux/macOS en ../lib/node_modules/npm).
+const npmCli = [
+  path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+  path.join(path.dirname(process.execPath), '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+].find((p) => fs.existsSync(p));
+const npm = npmCli ? process.execPath : (process.platform === 'win32' ? 'npm.cmd' : 'npm');
+const npmArgs = (args) => (npmCli ? [npmCli, ...args] : args);
 
 /** PATH mínimo y aislado: evita detectar agentes reales instalados en la máquina. */
 const systemDirs = (() => {

@@ -1,0 +1,112 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }} · node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [22]
+        include:
+          # Node 24 en un solo SO: cubre la versión LTS nueva sin duplicar
+          # la matriz completa (los tests de plataforma ya corren en los tres).
+          - os: ubuntu-latest
+            node: 24
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      # npm test = build + tests unit/integration + bench (bench/bench.test.mjs)
+      - name: Tests (unit, integration, bench)
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee unit-security-tests.log
+
+      - name: Bench report
+        if: matrix.node == 22
+        run: npm run bench:report -- ci
+
+      - name: Hook harness (spawn included)
+        if: matrix.node == 22
+        run: npm run test:hook
+
+      - name: Run summary
+        if: always() && matrix.node == 22
+        shell: bash
+        run: |
+          if [ -f tests/hook-harness/RESULTS.md ]; then
+            cat tests/hook-harness/RESULTS.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload results
+        if: always() && matrix.node == 22
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.os }}-node${{ matrix.node }}
+          path: |
+            tests/hook-harness/results.json
+            tests/hook-harness/RESULTS.md
+            unit-security-tests.log
+            bench/resultados/ci.json
+            bench/resultados/ci.md
+          if-no-files-found: warn
+          retention-days: 30
+
+  empaquetado:
+    name: empaquetado npm (tarball)
+    runs-on: ubuntu-latest
+    needs: test
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      # El tarball sigue siendo private:true; esto sólo verifica que se arma.
+      - name: Build and pack
+        run: npm run empaquetar -- --destino dist
+
+      - name: Inspect tarball
+        shell: bash
+        run: |
+          set -euo pipefail
+          tgz="$(ls dist/remand-*.tgz)"
+          echo "tarball: $tgz"
+          tar -tzf "$tgz" | sort
+
+      - name: Upload tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: remand-tarball
+          path: dist/remand-*.tgz
+          if-no-files-found: error
+          retention-days: 7

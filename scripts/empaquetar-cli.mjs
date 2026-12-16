@@ -82,9 +82,12 @@ fs.writeFileSync(path.join(staging, 'package.json'), `${JSON.stringify(paquete, 
 fs.mkdirSync(destino, { recursive: true });
 // En Windows `npm` es un shim .cmd que spawnSync no ejecuta sin shell. Si
 // existe, invocamos el CLI de npm con el propio Node; si no, usamos el shim.
-const npmCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+const npmCli = [
+  path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+  path.join(path.dirname(process.execPath), '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+].find((p) => fs.existsSync(p));
 const npmArgs = ['pack', '--pack-destination', destino, '--silent'];
-const salida = (fs.existsSync(npmCli)
+const salida = (npmCli
   ? execFileSync(process.execPath, [npmCli, ...npmArgs], { cwd: staging, encoding: 'utf8' })
   : execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', npmArgs, { cwd: staging, encoding: 'utf8', shell: process.platform === 'win32' })
 ).trim().split('\n').pop();
