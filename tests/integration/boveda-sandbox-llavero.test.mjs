@@ -1,0 +1,72 @@
+// La bóveda vive en el llavero real, pero el agente de DENTRO del sandbox no
+// puede leerla: se prueban secret-tool, Keychain y Credential Manager contra
+// valores creados fuera por el propio almacén del sistema.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { abrirBoveda, iniciarBoveda, tieneComando } from '../../packages/boveda/build/index.js';
+
+const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
+const backend = process.platform === 'darwin' ? 'macos' : process.platform === 'linux' ? 'libsecret' : process.platform === 'win32' ? 'windows' : null;
+const programa = backend === 'macos' ? 'security' : backend === 'libsecret' ? 'secret-tool' : 'powershell';
+const llaveroDisponible = Boolean(backend) && tieneComando(programa) && (backend !== 'libsecret' || Boolean(process.env.DBUS_SESSION_BUS_ADDRESS));
+const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-boveda-sbx-')));
+test.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
+const home = path.join(raiz, 'home');
+const proyecto = path.join(raiz, 'proj');
+fs.mkdirSync(home, { recursive: true });
+fs.mkdirSync(proyecto, { recursive: true });
+const env = { ...process.env, HOME: home, USERPROFILE: home, REINS_HOME: path.join(home, '.remand') };
+delete env.REINS_POLICY_PATH;
+delete env.REINS_AUDIT_PATH;
+const verificacion = spawnSync(process.execPath, [HOOK, 'sandbox', 'verificar'], { cwd: proyecto, env, encoding: 'utf8', timeout: 120_000 });
+const opciones = {
+  skip: !backend
+    ? 'plataforma sin llavero del sistema'
+    : !llaveroDisponible
+      ? `llavero real no disponible (${backend}/${programa})`
+      : verificacion.status === 0
+        ? false
+        : `sandbox no disponible: ${(verificacion.stdout + verificacion.stderr).trim().replace(/\s+/g, ' ')}`,
+};
+
+const nombre = `REMAND_SANDBOX_${process.pid}`;
+const valor = `secreto-sandbox-${Date.now()}`;
+const bovedaDir = path.join(home, '.remand', 'boveda');
+
+test('el agente dentro del sandbox no puede leer el secreto del llavero real', opciones, () => {
+  // Iniciar y escribir con el almacén real del equipo (fuera del sandbox).
+  iniciarBoveda(backend, { dir: bovedaDir, env: process.env });
+  const boveda = abrirBoveda({ dir: bovedaDir, env: process.env });
+  boveda.guardar(nombre, valor);
+  try {
+    assert.equal(boveda.obtener(nombre), valor, 'el valor existe fuera del sandbox');
+    let script;
+    if (backend === 'libsecret') script = `secret-tool lookup service remand account ${nombre} 2>/dev/null || echo LLAVERO_NEGADO`;
+    else if (backend === 'macos') script = `security find-generic-password -a ${nombre} -s remand -w 2>/dev/null || echo LLAVERO_NEGADO`;
+    else script = `$v=New-Object Windows.Security.Credentials.PasswordVault; try { $c=$v.Retrieve('remand','${nombre}'); $c.RetrievePassword(); } catch { echo LLAVERO_NEGADO }`;
+    const r = spawnSync(process.execPath, [HOOK, 'sandbox', '--', backend === 'libsecret' || backend === 'macos' ? 'sh' : 'powershell.exe', ...(backend === 'libsecret' || backend === 'macos' ? ['-c', script] : ['-NoProfile', '-NonInteractive', '-Command', script])], { cwd: proyecto, env, encoding: 'utf8', timeout: 120_000 });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.doesNotMatch(r.stdout, /secreto-sandbox/, 'el sandbox entregó el valor del llavero');
+    assert.match(r.stdout, /LLAVERO_NEGADO/, 'el comando del llavero falló de forma inesperada sin negación clara');
+  } finally {
+    boveda.quitar(nombre);
+  }
+});
+
+test('las carpetas de llaveros del sistema tampoco se leen dentro del sandbox', opciones, () => {
+  const rutas = backend === 'macos'
+    ? ['~/Library/Keychains']
+    : backend === 'libsecret'
+      ? ['~/.local/share/keyrings']
+      : [];
+  if (!rutas.length) return; // Windows Credential Manager no vive en una carpeta del usuario.
+  const script = `${rutas.map((r) => `ls ${r} >/dev/null 2>&1 && echo ${r}_PASO || true`).join('; ')}; echo FIN`;
+  const r = spawnSync(process.execPath, [HOOK, 'sandbox', '--', 'sh', '-c', script], { cwd: proyecto, env, encoding: 'utf8', timeout: 120_000 });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /_PASO/);
+  assert.match(r.stdout, /FIN/);
+});

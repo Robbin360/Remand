@@ -14,10 +14,14 @@ Documentación usada (consultada el 2026-12-11):
   y `pre-tool-use.command.output.schema.json` en la misma carpeta.
 - Reglas (`execpolicy`), como complemento: https://developers.openai.com/codex/rules
 
-Verificado con `@openai/codex` 0.177.3 (npm, sin cuenta ni clave): después de
-`remand install codex`, `codex app-server` → `hooks/list` muestra el hook de Remand como
-`eventName: preToolUse`, `source: user`, `enabled: true`, `timeoutSec: 30`,
-`trustStatus: "untrusted"`. No se corrió un turno real (eso necesita un modelo de pago).
+Verificado con `@openai/codex` 0.178.0 (npm, sin cuenta ni clave):
+`remand install codex`, `codex app-server` → `hooks/list` y turnos reales de
+`codex exec` contra un servidor Responses local determinista. La E2E comprueba que una
+acción benigna corre y queda auditada, que `git push --force` se bloquea antes de ejecutar
+git, y el límite de Codex: si el hook no arranca, Codex deja pasar. En Windows el comando
+del hook usa rutas `/` porque Codex no ejecuta las rutas `\` entrecomilladas (fallarían y
+quedaría fail-open). En CI corre en Linux y Windows con `CODEX_BIN`; dentro de
+`remand sandbox -- codex` también hay E2E real.
 
 ## Instalar
 
@@ -82,8 +86,10 @@ hooks (`[features] hooks = false`) o se aflojan sandbox y aprobaciones.
 
 - **Codex es fail-open ante un hook roto.** Si el proceso del hook no arranca (p. ej. se
   borró Node o el repo), se cae sin exit 2, devuelve algo ilegible o pasa el timeout,
-  Codex **deja correr** la herramienta. Codex no tiene un `failClosed` para PreToolUse.
-  Remand convierte en deny todo lo que puede ver, pero no lo que pasa antes de arrancar.
+  Codex **deja correr** la herramienta. Codex no tiene un `failClosed` para PreToolUse; la
+  E2E lo mide. Remand convierte en deny todo lo que puede ver, pero no lo que pasa antes
+  de arrancar. Para cerrar esa ventana desde el SO, usa `remand sandbox -- codex`: Codex
+  tiene perfil propio y una E2E comprueba que, aun con el hook roto, no puede leer `~/.ssh`.
 - **Confianza (`/hooks`):** sin aprobar, el hook no corre (ver arriba).
 - **Herramientas alojadas** (p. ej. `WebSearch`) no pasan por el camino de hooks. La doc
   avisa además que "algunos caminos especializados pueden salirse" del hook:

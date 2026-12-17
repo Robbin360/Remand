@@ -9,6 +9,7 @@ import {
   desinstalarGitGuard,
   ejecutarHook,
   instalarGitGuard,
+  instalarServidor,
   rutaConfig,
   type ResultadoGitGuard,
 } from '@remand/git-guard';
@@ -318,12 +319,32 @@ export function comandoInstalarAgente(nombre: string, args: string[]): number {
 
 export function comandoGitGuard(args: string[]): number {
   const hook = args[0];
+  if (hook === 'servidor') {
+    const repo = args[1];
+    if (!repo || repo === '--help' || repo === '-h') {
+      escribir('Uso: remand git-guard servidor <repo.git> [--print]\nInstala un pre-receive en el remoto: borrar refs, reescribir ramas protegidas o mover tags se rechaza para TODOS los clones (también con --no-verify).\n');
+      return repo ? 0 : 2;
+    }
+    try {
+      const ctx = crearContexto();
+      const r = instalarServidor({ repo, node: ctx.node, js: ctx.js, simular: args.includes('--print') });
+      escribir(
+        args.includes('--print')
+          ? `Se instalaría el pre-receive en ${r.hook} (${r.accion}).\n`
+          : `pre-receive ${r.accion} en ${r.hook}; protege main, master y release/* en el servidor${r.previo ? `; el hook anterior quedó en ${r.previo}` : ''}.\n`,
+      );
+      return 0;
+    } catch (error) {
+      escribirError(`remand git-guard servidor: ${mensaje(error)}\n`);
+      return 1;
+    }
+  }
   if (!hook || hook === '--help' || hook === '-h') {
-    escribir('Uso: remand git-guard pre-push|pre-commit [args de git]\nLo ejecutan los hooks de git que instala `remand init`; lee de stdin lo que git le pasa.\n');
+    escribir('Uso: remand git-guard pre-push|pre-commit|pre-receive [args de git]\n       remand git-guard servidor <repo.git> [--print]\nLos hooks leen de stdin lo que git les pasa; "servidor" instala el pre-receive en un repo bare.\n');
     return hook ? 0 : 2;
   }
   let stdin = '';
-  if (hook === 'pre-push') {
+  if (hook === 'pre-push' || hook === 'pre-receive') {
     try {
       stdin = fs.readFileSync(0, 'utf8');
     } catch {

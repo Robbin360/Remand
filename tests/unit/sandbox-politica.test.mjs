@@ -12,7 +12,6 @@ import {
   CONFIG_POR_DEFECTO,
   describirModoRemand,
   GITIGNORE_REMAND,
-  protegidasRemandA,
   prepararAlmacenRemand,
   detectarAgente,
   expandirLecturas,
@@ -23,6 +22,7 @@ import {
   limpiarTemporales,
   prepararCarpetasAgente,
   validarHost,
+  citarWindows,
 } from '../../packages/sandbox/build/index.js';
 
 const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
@@ -112,15 +112,13 @@ test('política: .env* (también anidados, no en node_modules), .remand y la con
   assert.ok(no.includes(path.join(e.proyecto, 'apps', 'web', '.env.production')));
   assert.ok(no.includes(path.join(e.proyecto, '.env.local')), '.env.local se protege aunque no exista');
   assert.ok(!no.includes(path.join(e.proyecto, 'node_modules', 'x', '.env')));
-  // fábrica (A): .remand/ no entero, pero sí su manifiesto y su .gitignore
-  assert.ok(!no.includes(path.join(e.proyecto, '.remand')));
-  assert.ok(no.includes(path.join(e.proyecto, '.remand', 'instalacion.json')));
-  assert.ok(no.includes(path.join(e.proyecto, '.remand', '.gitignore')));
+  // fábrica (A): .remand/ entero queda de sólo lectura; los respaldos los escribe el broker fuera
+  assert.ok(no.includes(path.join(e.proyecto, '.remand')), 'toda la carpeta queda protegida (incluye manifiesto y .gitignore)');
   assert.ok(no.includes(path.join(e.proyecto, '.claude', 'settings.local.json')));
   assert.ok(no.includes(path.join(e.home, '.claude', 'settings.json')));
   assert.ok(no.includes(path.join(e.proyecto, '.git', 'hooks')));
   assert.ok(no.includes(path.join(e.proyecto, '.git', 'config')));
-  assert.ok(!no.includes(path.join(e.proyecto, '.git', 'refs', 'remand')), 'A: deshacer guarda el trabajo de git en refs/remand');
+  assert.ok(no.includes(path.join(e.proyecto, '.git', 'refs', 'remand')), 'A: refs/remand sólo los escribe el broker fuera del sandbox');
   assert.equal(p.resumen.remand, 'escritura');
   // .env se puede leer por defecto
   assert.ok(!p.srt.filesystem.denyRead.includes(path.join(e.proyecto, '.env')));
@@ -138,15 +136,15 @@ test('política: env "oculto" también lo saca de la lectura; remand "solo-lectu
   assert.equal(p.resumen.remand, 'solo-lectura');
 });
 
-test('política A: en .remand/ sólo snapshots/ queda escribible; lo demás que exista sigue protegido', () => {
+test('política A: .remand/ entero queda protegido; snapshots sólo los escribe el broker fuera', () => {
   const e = escenario();
   fs.mkdirSync(path.join(e.proyecto, '.remand', 'snapshots'), { recursive: true });
   fs.writeFileSync(path.join(e.proyecto, '.remand', 'instalacion.json'), '{}');
   fs.writeFileSync(path.join(e.proyecto, '.remand', 'otra-cosa'), 'x');
-  const no = politica(e).srt.filesystem.denyWrite;
-  for (const n of ['instalacion.json', '.gitignore', 'otra-cosa']) assert.ok(no.includes(path.join(e.proyecto, '.remand', n)), n);
-  assert.ok(!no.some((r) => r === path.join(e.proyecto, '.remand', 'snapshots') || r.startsWith(path.join(e.proyecto, '.remand', 'snapshots') + path.sep)));
-  assert.deepEqual(protegidasRemandA(e.proyecto).map((r) => path.basename(r)), ['.gitignore', 'instalacion.json', 'otra-cosa']);
+  const p = politica(e);
+  const no = p.srt.filesystem.denyWrite;
+  assert.ok(no.includes(path.join(e.proyecto, '.remand')));
+  assert.ok(!p.srt.filesystem.allowWrite.some((r) => r === path.join(e.proyecto, '.remand', 'snapshots') || r.startsWith(path.join(e.proyecto, '.remand', 'snapshots') + path.sep)));
 });
 
 test('prepararAlmacenRemand: crea snapshots/ y el .gitignore una sola vez', () => {
@@ -207,8 +205,8 @@ test('política: $HOME oculto por defecto, con herramientas legibles y secretos 
   assert.ok(allowRead.includes(e.proyecto), 'el proyecto escribible dentro de ~ también se permite leer');
   assert.ok(allowRead.includes(path.join(e.home, '.remand', 'audit')), 'audit escribible dentro de ~ también se lee');
   assert.ok(!allowRead.includes(path.join(e.home, '.ssh')));
-  // ~/.remand se lee (política) pero sólo audit/ se escribe; la lectura no tapa la escritura
-  assert.ok(p.srt.filesystem.allowWrite.includes(path.join(e.home, '.remand', 'audit')));
+  // ~/.remand se lee (política y auditoría) pero ya nada se escribe adentro: el broker escribe en el host
+  assert.ok(!p.srt.filesystem.allowWrite.includes(path.join(e.home, '.remand', 'audit')));
   assert.ok(!allowRead.includes(path.join(e.home, '.remand')), 'la carpeta que contiene una escritura se expande a sus hijos');
 });
 
@@ -307,7 +305,7 @@ test('política: tapas de bubblewrap que git debe ignorar (sólo lo que no exist
   assert.ok(!p.gitExcluir.some((r) => r.startsWith('.git/')));
 });
 
-test('auxiliares: expandirLecturas, archivosEnv, detectarAgente, citar', () => {
+test('auxiliares: expandirLecturas, archivosEnv, detectarAgente, citar', { skip: process.platform === 'win32' && 'citarWindows se prueba en la suite de Windows' }, () => {
   const e = escenario();
   const r = path.join(e.home, '.remand');
   fs.writeFileSync(path.join(r, 'policies.json'), '{}');
@@ -469,4 +467,25 @@ test('política: hooks de Cursor y Codex en el proyecto no se escriben', () => {
   const e = escenario();
   const no = politica(e).srt.filesystem.denyWrite;
   for (const f of ['.cursor/hooks.json', '.cursor/mcp.json', '.codex/hooks.json', '.codex/config.toml']) assert.ok(no.includes(path.join(e.proyecto, f)), f);
+});
+
+test('citarWindows usa comillas dobles y escapa las internas', () => {
+  assert.equal(citarWindows(['node', 'C:/Program Files/remand.js', 'hook', 'codex']), 'node "C:/Program Files/remand.js" hook codex');
+  assert.equal(citarWindows(['node', '-e', 'const a="x"; console.log(a)']), 'node -e "const a=\\"x\\"; console.log(a)"');
+});
+
+test('perfil Codex: su estado se escribe, pero hooks/config/reglas no; API y variables del modelo sí', () => {
+  const e = escenario();
+  fs.mkdirSync(path.join(e.home, '.codex'), { recursive: true });
+  const p = politica(e, { agente: 'codex' });
+  const f = p.srt.filesystem;
+  assert.ok(f.allowWrite.includes(path.join(e.home, '.codex')));
+  for (const ruta of ['hooks.json', 'config.toml', 'requirements.toml']) assert.ok(f.denyWrite.includes(path.join(e.home, '.codex', ruta)), ruta);
+  assert.ok(p.srt.network.allowedDomains.includes('api.openai.com'));
+  const entorno = filtrarEntorno({ OPENAI_API_KEY: 'sk-o', CODEX_API_KEY: 'sk-c', OTRO_TOKEN: 'x', PATH: '/usr/bin' }, 'codex', CONFIG_POR_DEFECTO);
+  assert.equal(entorno.entorno.OPENAI_API_KEY, 'sk-o');
+  assert.equal(entorno.entorno.CODEX_API_KEY, 'sk-c');
+  assert.equal(entorno.entorno.OTRO_TOKEN, undefined);
+  assert.equal(detectarAgente(['codex']), 'codex');
+  assert.equal(detectarAgente(['npx', '-y', '@openai/codex']), 'codex');
 });

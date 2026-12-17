@@ -46,8 +46,8 @@ export interface PerfilAgente {
 }
 
 /**
- * Config de agentes sin perfil propio en el sandbox (Cursor y Codex tienen hooks de
- * Remand): dentro del proyecto nunca se escribe, aunque no exista.
+ * Config de agentes sin perfil propio en el sandbox (Cursor) y rutas sensibles de
+ * Codex que se refuerzan también con el perfil propio: nunca se escriben, aunque no exista.
  */
 export const CONFIG_OTROS_AGENTES_PROYECTO = ['.cursor/hooks.json', '.cursor/mcp.json', '.codex/hooks.json', '.codex/config.toml'];
 
@@ -145,6 +145,33 @@ const PERFILES: Record<Agente, PerfilAgente> = {
     ],
     prefijosEntorno: ['OPENCODE_'],
   },
+  codex: {
+    hosts: [
+      'api.openai.com',
+      'chatgpt.com',
+      'auth.openai.com',
+      // modelos alternativos vía OPENAI_BASE_URL / model_providers (ver hostsDeEntorno)
+      'openrouter.ai',
+    ],
+    // Codex guarda aquí hooks, sesiones, logs y bases SQLite. Escribir el estado sí;
+    // cambiar la config, los hooks, las reglas o los requisitos gestionados, no.
+    escribirHogar: ['.codex'],
+    leerHogar: ['.codex'],
+    noEscribirHogar: [
+      '.codex/hooks.json',
+      '.codex/config.toml',
+      '.codex/requirements.toml',
+      '.codex/rules/',
+      '.codex/hooks/',
+    ],
+    noEscribirProyecto: ['.codex/hooks.json', '.codex/config.toml', '.codex/rules/', '.codex/hooks/'],
+    crearHogar: ['.codex'],
+    crearProyecto: [],
+    crearArchivosHogar: {},
+    crearArchivosProyecto: {},
+    entorno: ['OPENAI_API_KEY', 'CODEX_API_KEY'],
+    prefijosEntorno: ['OPENAI_', 'CODEX_'],
+  },
   generico: {
     hosts: [],
     escribirHogar: [],
@@ -180,6 +207,7 @@ export function detectarAgente(comando: string[]): Agente {
     const base = path.basename(parte).replace(/\.(exe|cmd|js|mjs)$/i, '').toLowerCase();
     if (base === 'claude' || base === 'claude-code' || parte === '@anthropic-ai/claude-code' || parte.startsWith('@anthropic-ai/claude-code@')) return 'claude';
     if (base === 'opencode' || base === 'opencode-ai' || base.startsWith('opencode-ai@')) return 'opencode';
+    if (base === 'codex' || base === 'codex-cli' || parte === '@openai/codex' || parte.startsWith('@openai/codex@')) return 'codex';
     if (i === 0 && !LANZADORES.has(base)) return 'generico';
     if (i > 0 && !parte.startsWith('-') && !SUBCOMANDOS_LANZADOR.has(parte) && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(parte)) return 'generico';
     i++;

@@ -38,12 +38,53 @@ jobs:
       - name: Install
         run: npm ci
 
+      # Keychain real y aislado del runner: la prueba de bóveda no toca el login
+      # del usuario ni depende de una ventana de desbloqueo.
+      - name: Prepare real macOS Keychain
+        if: matrix.os == 'macos-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/remand-ci.keychain-db"
+          security create-keychain -p "" "$keychain"
+          security set-keychain-settings -lut 0 "$keychain"
+          security unlock-keychain -p "" "$keychain"
+          security list-keychains -s "$keychain"
+          security default-keychain -s "$keychain"
+
       # npm test = build + tests unit/integration + bench (bench/bench.test.mjs)
       - name: Tests (unit, integration, bench)
         shell: bash
         run: |
           set -o pipefail
           npm test 2>&1 | tee unit-security-tests.log
+
+      # Sandbox nativo de Windows (srt-win). La instalación es una vez por runner y
+      # pide UAC; en GitHub Actions el proceso ya está elevado.
+      - name: Windows native sandbox
+        if: matrix.os == 'windows-latest' && matrix.node == 22
+        shell: bash
+        run: |
+          set -euo pipefail
+          node packages/cli/build/bin/reins-hook.js sandbox instalar --sin-perfil
+          node --test tests/integration/sandbox-windows.test.mjs tests/integration/boveda-sandbox-llavero.test.mjs
+
+      # Llavero REAL del sistema operativo, no simulado. En Linux se crea una sesión
+      # privada de D-Bus y un keyring vacío (printf '\n' es necesario para crearlo).
+      - name: Vault with real OS keychain
+        if: matrix.node == 22
+        shell: bash
+        env:
+          REMAND_TEST_LLAVERO_REAL: '1'
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq libsecret-tools gnome-keyring dbus-x11
+            dbus-run-session -- bash -c 'eval "$(printf "\n" | gnome-keyring-daemon --unlock)"; eval "$(printf "\n" | gnome-keyring-daemon --start --components=secrets)"; node --test tests/integration/boveda-llavero-real.test.mjs tests/integration/boveda-sandbox-llavero.test.mjs'
+          else
+            node --test tests/integration/boveda-llavero-real.test.mjs tests/integration/boveda-sandbox-llavero.test.mjs
+          fi
 
       - name: Bench report
         if: matrix.node == 22
@@ -74,6 +115,58 @@ jobs:
             bench/resultados/ci.md
           if-no-files-found: warn
           retention-days: 30
+
+  agentes-e2e:
+    name: agentes reales E2E (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: test
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Install real agents (Codex CLI and Cursor/Grok Terminal UI)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install -g @openai/codex@0.178.0
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            curl -fsSL https://x.ai/cli/unified/install.sh | bash
+            echo "$HOME/.grok/bin" >> "$GITHUB_PATH"
+          else
+            powershell -NoProfile -ExecutionPolicy ByPass -c "irm https://x.ai/cli/unified/install.ps1 | iex"
+            echo "$USERPROFILE/.grok/bin" >> "$GITHUB_PATH"
+          fi
+          codex --version
+          grok version
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            echo "CODEX_BIN=$(npm root -g)/@openai/codex/bin/codex.js" >> "$GITHUB_ENV"
+            echo "GROK_BIN=$(command -v grok)" >> "$GITHUB_ENV"
+          else
+            echo "CODEX_BIN=$(npm root -g)\\@openai\\codex\\bin\\codex.js" >> "$GITHUB_ENV"
+            grokPath="$(powershell -NoProfile -Command "(Get-Command grok).Source")"
+            echo "GROK_BIN=$grokPath" >> "$GITHUB_ENV"
+          fi
+
+      - name: Real-agent E2E (deterministic local model, no paid account)
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test tests/e2e/codex-real.test.mjs tests/e2e/cursor-real.test.mjs
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            node --test tests/e2e/codex-sandbox-real.test.mjs
+          fi
 
   empaquetado:
     name: empaquetado npm (tarball)

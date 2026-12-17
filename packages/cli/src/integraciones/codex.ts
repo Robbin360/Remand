@@ -1,9 +1,9 @@
 import path from 'node:path';
-import { desinstalarCodex, instalarCodex, rutaHooksCodex, type OpcionesInstalarCodex } from '@remand/hook-codex';
+import { citarParteCodex, desinstalarCodex, instalarCodex, rutaHooksCodex, type OpcionesInstalarCodex } from '@remand/hook-codex';
 import type { Contexto, Integracion, ResultadoIntegracion } from '../registro.js';
 import { registrarIntegracion } from '../registro.js';
 import { legible } from '../util.js';
-import { comandoBase, detectarPor, verificarHooksJson } from './agentes-hookjson.js';
+import { detectarPor, verificarHooksJson } from './agentes-hookjson.js';
 
 /**
  * Codex CLI: los hooks viven en `$CODEX_HOME/hooks.json` (por defecto `~/.codex`), así
@@ -16,7 +16,7 @@ function codexHome(ctx: Contexto): string {
 }
 
 function opciones(ctx: Contexto, alcance: 'usuario' | 'proyecto' = 'usuario'): OpcionesInstalarCodex {
-  return { alcance, proyecto: ctx.proyecto, codexHome: codexHome(ctx), comando: comandoBase(ctx) };
+  return { alcance, proyecto: ctx.proyecto, codexHome: codexHome(ctx), comando: `${citarParteCodex(ctx.node)} ${citarParteCodex(ctx.js)}` };
 }
 
 function detectar(ctx: Contexto) {

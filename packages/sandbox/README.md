@@ -20,7 +20,7 @@ remand sandbox config mi.json      # guarda la sección "sandbox" en la polític
 Usa [`@anthropic-ai/sandbox-runtime`](https://github.com/anthropics/sandbox-runtime)
 (Apache-2.0, versión fija 0.0.83, incluido en el bundle del CLI), el mismo motor que usa
 Claude Code para su sandbox: bubblewrap + seccomp + un proxy de red en Linux, Seatbelt en
-macOS.
+macOS y, en Windows nativo (experimental), un usuario `srt-sandbox` con WFP y ACL.
 
 **Si el sandbox no se puede armar, el agente NO arranca** (falla cerrado). Nunca se corre
 "sin jaula" en silencio.
@@ -33,14 +33,14 @@ macOS.
 |---|---|
 | Archivos del proyecto | se leen y se escriben |
 | `.env`, `.env.*` del proyecto | se leen, **no se escriben** (ni se crean `.env` / `.env.local`) |
-| `.remand/` del proyecto (respaldos de deshacer) | sólo `.remand/snapshots/` se escribe, para que deshacer funcione adentro; el manifiesto de instalación y el `.gitignore` **no** (ver [Deshacer dentro del sandbox](#deshacer-dentro-del-sandbox-a-o-b)) |
-| `.git/` | commits y ramas sí (también `refs/remand/`, donde deshacer guarda el trabajo de git); `hooks/`, `config`, `info/` **no** |
+| `.remand/` del proyecto (respaldos de deshacer) | **no se escribe**; el proceso de Remand fuera del sandbox crea los respaldos (ver [Deshacer dentro del sandbox](#deshacer-dentro-del-sandbox-a-o-b)) |
+| `.git/` | commits y ramas sí; `refs/remand/`, `hooks/`, `config` e `info/` **no** |
 | Config de agentes en el proyecto (`.claude/settings*.json`, `.claude/hooks`, `opencode.json(c)`, `.opencode/plugins`...) | **no se escribe**, de todos los agentes, aunque no exista todavía |
 | `$HOME` | **invisible**, salvo herramientas (`.nvm`, `.cargo`, cachés de npm/pip...) y las carpetas del agente |
 | `~/.ssh`, `~/.aws`, `~/.config/gh`, `.netrc`, `.npmrc`, llaveros, perfiles de navegador | **nunca se leen**, en ningún modo |
 | Config del agente en `$HOME` (`~/.claude/settings*.json`, `~/.config/opencode/plugins` donde vive el plugin de Remand...) | **no se escribe** |
 | Estado del agente en `$HOME` (`~/.claude/`, `~/.local/share/opencode`, `~/.config/opencode` salvo lo de arriba) | se escribe |
-| `~/.remand` | se lee la política; sólo `audit/` se escribe (el hook de adentro deja su auditoría en el equipo) |
+| `~/.remand` | se lee la política y la auditoría; **nada se escribe desde adentro** (el broker escribe en el equipo) |
 | La bóveda (`~/.remand/boveda`, o `REMAND_BOVEDA_DIR` y `REMAND_BOVEDA_LLAVE`) | **ni se lee ni se escribe**: con la llave y el archivo cifrado se podría descifrar todo |
 | Hooks de Cursor y Codex en el proyecto (`.cursor/hooks.json`, `.cursor/mcp.json`, `.codex/hooks.json`, `.codex/config.toml`) | **no se escriben** |
 | Red | sólo la API del modelo del agente y los registros de paquetes (npm, PyPI); el resto se niega |
@@ -67,8 +67,11 @@ Una carpeta que no existe no se puede montar escribible. Por eso, al ejecutar (n
   `agent(s)/`, `command(s)/`, `mode(s)/`. El plugin de Remand vive en
   `~/.config/opencode/plugins/`, así que queda intocable.
 
-Probado en CI (Linux y macOS): `opencode models` y `claude -p` arrancan dentro del
-sandbox, y escribir cualquiera de las rutas protegidas falla.
+- **Codex:** `~/.codex/` se crea y puede escribir su estado, pero `hooks.json`,
+  `config.toml`, `requirements.toml` y `rules/` quedan protegidos.
+
+Probado en CI (Linux y macOS) y WSL2: `opencode models`, `claude -p` y Codex CLI real
+arrancan dentro del sandbox, y escribir cualquiera de las rutas protegidas falla.
 
 `remand doctor` arma el sandbox de verdad (sin ejecutar nada) y dice si se puede usar
 en esta máquina; `remand estado` sólo mira que estén los programas.
@@ -100,7 +103,7 @@ recalcular, la política deja de valer y el sandbox no arranca.
 | `hogar` | `oculto` (fábrica) / `lista-negra` | `lista-negra` deja ver `$HOME` salvo los secretos conocidos |
 | `git` | `escritura` (fábrica) / `solo-lectura` | `solo-lectura`: `.git` intocable (no hay commits) |
 | `env` | `solo-lectura` (fábrica) / `oculto` | `oculto`: los `.env*` ni se leen |
-| `remand` | `escritura` (fábrica, A) / `solo-lectura` (B) | `solo-lectura`: `.remand/` y `refs/remand/` intocables; sin respaldo, cada borrado pregunta (en OpenCode, se bloquea) |
+| `remand` | `escritura` (fábrica, A) / `solo-lectura` (B) | A: el broker crea respaldos fuera y el agente sólo lee; B: no se crean, cada borrado pregunta (en OpenCode, se bloquea) |
 | `entorno` | `filtrar` (fábrica) / `heredar` | `heredar`: pasan todas las variables |
 
 Una clave desconocida o un valor inválido es un **error** (un typo no afloja nada en
@@ -108,8 +111,10 @@ silencio). Para una sola sesión: `--permitir-host <host>`.
 
 ### Deshacer dentro del sandbox (A o B)
 
-El hook de Remand corre **dentro** del sandbox y guarda los respaldos de deshacer en el
-proyecto (`.remand/snapshots/` y `refs/remand/`). Hay dos modos:
+El hook de Remand corre **dentro** del sandbox, pero la decisión y los efectos se
+ejecutan en un proceso de Remand **fuera** del sandbox. Ése guarda los respaldos en el
+proyecto (`.remand/snapshots/` y `refs/remand/`) y la auditoría en `~/.remand/audit/`.
+Hay dos modos:
 
 | Modo | Valor | Qué pasa con `rm docs/a.md` adentro |
 |---|---|---|
@@ -126,19 +131,16 @@ guardada con `remand sandbox config mi.json` (recalcula el hash de la política)
 volver a A, quitar la línea o poner `"remand": "escritura"`. `remand doctor` dice cuál
 está activo: `copias de deshacer: activadas (A)` o `copias de deshacer: solo lectura (B)`.
 
-Con A se abre lo mínimo: sólo `.remand/snapshots/` y `refs/remand/`. El manifiesto de
-instalación (`.remand/instalacion.json`), el `.gitignore` de `.remand/` y cualquier otra
-cosa que ya esté en `.remand/` siguen de sólo lectura; la política, la bóveda y la config
-de hooks siguen igual que en B. `remand sandbox` crea `.remand/snapshots/` y su
-`.gitignore` antes de arrancar, así que los respaldos nunca aparecen en `git status`.
+Con A, el agente no necesita escribir `.remand/snapshots/` ni `refs/remand/`: esos
+respaldos los crea fuera y el sistema operativo los deja de sólo lectura dentro. El
+manifiesto de instalación (`.remand/instalacion.json`), el `.gitignore` de `.remand/`, la
+política, la bóveda y la config de hooks siguen igual que en B. `remand sandbox` crea
+`.remand/snapshots/` y su `.gitignore` antes de arrancar, así que los respaldos nunca
+aparecen en `git status`.
 
-**Riesgo de A, dicho claro:** el agente corre en el mismo sandbox que el hook, así que el
-sistema operativo no le impide escribir en `.remand/snapshots/` ni en `refs/remand/`. Los
-intentos directos (`rm -rf .remand`, editar un respaldo, `git update-ref -d
-refs/remand/...`, `mv`, `sed -i`, `truncate`, `ln -sf`...) los bloquea el hook antes de
-ejecutarse (hay pruebas de regresión). Pero en teoría un truco indirecto que el hook no
-reconozca podría alterar o borrar un respaldo. Si eso importa más que poder deshacer
-adentro, usa B.
+Con B, el proceso de afuera tampoco crea respaldos: la acción que los necesitaría se
+escala a `ask` (en OpenCode, `deny`). La diferencia entre A y B es si Remand guarda el
+respaldo, no si el agente puede tocar uno.
 
 ---
 
@@ -146,13 +148,15 @@ adentro, usa B.
 
 | Plataforma | Cómo | Estado |
 |---|---|---|
-| Linux (x86-64, arm64) | bubblewrap + seccomp + socat (proxy de red) + ripgrep | **Probado** en CI (`ubuntu-latest`): 18 pruebas de integración reales pasan |
-| WSL2 | igual que Linux | Sin probar (debería andar igual; WSL1 no sirve) |
+| Linux (x86-64, arm64) | bubblewrap + seccomp + socat (proxy de red) + ripgrep | **Probado** en CI (`ubuntu-latest`) y WSL2 Ubuntu 24.04: 18 pruebas de integración reales pasan |
+| WSL2 | igual que Linux | **Probado** (Ubuntu 24.04, kernel WSL2 6.18): 18/18; WSL1 no sirve |
 | macOS | Seatbelt (`sandbox-exec`) vía sandbox-runtime | **Probado** en CI (`macos-latest`): pruebas de integración reales pasan |
-| Windows nativo | — | **No soportado**: `remand sandbox` se niega y sugiere WSL2 |
+| Windows nativo | usuario `srt-sandbox` + WFP + ACL (backend experimental de sandbox-runtime) | **Probado** en CI (`windows-latest`) tras `remand sandbox instalar` (UAC); requiere instalación única por máquina |
 
 En Linux hacen falta `bwrap`, `socat` y `rg` en el `PATH`, y que el kernel permita
-crear *user namespaces*. `remand sandbox verificar` dice exactamente qué falta.
+crear *user namespaces*. En Windows, `remand sandbox instalar` crea el usuario de sandbox
+y los filtros WFP (un aviso de UAC); `remand sandbox desinstalar` los quita.
+`remand sandbox verificar` dice exactamente qué falta.
 
 ---
 
@@ -176,15 +180,14 @@ Lo que este sandbox **no** resuelve:
 6. **Lo que se escribe en `$HOME` oculto se pierde.** Con `hogar: "oculto"`, `$HOME` es
    memoria temporal: lo que una herramienta guarde ahí (fuera de las carpetas del
    agente y las cachés) desaparece al salir.
-7. **La auditoría (WAL) la puede alterar el agente.** `~/.remand/audit/` tiene que ser
-   escribible para que el hook de adentro anote sus decisiones. El agente puede escribir
-   ahí también. La cadena de hashes detecta una edición, pero no la impide; para que
-   no se pueda borrar hace falta el anclaje en el servidor o un usuario aparte.
-8. **Con A (fábrica), los respaldos de deshacer no están protegidos por el sistema
-   operativo**, sólo por el hook: un truco indirecto que el hook no reconozca podría
-   alterarlos. Los intentos directos se bloquean. Con B quedan intocables, pero entonces
-   cada borrado pregunta (en OpenCode, se bloquea). Ver
-   [Deshacer dentro del sandbox](#deshacer-dentro-del-sandbox-a-o-b).
+7. **La auditoría la puede alterar otro proceso con tu usuario fuera del sandbox.** El
+   agente de adentro ya no puede escribir `~/.remand/audit/`: el broker corre fuera y
+   escribe la WAL en el equipo. La cadena de hashes detecta ediciones ajenas; para que ni
+   siquiera tu usuario pueda borrarlas, hace falta el anclaje en el servidor.
+8. **Con A (fábrica), los respaldos de deshacer también los protege el sistema operativo
+   dentro del sandbox:** `.remand/` y `refs/remand/` son de sólo lectura; el broker los
+   escribe fuera. Con B no se crean, y cada borrado pregunta (en OpenCode, se bloquea).
+   Ver [Deshacer dentro del sandbox](#deshacer-dentro-del-sandbox-a-o-b).
 9. **Sin sockets Unix, sin sandboxes anidados, sin "permitir siempre".** Docker, el
    agente SSH, D-Bus y similares no funcionan adentro. No se puede crear otro *user
    namespace* adentro (por eso no se puede correr `remand sandbox` dentro de otro). No
@@ -192,10 +195,9 @@ Lo que este sandbox **no** resuelve:
 10. **La bóveda no está disponible adentro.** `remand run -- <cmd>` no funciona dentro
     del sandbox (no puede leer la bóveda, y el llavero del sistema necesita D-Bus o
     sockets que el sandbox corta). Los comandos que necesitan secretos se corren afuera.
-11. **Cursor y Codex no tienen perfil propio.** `remand sandbox -- codex` corre con el
-    perfil genérico: sin los hosts de su API ni su carpeta de estado, así que hay que
-    agregarlos en la política (`red.permitir`, `archivos.escribir`). Cursor es una app
-    de escritorio y no se lanza así.
+11. **Cursor no se lanza con `remand sandbox`** (es una app de escritorio; su Terminal
+    UI tiene hooks propios). Codex sí tiene perfil propio y E2E dentro del sandbox; su
+    fail-open ante un hook que no arranca queda contenido por el sistema operativo.
 12. **No se puede recompilar Remand dentro de su propio sandbox** si está instalado
     dentro del proyecto: su carpeta de instalación queda protegida (y Remand avisa).
 13. **Si el proceso muere de golpe (SIGKILL),** pueden quedar en el proyecto archivos o
@@ -210,10 +212,19 @@ Lo que este sandbox **no** resuelve:
 src/config.ts     sección "sandbox" de la política: validación estricta y valores de fábrica
 src/perfiles.ts   qué necesita cada agente (hosts, carpetas, variables) y listas de secretos
 src/politica.ts   config de Remand -> config de sandbox-runtime (función pura sobre el disco)
+src/broker.ts     proceso HTTP local fuera del sandbox (hook, auditoría y respaldos en el host)
 src/ejecutar.ts   arma el sandbox, lanza el comando, falla cerrado, limpia
 packages/cli/src/sandbox.ts   el subcomando `remand sandbox`
 ```
 
-Pruebas: `tests/unit/sandbox-politica.test.mjs` (la política generada, sin sandbox) y
-`tests/integration/sandbox.test.mjs` (comandos reales dentro del sandbox; se saltan con
-el motivo exacto si la máquina no puede armarlo).
+El hook de adentro no decide por su cuenta ni escribe estado: envía la entrada al broker
+por el proxy de srt, con un token aleatorio de la sesión. El broker sólo acepta `pre` y
+`post`, ejecuta el mismo binario en el equipo y devuelve su salida/código; no expone la
+auditoría, los respaldos ni la bóveda para lectura, edición o restauración.
+
+Pruebas: `tests/unit/sandbox-politica.test.mjs` (la política generada, sin sandbox),
+`tests/integration/sandbox.test.mjs` (comandos reales dentro del sandbox),
+`tests/integration/sandbox-windows.test.mjs` (backend nativo de Windows),
+`tests/integration/boveda-sandbox-llavero.test.mjs` (llavero real negado adentro) y
+`tests/e2e/codex-sandbox-real.test.mjs` (Codex real dentro del sandbox; se saltan con el
+motivo exacto si la máquina no puede armarlo).

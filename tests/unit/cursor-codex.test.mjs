@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { traducir as traducirCursor, respuesta as respuestaCursor } from '../../packages/hook-cursor/build/index.js';
 import { traducir as traducirCodex } from '../../packages/hook-codex/build/index.js';
 import { instalarCursor, desinstalarCursor, rutaHooksCursor } from '../../packages/hook-cursor/build/index.js';
-import { instalarCodex, desinstalarCodex, avisosConfigToml } from '../../packages/hook-codex/build/index.js';
+import { citarParteCodex, instalarCodex, desinstalarCodex, avisosConfigToml } from '../../packages/hook-codex/build/index.js';
 import { analizar, clasificarRuta } from '../../packages/motor/build/motor/index.js';
 import { rutasDeParche } from '../../packages/hook-claude/build/puente.js';
 
@@ -378,6 +378,12 @@ test('install codex: usuario por defecto en $CODEX_HOME, idempotente, conserva h
   const cfg2 = JSON.parse(fs.readFileSync(r1.archivo, 'utf8'));
   assert.deepEqual(cfg2.hooks.PreToolUse, [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'python3 x.py' }] }]);
   assert.deepEqual(avisosConfigToml(path.join(raiz, 'no-existe')), []);
+});
+
+test('Codex en Windows usa rutas con / (comillas sólo si hay espacios), para que PreToolUse no muera al arrancar', () => {
+  assert.equal(citarParteCodex('C:\\Users\\felix\\node.exe', 'win32'), 'C:/Users/felix/node.exe');
+  assert.equal(citarParteCodex('C:\\Program Files\\remand\\reins-hook.js', 'win32'), '"C:/Program Files/remand/reins-hook.js"');
+  assert.equal(citarParteCodex('/usr/bin/node', 'linux'), "'/usr/bin/node'");
 });
 
 test('CLI: remand install/uninstall cursor|codex con --archivo', () => {

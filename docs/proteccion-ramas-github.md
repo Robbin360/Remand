@@ -7,7 +7,18 @@ viene de un agente, lo frena. Eso protege **desde tu máquina**.
 Pero git-guard es un hook local: corre en tu equipo, como tu usuario. Un agente que se
 salte las capas 1 y 2, alguien con otra copia del repo o un `git push --no-verify` desde
 fuera de Remand no pasa por ahí. La protección que no se puede saltar desde tu equipo
-vive **en el servidor**. Esta guía explica cómo activarla en GitHub, a mano, en 5 minutos.
+vive **en el servidor**.
+
+En un servidor Git propio se instala con:
+
+```bash
+remand git-guard servidor /ruta/al/repo.git
+```
+
+Esto deja un `pre-receive` que rechaza borrar refs, reescribir ramas protegidas y mover
+tags, para todos los clones y aunque el push use `--no-verify`; si había un hook previo,
+lo conserva y lo llama después. En GitHub no hay hooks del servidor que Remand pueda
+instalar: para eso está la guía manual de abajo.
 
 > Remand no toca tu GitHub: no usa la API, no pide tokens, no cambia nada por ti. Todo
 > lo de abajo lo haces tú desde la web.

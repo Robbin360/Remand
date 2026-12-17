@@ -101,14 +101,18 @@ config de la app (`.../Cursor/User/settings.json`, donde está el interruptor de
   (`hookEventName`, `toolName`, `toolInput`). El adaptador lo reconoce y responde con
   exit 0 / exit 2 + `{"decision":"deny"}`; ahí no hay ask (→ deny). La doc no publica los
   nombres de sus herramientas, así que la traducción es por mejor esfuerzo (por nombre:
-  shell/exec → `Bash`, edit/write → `Write`, delete → `rm`, read → `Read`) y no se probó
-  con el binario real. Un crash/timeout es fail-open salvo `failClosed: true` (lo
-  ponemos).
+  shell/exec → `Bash`, edit/write → `Write`, delete → `rm`, read → `Read`). Probado con el
+  binario real (`grok 2.0.21`) mediante un proveedor OpenAI-compatible local: carga los
+  eventos shell/MCP/preToolUse; `beforeReadFile` todavía no lo ejecuta ese Terminal UI.
+  Requiere `[features] cursor_hook_entries = true` en `~/.grok/config.toml`. Un
+  crash/timeout es fail-open salvo `failClosed: true` (lo ponemos) y la E2E comprueba que
+  bloquea con el hook roto.
 - **Doble evaluación con Claude Code:** si además tienes Remand instalado para Claude Code
   en `.claude/settings.json`, Cursor también corre ese hook ("Third-Party Imports",
   activado por defecto). Es inofensivo (gana el deny), pero duplica auditoría y latencia.
 - **Latencia:** son dos procesos de Node (adaptador + `remand pre`): p50 ≈ 210 ms por
   acción en esta máquina, contra ≈ 110 ms de `remand pre` solo.
 - Es análisis estático, como el hook de Claude: no es un sandbox.
-- No se probó con el binario real de Cursor (no hay licencia en este entorno). Los tests
-  usan los payloads de la doc (`tests/fixtures/cursor/`).
+- Los tests unitarios usan los payloads de la doc (`tests/fixtures/cursor/`); la E2E
+  `tests/e2e/cursor-real.test.mjs` usa el binario real de Cursor/Grok y un modelo local
+  determinista (acción permitida, force-push bloqueado y `failClosed`).

@@ -52,11 +52,22 @@ export function rutaHooksCodex(o: OpcionesInstalarCodex = {}): string {
   return path.join(codexHome(o), 'hooks.json');
 }
 
+/**
+ * Codex en Windows no acepta rutas con `\` entrecomilladas en `command`: el hook
+ * muere antes de arrancar y Codex deja pasar la acción (fail-open, verificado con
+ * codex-cli 0.178.0). Usa siempre `/`; sólo agrega comillas si hay espacios.
+ */
+export function citarParteCodex(ruta: string, plataforma: NodeJS.Platform = process.platform): string {
+  if (plataforma !== 'win32') return citarParte(ruta, plataforma);
+  const posix = ruta.replace(/\\/g, '/');
+  return /\s/.test(posix) ? `"${posix}"` : posix;
+}
+
 export function comandoHookCodex(o: OpcionesInstalarCodex = {}): string {
   if (o.comando) return `${o.comando} hook codex`;
   const override = process.env.REINS_HOOK_COMMAND;
   if (override) return `${override} hook codex`;
-  return [citarParte(process.execPath, o.plataforma), citarParte(rutaBinHook(), o.plataforma), 'hook', 'codex'].join(' ');
+  return [citarParteCodex(process.execPath, o.plataforma), citarParteCodex(rutaBinHook(), o.plataforma), 'hook', 'codex'].join(' ');
 }
 
 function esHandlerRemand(h: unknown): boolean {

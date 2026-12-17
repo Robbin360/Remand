@@ -5,15 +5,16 @@ bundleadas en `dist/remand.js` (incluido `@anthropic-ai/sandbox-runtime` 0.0.83 
 4.6.7). Los paquetes `@remand/*` del monorepo siguen privados. El tarball:
 
 - no declara `dependencies` ni `optionalDependencies` (instalar no baja nada de la red);
-- trae los binarios de sandbox en `dist/vendor/`: `seccomp/{x64,arm64}/apply-seccomp` y
-  `java-proxy-agent/srt-proxy-agent.jar` (no incluye `srt-win`, Windows nativo no está
-  soportado);
+- trae los binarios de sandbox en `dist/vendor/`: `seccomp/{x64,arm64}/apply-seccomp`,
+  `java-proxy-agent/srt-proxy-agent.jar` y `srt-win/{x64,arm64}/srt-win.exe` (este último
+  para el backend experimental de Windows nativo);
 - exige `engines.node >= 22.12.0` (lo que pide sandbox-runtime) y licencias de terceros
   en `NOTICE`;
 - sale con `private: true` por defecto (`npm run empaquetar`): sólo `--publicar` lo
   quita, agrega `publishConfig.provenance` y lo deja listo para publicar. Un tarball
   público sigue necesitando `bwrap`, `socat` y `rg` en el sistema para el sandbox de
-  Linux, y `rg` en macOS; no van incluidos.
+  Linux, `rg` en macOS y, en Windows nativo, `remand sandbox instalar` (UAC); no van
+  incluidos.
 
 El workflow `.github/workflows/publish.yml` corre los tests, arma el tarball con
 `--publicar` (sin `private: true` y con `publishConfig.provenance`) y lo publica con

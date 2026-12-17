@@ -14,12 +14,14 @@ import { leerConfig } from './config.js';
 import { raizRepo } from './git.js';
 import { evaluarPrePush, leerRefs } from './prepush.js';
 import { escanearIndice } from './secretos.js';
+import { evaluarPreReceive, leerRefsServidor } from './servidor.js';
 
 export * from './config.js';
 export * from './confirmar.js';
 export * from './hooks.js';
 export * from './prepush.js';
 export * from './secretos.js';
+export * from './servidor.js';
 export { raizRepo, hooksPathConfigurado, carpetaHooks } from './git.js';
 
 export interface ResultadoHook {
@@ -57,6 +59,19 @@ export function ejecutarHook(hook: string, args: string[], opciones: OpcionesHoo
         `remand git-guard: push BLOQUEADO. Este push:\n${lista}\n` +
         `Eso no se puede deshacer desde esta máquina (${confirmacion.motivo}).\n` +
         PIE('git push ...'),
+    };
+  }
+
+  if (hook === 'pre-receive') {
+    const problemas = evaluarPreReceive(repo, leerRefsServidor(opciones.stdin ?? ''), config.ramasProtegidas);
+    if (!problemas.length) return { codigo: 0, mensaje: '' };
+    const lista = problemas.map((p) => `  - ${p.motivo}`).join('\n');
+    return {
+      codigo: 1,
+      mensaje:
+        `remand git-guard: push RECHAZADO por el servidor. Este push:\n${lista}\n` +
+        'El pre-receive corre en el remoto: también frena un push --no-verify y un clon sin Remand.\n' +
+        'Actualiza sin reescribir (git fetch + git rebase/merge) o pide a un administrador que cambie la protección.\n',
     };
   }
 

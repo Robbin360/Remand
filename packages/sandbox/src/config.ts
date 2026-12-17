@@ -11,7 +11,7 @@
  * proyecto lo puede escribir el agente.
  */
 
-export type Agente = 'claude' | 'opencode' | 'generico';
+export type Agente = 'claude' | 'opencode' | 'codex' | 'generico';
 export type ModoHogar = 'oculto' | 'lista-negra';
 export type ModoGit = 'escritura' | 'solo-lectura';
 export type ModoEnv = 'solo-lectura' | 'oculto';

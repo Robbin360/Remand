@@ -330,6 +330,15 @@ test('fallos: almacén no escribible y git destructivo fuera de un repo -> "fall
   assert.equal(respaldarAntes(juicios(q, 'rm notas.txt'), meta(q, 'rm'), config({ activo: false })).estado, 'apagado');
 });
 
+test('modo B del sandbox: si la acción exige respaldo, se devuelve fallo sin escribir nada', () => {
+  const p = proyecto({ conGit: false });
+  const r = respaldarAntes(juicios(p, 'rm notas.txt'), meta(p, 'rm'), config({ soloLectura: true }));
+  assert.equal(r.estado, 'fallo');
+  assert.match(r.motivo, /read-only/);
+  assert.equal(fs.existsSync(path.join(p.cwd, '.remand', 'snapshots')), false);
+  assert.equal(respaldarAntes(juicios(p, 'echo hola'), meta(p, 'echo'), config({ soloLectura: true })).estado, 'no-aplica');
+});
+
 test('integridad: una copia alterada no se restaura', () => {
   const p = proyecto({ conGit: false });
   const r = respaldarAntes(juicios(p, 'rm notas.txt'), meta(p, 'rm'), config());

@@ -26,6 +26,7 @@ export function respaldarAntes(juicios: Juicio[], meta: MetaRespaldo, config: Co
     return { estado: 'fallo', motivo: `could not plan the undo snapshot (${mensaje(error)})` };
   }
   if (planVacio(plan)) return { estado: 'no-aplica', plan };
+  if (config.soloLectura) return { estado: 'fallo', motivo: 'undo snapshots are read-only in this sandbox (mode B)', plan };
   const raiz = raizProyecto(meta.cwd);
   try {
     const manifiesto = crearRespaldo(plan, meta, raiz, config);

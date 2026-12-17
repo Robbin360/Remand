@@ -33,6 +33,23 @@ export function escribirPrivado(ruta: string, contenido: string | Buffer): void 
   } finally {
     fs.closeSync(fd);
   }
-  fs.renameSync(tmp, ruta);
+  renombrarPrivado(tmp, ruta);
+}
+
+/**
+ * En Windows un `rename` sobre un archivo recién escrito puede recibir un EPERM
+ * transitorio (lector/defender). Se reintenta poco y fail-closed si persiste.
+ */
+function renombrarPrivado(origen: string, destino: string): void {
+  for (let intento = 0;; intento++) {
+    try {
+      fs.renameSync(origen, destino);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (intento >= 8 || !['EPERM', 'EBUSY', 'EACCES'].includes(code ?? '')) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10 * (intento + 1));
+    }
+  }
 }
 

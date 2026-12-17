@@ -108,9 +108,9 @@ La carpeta es `~/.remand/boveda` (o `REMAND_BOVEDA_DIR`), con permisos `0700`. A
 
 | Almacén | Cómo | A favor | En contra |
 |---|---|---|---|
-| **macOS Keychain** (`macos`) | `security -i` con el comando por stdin; el valor va como `b64:…` | Cifrado por el sistema, atado a la sesión del usuario | Cualquier proceso del mismo usuario que corra `security find-generic-password -s remand -w` lo lee **sin aviso** (el ítem lo creó `security`, que queda en su lista de acceso). Sólo probado con llavero simulado, no en un Mac real. |
-| **libsecret** (`libsecret`) | `secret-tool store` con el valor por stdin | GNOME Keyring / KWallet; se bloquea con la sesión | Con la sesión abierta, `secret-tool lookup` lo lee sin preguntar. Necesita D-Bus (no sirve en servidores sin sesión ni en la mayoría de CI). Sólo probado con llavero simulado. |
-| **Windows Credential Manager** (`windows`) | PowerShell con el script por stdin, API `PasswordVault` | Integrado al sistema | **Verificado a mano en Windows 11** (guardar, leer y quitar con `--backend windows`); `auto` igual **no lo elige**: hay que pedirlo con `--backend windows`. No funciona en PowerShell 7 sin WinRT. |
+| **macOS Keychain** (`macos`) | `security -i` con el comando por stdin; el valor va como `b64:…` | Cifrado por el sistema, atado a la sesión del usuario | Cualquier proceso del mismo usuario que corra `security find-generic-password -s remand -w` lo lee **sin aviso** (el ítem lo creó `security`, que queda en su lista de acceso). Probado con `security` real en macOS. |
+| **libsecret** (`libsecret`) | `secret-tool store` con el valor por stdin | GNOME Keyring / KWallet; se bloquea con la sesión | Con la sesión abierta, `secret-tool lookup` lo lee sin preguntar. Necesita D-Bus; las pruebas reales de CI levantan una sesión privada con `gnome-keyring-daemon`. |
+| **Windows Credential Manager** (`windows`) | PowerShell con el script por stdin, API `PasswordVault` | Integrado al sistema | `auto` lo elige tras una prueba de ida y vuelta. Probado con PowerShell 5.1 real en Windows 11 y en CI; no funciona en PowerShell 7 sin WinRT. |
 | **Archivo cifrado** (`archivo`) | `boveda.json`: AES-256-GCM por entrada, IV aleatorio, nombre como AAD; llave maestra = scrypt(llave o frase, sal) | Funciona igual en todos lados y en CI; sin dependencias | Con **archivo de llave** (`llave`, 32 bytes al azar, `0600`), quien lea la llave y el archivo descifra: la protección es que esté fuera del repo, con permisos de usuario, y que el hook bloquee al agente. Con **frase** (`--frase`, scrypt N=2^17) la llave no está en disco, pero hay que escribirla en cada `remand run` (pide terminal). |
 
 En los llaveros, Remand guarda aparte sólo la lista de nombres (`indice.json`), porque
@@ -138,10 +138,11 @@ compartido; se puede cambiar más adelante detrás de la misma interfaz `Almacen
   y en su entorno (`/proc/<pid>/environ` en Linux, `ps -E` en macOS). El hook pide permiso
   para esas lecturas, pero un depurador (`gdb -p`, volcados de memoria) o código del mismo
   usuario que lo haga de otra forma puede leerlo. Mismo usuario = misma confianza.
-- **Todo esto descansa en la capa 1.** El agente corre como el mismo usuario: si se salta el
-  hook (o no hay hook), puede leer `~/.remand/boveda/llave` o pedir al llavero el valor.
-  La capa 2 (sandbox que oculte `~/.remand` y bloquee `security`/D-Bus) es la que lo
-  vuelve una garantía del sistema operativo.
+- **Fuera del sandbox, descansa en la capa 1.** El agente corre como el mismo usuario: si
+  se salta el hook (o no hay hook), puede leer `~/.remand/boveda/llave` o pedir al llavero
+  el valor. Dentro de `remand sandbox` sí es garantía del sistema operativo: la bóveda y
+  su llave no se leen, D-Bus/Keychain/Credential Manager quedan fuera y hay pruebas reales
+  para libsecret, macOS y Windows.
 - **`exportar` y la terminal.** `exportar` exige una terminal (`/dev/tty`) y que alguien
   escriba `exportar`. Si el agente corre en tu terminal y tiene acceso a ella, la pregunta
   te aparece a ti: si no la pediste, no confirmes. El hook además lo bloquea.
@@ -149,8 +150,9 @@ compartido; se puede cambiar más adelante detrás de la misma interfaz `Almacen
   borres. El hook bloquea que el agente lo lea, pero es una copia en disco.
 - **Heurística de "parece secreto".** Puede dejar un secreto con un nombre inocente y valor
   corto (usa `--todas`), o mover algo que no lo era (no rompe nada: `remand run` lo resuelve).
-- **Concurrencia** del archivo cifrado: relee antes de escribir, pero no hay lock; dos
-  `agregar` exactamente simultáneos pueden perder uno.
+- **Concurrencia:** archivo cifrado e índice del llavero usan un lock entre procesos; dos
+  `agregar` simultáneos no pierden entradas. No es, aun así, un gestor de secretos de
+  equipo (sin rotación, versionado ni compartición entre máquinas).
 - **No es un gestor de secretos de equipo.** No rota, no versiona, no comparte entre
   máquinas. Es para que el agente local no vea lo que hay en tu `.env`.
 
@@ -161,8 +163,15 @@ compartido; se puede cambiar más adelante detrás de la misma interfaz `Almacen
 - `boveda-almacen`: archivo cifrado (ida y vuelta, permisos 0600/0700, llave equivocada,
   manipulación AAD, llave fuera de la carpeta, frase), llavero simulado para `libsecret`,
   `macos` y `windows` (el valor nunca va en argv), selección `auto` y CLI con un
-  `secret-tool` falso en el `PATH`. El backend `windows` además se verificó a mano en
-  Windows 11 con PowerShell 5.1 (guardar, leer y quitar una credencial real).
+  `secret-tool` falso en el `PATH`; ocho procesos escribiendo a la vez conservan sus
+  entradas (lock de `boveda.json.lock` / `indice.json.lock`).
+- `boveda-llavero-real` (integración): guardar, leer, reabrir, listar y quitar con el
+  llavero REAL del sistema; `auto` exige una ida y vuelta real. En Linux se corre en CI
+  con `dbus-run-session` + `gnome-keyring-daemon`; macOS usa un keychain temporal;
+  Windows usa Credential Manager.
+- `boveda-sandbox-llavero` (integración): un valor creado fuera por el almacén real no se
+  puede leer dentro de `remand sandbox`, ni por la herramienta del llavero ni por sus
+  carpetas.
 - `boveda-env`: lectura de `.env`, heurística, `importar` (reescritura exacta, conflictos
   todo-o-nada, respaldo y `deshacer`), resolución de referencias.
 - `boveda-redaccion`: redacción con cortes en todos los puntos, byte a byte, UTF-8 partido,

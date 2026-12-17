@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { boveda as reglas } from '@remand/motor';
 import type { Almacen } from './almacen.js';
+import { conLock } from './lock.js';
 import { ErrorBoveda, escribirPrivado, validarNombre } from './util.js';
 
 export type SistemaLlavero = 'macos' | 'libsecret' | 'windows';
@@ -84,25 +85,29 @@ export class AlmacenLlavero implements Almacen {
 
   guardar(nombre: string, valor: string): void {
     validarNombre(nombre);
-    const r = this.correr('guardar', nombre, valor);
-    if (r.status !== 0) throw new ErrorBoveda(`el llavero (${this.tipo}) no pudo guardar '${nombre}': ${resumen(r)}`);
-    if (!this.opciones.sinIndice) this.indice(new Set([...this.leerIndice(), nombre]));
+    conLock(path.join(this.dir, 'indice.json.lock'), () => {
+      const r = this.correr('guardar', nombre, valor);
+      if (r.status !== 0) throw new ErrorBoveda(`el llavero (${this.tipo}) no pudo guardar '${nombre}': ${resumen(r)}`);
+      if (!this.opciones.sinIndice) this.indice(new Set([...this.leerIndice(), nombre]));
+    });
   }
 
   quitar(nombre: string): boolean {
     validarNombre(nombre);
-    const existia = this.obtener(nombre) !== undefined;
-    if (existia) {
-      const r = this.correr('quitar', nombre);
-      if (r.status !== 0 && !this.noExiste(r)) throw new ErrorBoveda(`el llavero (${this.tipo}) no pudo borrar '${nombre}': ${resumen(r)}`);
-    }
-    if (!this.opciones.sinIndice) {
-      const nombres = this.leerIndice();
-      const estaba = nombres.delete(nombre);
-      this.indice(nombres);
-      return existia || estaba;
-    }
-    return existia;
+    return conLock(path.join(this.dir, 'indice.json.lock'), () => {
+      const existia = this.obtener(nombre) !== undefined;
+      if (existia) {
+        const r = this.correr('quitar', nombre);
+        if (r.status !== 0 && !this.noExiste(r)) throw new ErrorBoveda(`el llavero (${this.tipo}) no pudo borrar '${nombre}': ${resumen(r)}`);
+      }
+      if (!this.opciones.sinIndice) {
+        const nombres = this.leerIndice();
+        const estaba = nombres.delete(nombre);
+        this.indice(nombres);
+        return existia || estaba;
+      }
+      return existia;
+    });
   }
 
   nombres(): string[] {

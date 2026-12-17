@@ -72,9 +72,9 @@ export function leerConfig(dir: string): ConfigBoveda | null {
 /**
  * Elige el almacén para una bóveda nueva. `auto`: el llavero del sistema si
  * está y responde (prueba de ida y vuelta); si no, el archivo cifrado.
- * Windows Credential Manager sólo se usa si se pide (`--backend windows`): está
- * verificado a mano en Windows 11, pero no se probó en CI y `auto` no lo elige
- * (en Windows cae al archivo cifrado salvo que se pida).
+ * En Windows usa Credential Manager vía Windows PowerShell 5.1 (PowerShell 7 sin
+ * WinRT no sirve); la prueba de ida y vuelta falla cerrado al archivo cifrado si
+ * el llavero no responde.
  */
 export function elegirBackend(pedido: TipoBackend | 'auto', opciones: OpcionesBoveda = {}): { backend: TipoBackend; nota?: string } {
   if (pedido !== 'auto') return { backend: pedido };
@@ -83,6 +83,7 @@ export function elegirBackend(pedido: TipoBackend | 'auto', opciones: OpcionesBo
   const candidato: SistemaLlavero | null =
     plataforma === 'darwin' && tieneComando('security', env) ? 'macos'
     : plataforma === 'linux' && tieneComando('secret-tool', env) && env.DBUS_SESSION_BUS_ADDRESS ? 'libsecret'
+    : plataforma === 'win32' && tieneComando('powershell', env) ? 'windows'
     : null;
   if (!candidato) return { backend: 'archivo', nota: 'no hay llavero del sistema disponible; se usa el archivo cifrado' };
   const dir = carpetaBoveda(opciones);

@@ -43,6 +43,8 @@ export interface EntradaPolitica {
   entorno: NodeJS.ProcessEnv;
   /** Hosts extra pedidos en la línea de comandos (`--permitir-host`). */
   hostsExtra?: string[];
+  /** Proceso de Remand fuera del sandbox (hook, auditoría y respaldos en el host). */
+  broker?: { url: string; token: string };
   plataforma?: NodeJS.Platform;
 }
 
@@ -103,7 +105,6 @@ export function generarPolitica(e: EntradaPolitica): PoliticaSandbox {
     ...(cfg.git === 'escritura' ? git.dirs.filter((d) => !dentroDe(d, proyecto)) : []),
     ...perfil.escribirHogar.map(enHogar).filter(existe),
     ...CACHES_HOGAR.map(enHogar).filter(existe),
-    ...(existe(path.join(remandHome, 'audit')) ? [path.join(remandHome, 'audit')] : []),
     ...cfg.archivos.escribir.map(resolver).filter((r) => {
       if (existe(r)) return true;
       avisos.push(`archivos.escribir: ${r} no existe; se ignora`);
@@ -116,22 +117,21 @@ export function generarPolitica(e: EntradaPolitica): PoliticaSandbox {
 
   // ---- nunca escribir (gana sobre escribir)
   const noEscribir: string[] = [];
-  // `.remand/` del proyecto. B (`solo-lectura`): entera. A (`escritura`, fábrica): sólo
-  // `snapshots/` queda escribible (ahí guarda deshacer); el manifiesto de instalación, el
-  // `.gitignore` y cualquier otra cosa que ya esté en `.remand/` siguen de sólo lectura.
-  if (cfg.remand === 'solo-lectura') noEscribir.push(enProyecto('.remand'));
-  else noEscribir.push(...protegidasRemandA(proyecto));
+  // `.remand/` del proyecto: SIEMPRE de sólo lectura para el agente. Con A (`escritura`,
+  // fábrica) el broker de Remand guarda los respaldos DESDE EL HOST; con B no se hacen.
+  // El agente ya no necesita escribir snapshots ni refs para poder deshacer.
+  noEscribir.push(enProyecto('.remand'));
   const envs = archivosEnv(proyecto);
   noEscribir.push(...envs, ...ENV_SIEMPRE.map(enProyecto));
   // Config de agentes en el proyecto: la de TODOS los agentes conocidos, aunque no exista.
   // La del agente actual, para que no pueda crearla (`disableAllHooks`, un plugin propio);
   // la de los otros, para que no deje preparada una config floja que otro agente cargaría
   // después fuera del sandbox.
-  for (const agente of ['claude', 'opencode'] as const) {
+  for (const agente of ['claude', 'opencode', 'codex'] as const) {
     noEscribir.push(...perfilAgente(agente).noEscribirProyecto.map((r) => protegerRuta(enProyecto(r), r)));
   }
   noEscribir.push(...CONFIG_OTROS_AGENTES_PROYECTO.map(enProyecto));
-  for (const agente of ['claude', 'opencode'] as const) {
+  for (const agente of ['claude', 'opencode', 'codex'] as const) {
     const propio = agente === e.agente;
     for (const r of perfilAgente(agente).noEscribirHogar) {
       const ruta = enHogar(r);
@@ -146,8 +146,8 @@ export function generarPolitica(e: EntradaPolitica): PoliticaSandbox {
   } else {
     for (const d of git.comunes) {
       noEscribir.push(path.join(d, 'hooks'), path.join(d, 'config'), path.join(d, 'info'));
-      // Con A, deshacer guarda el trabajo de git en `refs/remand/snapshots/`; con B, ni eso.
-      if (cfg.remand === 'solo-lectura') noEscribir.push(path.join(d, 'refs', 'remand'));
+      // Los respaldos de deshacer los escribe el broker fuera del sandbox, en A y en B.
+      noEscribir.push(path.join(d, 'refs', 'remand'));
     }
     for (const d of git.dirs) noEscribir.push(path.join(d, 'config.worktree'));
   }
@@ -215,6 +215,8 @@ export function generarPolitica(e: EntradaPolitica): PoliticaSandbox {
     ...hostsDeEntorno(e.entorno, perfil.prefijosEntorno, avisos),
     ...cfg.red.permitir,
     ...(e.hostsExtra ?? []),
+    // El broker local se alcanza por el proxy de srt (IP literal explícita, no por DNS).
+    ...(e.broker ? [new URL(e.broker.url).host] : []),
   ]).filter((h) => !cfg.red.denegar.includes(h));
 
   // ---- entorno
@@ -224,6 +226,10 @@ export function generarPolitica(e: EntradaPolitica): PoliticaSandbox {
   entorno.TEMP = tmpSesion;
   entorno.CLAUDE_CODE_TMPDIR = tmpSesion;
   entorno.REMAND_SANDBOX = '1';
+  if (e.broker) {
+    entorno.REMAND_BROKER_URL = e.broker.url;
+    entorno.REMAND_BROKER_TOKEN = e.broker.token;
+  }
 
   const srt: SandboxRuntimeConfig = {
     network: {
@@ -284,24 +290,8 @@ export function rutasBoveda(remandHome: string, entorno: NodeJS.ProcessEnv): str
 
 /** Contenido del `.gitignore` de `.remand/` (el mismo que escribe @remand/deshacer). */
 export const GITIGNORE_REMAND = '# Respaldos locales de Remand (deshacer). No se suben.\n*\n';
-/** Lo único de `.remand/` que el agente necesita escribir con `remand: "escritura"` (A). */
+/** Carpeta que el broker de Remand usa para los respaldos (sólo lectura para el agente). */
 export const ESCRIBIBLE_REMAND_A = 'snapshots';
-
-/**
- * Con A, qué de `.remand/` sigue protegido: el manifiesto de instalación y el `.gitignore`
- * (existan o no) y cualquier otra cosa que ya esté ahí, salvo `snapshots/`.
- */
-export function protegidasRemandA(proyecto: string): string[] {
-  const base = path.join(proyecto, '.remand');
-  const nombres = new Set(['instalacion.json', '.gitignore']);
-  try {
-    for (const n of fs.readdirSync(base)) nombres.add(n);
-  } catch {
-    /* todavía no existe */
-  }
-  nombres.delete(ESCRIBIBLE_REMAND_A);
-  return [...nombres].sort().map((n) => path.join(base, n));
-}
 
 /**
  * Con A, crea (en el equipo, antes de armar el sandbox) `.remand/snapshots/` y el

@@ -1,10 +1,11 @@
 // Almacenes de la bóveda: archivo cifrado y llavero del sistema (simulado).
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import {
   abrirBoveda,
   AlmacenArchivo,
@@ -232,4 +233,27 @@ test('CLI con secret-tool falso: agregar por stdin, run lo inyecta, el llavero t
   const r = spawnSync(process.execPath, [HOOK, 'run', '--', process.execPath, '-e', 'process.stdout.write(String(process.env.TOKEN.length))'], { env: { ...env, TOKEN: 'remand://TOKEN' }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, '16');
+});
+
+test('archivo: 8 procesos simultáneos no pierden entradas (lock entre procesos)', async () => {
+  const dir = carpeta();
+  iniciarBoveda('archivo', { dir, env: {} });
+  const modulo = pathToFileURL(path.resolve('packages/boveda/build/index.js')).href;
+  const procesos = [];
+  for (let p = 0; p < 8; p++) {
+    const codigo = `import { abrirBoveda } from ${JSON.stringify(modulo)};\nconst a = abrirBoveda({ dir: ${JSON.stringify(dir)}, env: {} });\nfor (let i = 0; i < 5; i++) a.guardar('P${p}_' + i, 'valor-${p}-' + i);\n`;
+    procesos.push(new Promise((resolve, reject) => {
+      const hijo = spawn(process.execPath, ['--input-type=module', '-e', codigo], { stdio: ['ignore', 'pipe', 'pipe'] });
+      let err = '';
+      hijo.stderr.on('data', (d) => { err += d; });
+      hijo.on('error', reject);
+      hijo.on('exit', (code) => code === 0 ? resolve() : reject(new Error(`proceso ${p} salió ${code}: ${err}`)));
+    }));
+  }
+  await Promise.all(procesos);
+  const nombres = abrirBoveda({ dir, env: {} }).nombres();
+  assert.equal(nombres.length, 40);
+  for (let p = 0; p < 8; p++) {
+    for (let i = 0; i < 5; i++) assert.equal(abrirBoveda({ dir, env: {} }).obtener(`P${p}_${i}`), `valor-${p}-${i}`);
+  }
 });

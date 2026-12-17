@@ -9,9 +9,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { boveda as reglasBoveda } from '@remand/motor';
 import { finalizePolicy, type PolicySnapshotV1 } from '@remand/motor/policy-engine';
 import { raizProyecto } from '@remand/deshacer';
 import { getInstallationId, prepareAuditLayout } from '@remand/hook-claude/audit';
+import { rutaBinHook } from '@remand/hook-claude/bin';
 import { hookEnvironment, type HookEnvironment } from '@remand/hook-claude/env';
 import { createPolicy, initPolicy, loadHookPolicy, writePolicy } from '@remand/hook-claude/policy-store';
 import {
@@ -20,6 +22,7 @@ import {
   diagnosticar,
   ejecutarEnSandbox,
   generarPolitica,
+  iniciarBrokerRemand,
   leerConfigSandbox,
   limpiarTemporales,
   prepararAlmacenRemand,
@@ -27,6 +30,7 @@ import {
   type CarpetasPreparadas,
   validarHost,
   type Agente,
+  type BrokerRemand,
   type ConfigSandbox,
   type PoliticaSandbox,
 } from '@remand/sandbox';
@@ -38,9 +42,11 @@ Uso:
   remand sandbox verificar [opciones]                ¿se puede armar el sandbox acá?
   remand sandbox mostrar [opciones] [-- <comando>]   muestra la política generada, no ejecuta nada
   remand sandbox config <archivo.json>               guarda la sección "sandbox" en la política local
+  remand sandbox instalar [--sin-perfil]             Windows nativo: instalación única (pide UAC)
+  remand sandbox desinstalar                         Windows nativo: quitar usuario y filtros (pide UAC)
 
 Opciones:
-  --agente claude|opencode|generico   perfil (por defecto se adivina por el comando)
+  --agente claude|opencode|codex|generico   perfil (por defecto se adivina por el comando)
   --proyecto <dir>                    raíz escribible (por defecto: la raíz git del directorio actual)
   --permitir-host <host>              host extra permitido sólo para esta sesión (se puede repetir)
 
@@ -73,7 +79,7 @@ function parsear(args: string[]): Opciones {
     };
     if (a === '--agente') {
       const v = valor();
-      if (v !== 'claude' && v !== 'opencode' && v !== 'generico') throw new Error(`--agente debe ser claude, opencode o generico`);
+      if (v !== 'claude' && v !== 'opencode' && v !== 'codex' && v !== 'generico') throw new Error(`--agente debe ser claude, opencode, codex o generico`);
       op.agente = v;
     } else if (a === '--proyecto') op.proyecto = path.resolve(valor());
     else if (a === '--permitir-host') {
@@ -140,7 +146,7 @@ function binarioDe(comando: string, entorno: NodeJS.ProcessEnv): string | undefi
   return undefined;
 }
 
-function armar(op: Opciones, tmpSesion: string, preparadas?: CarpetasPreparadas): PoliticaSandbox {
+function armar(op: Opciones, tmpSesion: string, preparadas?: CarpetasPreparadas, broker?: BrokerRemand): PoliticaSandbox {
   const environment = hookEnvironment();
   const { config, protegidas } = cargarConfig(environment);
   const agente = op.agente ?? detectarAgente(op.comando);
@@ -174,6 +180,7 @@ function armar(op: Opciones, tmpSesion: string, preparadas?: CarpetasPreparadas)
     binarioAgente: op.comando[0] ? binarioDe(op.comando[0], process.env) : undefined,
     entorno: process.env,
     hostsExtra: op.hosts,
+    ...(broker ? { broker: { url: broker.url, token: broker.token } } : {}),
   });
   // los temporales del proyecto tampoco deben verse como archivos nuevos en git
   for (const t of preparadas?.temporales ?? []) politica.gitExcluir.push(path.relative(raizReal(proyecto), raizReal(t.ruta)));
@@ -195,16 +202,19 @@ export async function correrSandbox(args: string[]): Promise<number> {
     return args.length === 0 ? 2 : 0;
   }
   if (sub === 'config') return guardarConfig(args.slice(1));
+  if (sub === 'instalar') return instalarWindows(args.slice(1));
+  if (sub === 'desinstalar') return desinstalarWindows(args.slice(1));
 
   const modo = sub === 'verificar' || sub === 'mostrar' ? sub : 'ejecutar';
   const op = parsear(modo === 'ejecutar' ? args : args.slice(1));
   if (op.resto.length > 0) throw new Error(`opción desconocida: ${op.resto.join(' ')}\n\n${AYUDA}`);
   if (modo === 'ejecutar' && op.comando.length === 0) throw new Error(`falta el comando después de --\n\n${AYUDA}`);
 
+  let sinRespaldos = false;
   if (modo === 'ejecutar') {
-    // El hook (capa 1) corre dentro del sandbox: su auditoría tiene que existir ANTES de
-    // generar la política, porque adentro `~/.remand` es de sólo lectura salvo `audit/`,
-    // y una carpeta que no existe al generar no se puede montar escribible.
+    // El hook de adentro es un cliente del broker de Remand: la auditoría y los
+    // respaldos los escribe el proceso de afuera. Se prepara el layout en el host;
+    // dentro `~/.remand` queda de sólo lectura, audit/ incluido.
     try {
       const environment = hookEnvironment();
       prepareAuditLayout(environment);
@@ -217,14 +227,18 @@ export async function correrSandbox(args: string[]): Promise<number> {
         const r = initPolicy(environment);
         if (r.created) process.stderr.write(`remand sandbox: se creó la política local de fábrica en ${r.path}\n`);
       }
+      sinRespaldos = cargarConfig(environment).config.remand === 'solo-lectura';
     } catch (error) {
       process.stderr.write(`remand sandbox: aviso: no se pudo preparar la auditoría del hook (${error instanceof Error ? error.message : String(error)})\n`);
     }
   }
+  const broker = modo === 'ejecutar'
+    ? await iniciarBrokerRemand({ js: rutaBinHook(), entorno: process.env, cwd: process.cwd(), sinRespaldos })
+    : undefined;
   const tmpSesion = crearTmpSesion();
   const preparadas: CarpetasPreparadas = { creadas: [], temporales: [] };
   try {
-    const politica = armar(op, tmpSesion, modo === 'ejecutar' ? preparadas : undefined);
+    const politica = armar(op, tmpSesion, modo === 'ejecutar' ? preparadas : undefined, broker);
     for (const a of politica.avisos) process.stderr.write(`remand sandbox: aviso: ${a}\n`);
 
     if (modo === 'mostrar') {
@@ -246,7 +260,53 @@ export async function correrSandbox(args: string[]): Promise<number> {
   } finally {
     limpiarTemporales(preparadas.temporales);
     fs.rmSync(tmpSesion, { recursive: true, force: true });
+    await broker?.cerrar();
   }
+}
+
+/**
+ * Windows nativo: una instalación por máquina crea el usuario `srt-sandbox` y los
+ * filtros WFP con un aviso de UAC. No hay fallback silencioso: si falla o se
+ * cancela, `remand sandbox` sigue negándose a correr al agente.
+ */
+async function instalarWindows(args: string[]): Promise<number> {
+  if (process.platform !== 'win32') throw new Error('remand sandbox instalar sólo aplica a Windows nativo; en Linux/macOS el sandbox ya funciona, y en WSL1 no hay sandbox que montar');
+  if (args.includes('--help') || args.includes('-h')) {
+    process.stdout.write('remand sandbox instalar [--sin-perfil]\nInstala una vez por máquina el sandbox nativo de Windows (pide UAC).\n\n  --sin-perfil  no abre lectura de tu perfil a los comandos del sandbox (más privado; puede requerir archivos.escribir/leer en la política)\n');
+    return 0;
+  }
+  const modulo = await import('@anthropic-ai/sandbox-runtime');
+  const environment = hookEnvironment();
+  const excluir = [reglasBoveda.dirBoveda({ homeDir: environment.homeDir, env: process.env })];
+  if (process.env.REMAND_BOVEDA_LLAVE) excluir.push(path.resolve(process.env.REMAND_BOVEDA_LLAVE));
+  const resultado = await modulo.installWindowsSandboxAsync({
+    srtWin: modulo.resolveSrtWin({ path: modulo.VENDORED_SRT_WIN_EXE }),
+    skipProfileGrant: args.includes('--sin-perfil'),
+    profileExclude: excluir,
+    onProfileGrantStart: (aviso) => process.stderr.write(`remand sandbox: ${aviso}\n`),
+    onProfileGrantProgress: (linea) => process.stderr.write(`remand sandbox: ${linea}\n`),
+  });
+  if (resultado.cancelled) {
+    process.stderr.write('remand sandbox: instalación cancelada (se cerró el aviso de UAC); el sandbox sigue desactivado.\n');
+    return 1;
+  }
+  process.stdout.write('remand sandbox: instalado para Windows nativo (usuario srt-sandbox y filtros de red WFP).\n');
+  if (resultado.profileGrant?.applied) process.stdout.write('remand sandbox: lectura del perfil permitida a las herramientas necesarias; la bóveda quedó excluida.\n');
+  else if (resultado.profileGrant) process.stdout.write(`remand sandbox: el perfil quedó sin la lectura común (${resultado.profileGrant.reason}).\n`);
+  return 0;
+}
+
+async function desinstalarWindows(args: string[]): Promise<number> {
+  if (process.platform !== 'win32') throw new Error('remand sandbox desinstalar sólo aplica a Windows nativo');
+  if (args.some((a) => a !== '--todo')) throw new Error(`opción desconocida: ${args.join(' ')}`);
+  const modulo = await import('@anthropic-ai/sandbox-runtime');
+  const resultado = modulo.uninstallWindowsSandbox({ srtWin: modulo.resolveSrtWin({ path: modulo.VENDORED_SRT_WIN_EXE }) });
+  if (resultado.cancelled) {
+    process.stderr.write('remand sandbox: desinstalación cancelada (se cerró el aviso de UAC).\n');
+    return 1;
+  }
+  process.stdout.write('remand sandbox: usuario srt-sandbox y filtros WFP eliminados.\n');
+  return 0;
 }
 
 /** Guarda la sección `sandbox` en la política local (v1) y recalcula su hash. */

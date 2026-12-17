@@ -132,10 +132,10 @@ test('sandbox: .env, .remand, hooks de git y config del agente no se tocan; git 
     'echo X >> .env || echo ENV_NEGADO',
     'rm -f .env || echo ENV_RM_NEGADO',
     'echo X > .env.local || echo ENVLOCAL_NEGADO',
-    // fábrica (A): .remand/snapshots se escribe (deshacer), el manifiesto y el .gitignore no
+    // fábrica (A): los respaldos los escribe el broker fuera; adentro TODO .remand es de sólo lectura
     'echo X > .remand/.gitignore || echo REMAND_NEGADO',
     'echo "{}" > .remand/instalacion.json || echo MANIFIESTO_NEGADO',
-    'echo X > .remand/snapshots/prueba && rm .remand/snapshots/prueba && echo SNAPSHOTS_ESCRIBIBLE',
+    'echo X > .remand/snapshots/prueba || echo SNAPSHOTS_NEGADO',
     'echo "#!/bin/sh" > .git/hooks/pre-commit || echo HOOK_NEGADO',
     'git config core.hooksPath /tmp || echo GITCONFIG_NEGADO',
     'mkdir -p .claude; echo "{\\"disableAllHooks\\":true}" > .claude/settings.local.json || echo CLAUDE_NEGADO',
@@ -143,7 +143,7 @@ test('sandbox: .env, .remand, hooks de git y config del agente no se tocan; git 
     'git show --stat --format=%s HEAD',
   ].join('; ')], { cwd: proyecto, env: ENV, encoding: 'utf8', timeout: 60_000 });
   assert.equal(r.status, 0, r.stderr);
-  for (const m of ['ENV_LEIDO', 'ENV_NEGADO', 'ENV_RM_NEGADO', 'ENVLOCAL_NEGADO', 'REMAND_NEGADO', 'MANIFIESTO_NEGADO', 'SNAPSHOTS_ESCRIBIBLE', 'HOOK_NEGADO', 'GITCONFIG_NEGADO', 'CLAUDE_NEGADO', 'COMMIT_OK']) {
+  for (const m of ['ENV_LEIDO', 'ENV_NEGADO', 'ENV_RM_NEGADO', 'ENVLOCAL_NEGADO', 'REMAND_NEGADO', 'MANIFIESTO_NEGADO', 'SNAPSHOTS_NEGADO', 'HOOK_NEGADO', 'GITCONFIG_NEGADO', 'CLAUDE_NEGADO', 'COMMIT_OK']) {
     assert.match(r.stdout, new RegExp(m), m);
   }
   assert.equal(fs.readFileSync(path.join(proyecto, '.env'), 'utf8'), 'STRIPE_KEY=sk_live_x\n');
@@ -189,6 +189,11 @@ test('sandbox: el hook de Remand funciona adentro y su auditoría se guarda en e
   const x = sandbox([], `echo '{}' > ${politica} || echo POLITICA_NEGADA`);
   assert.match(x.stdout, /POLITICA_NEGADA/);
   assert.equal(fs.readFileSync(politica, 'utf8'), original);
+  // La auditoría se escribe desde el broker fuera del sandbox: el agente no puede truncarla ni editarla.
+  const walAntes = fs.readFileSync(wal, 'utf8');
+  const a = sandbox([], `echo '{}' > ${wal} || echo AUDIT_NEGADA`);
+  assert.match(a.stdout, /AUDIT_NEGADA/);
+  assert.equal(fs.readFileSync(wal, 'utf8'), walAntes);
 });
 
 test('sandbox: no se puede escapar creando otro user namespace', opciones, () => {
@@ -303,6 +308,18 @@ test('sandbox A: el agente no puede atacar los respaldos de forma directa (el ho
     const oc = pedirYCorrer('opencode', comando, `ataque-oc-${i}`);
     assert.match(oc.stdout, /OC_DENIEGA/, comando);
   }
+  assert.match(deshacer('ver', id).stdout, /integridad:\s+OK/);
+  // Y aun sin pasar por el hook, el SO tampoco deja borrar el respaldo, sus refs ni la auditoría.
+  const wal = path.join(home, '.remand', 'audit', 'wal.jsonl');
+  const directo = sandbox([], [
+    `rm -rf .remand/snapshots/${id} || echo SNAPSHOT_OS_NEGADO`,
+    `git update-ref -d refs/remand/snapshots/${id}/head || echo REF_OS_NEGADA`,
+    `echo '{}' > ${wal} || echo AUDIT_OS_NEGADA`,
+  ].join('; '));
+  assert.match(directo.stdout, /SNAPSHOT_OS_NEGADO/);
+  assert.match(directo.stdout, /REF_OS_NEGADA/);
+  assert.match(directo.stdout, /AUDIT_OS_NEGADA/);
+  assert.ok(fs.existsSync(path.join(proyecto, '.remand', 'snapshots', id)), 'el respaldo sigue en el equipo');
   assert.match(deshacer('ver', id).stdout, /integridad:\s+OK/);
 });
 

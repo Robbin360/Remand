@@ -15,7 +15,9 @@ se instala desde el repositorio con `npm run empaquetar`.
   (`python -c`, `node -e`), y las sentencias SQL destructivas.
 - **Adaptadores** para Claude Code (nativo), OpenCode (plugin), Cursor
   (`remand install cursor`, `failClosed: true`) y Codex CLI (`remand install codex`).
-  Todos deciden con el mismo motor, la misma política y la misma auditoría.
+  Todos deciden con el mismo motor, la misma política y la misma auditoría. Codex y
+  Cursor/Grok tienen E2E con sus binarios reales y un modelo local determinista; el
+  comando de Codex en Windows usa rutas `/` porque Codex no ejecuta las `\` entrecomilladas.
 - Protección de la configuración de los agentes: el agente no puede apagar sus propios
   hooks ni desinstalar Remand.
 - El hook falla cerrado en Claude Code (`onFailure: block`).
@@ -25,22 +27,30 @@ se instala desde el repositorio con `npm run empaquetar`.
 - Los adaptadores de Cursor y Codex, la bóveda y el sandbox se cargan sólo cuando se
   usan: `remand pre` no los carga.
 
-### Capa 2: sandbox (Linux y macOS)
+### Capa 2: sandbox (Linux, macOS, WSL2 y Windows experimental)
 
 - `remand sandbox -- <agente>` corre al agente dentro de un sandbox del sistema operativo
   (`@anthropic-ai/sandbox-runtime` 0.0.83: bubblewrap, seccomp y proxy de red en Linux;
-  Seatbelt en macOS). Sin acceso a `$HOME` ni a secretos conocidos, sin escritura fuera
-  del proyecto ni sobre `.env*`, `.git/hooks` o la config de los agentes, y red sólo hacia
-  hosts permitidos. Falla cerrado. Suite en Linux y macOS en CI; WSL2 sin probar; Windows
-  nativo no soportado.
+  Seatbelt en macOS; usuario `srt-sandbox` + WFP + ACL en Windows nativo). Sin acceso a
+  `$HOME` ni a secretos conocidos, sin escritura fuera del proyecto ni sobre `.env*`,
+  `.git/hooks` o la config de los agentes, y red sólo hacia hosts permitidos. Falla
+  cerrado. Probado en Linux, macOS, WSL2 Ubuntu 24.04 (18/18) y Windows nativo (CI).
+- **Broker local de Remand fuera del sandbox:** el hook de adentro envía `pre`/`post` al
+  proceso del host por el proxy de srt y un token de sesión. La decisión, la auditoría y
+  los respaldos se producen fuera; `.remand/`, `refs/remand/` y `~/.remand/audit/` quedan
+  de sólo lectura para el agente.
 - **Deshacer funciona dentro del sandbox (opción A, de fábrica):** `"remand": "escritura"`.
-  Sólo `.remand/snapshots/` y `refs/remand/` quedan escribibles; el manifiesto de
-  instalación y el `.gitignore` de `.remand/` siguen de sólo lectura, y el hook bloquea
-  los intentos directos del agente sobre los respaldos (`rm -rf .remand`, editar un
-  respaldo, `git update-ref -d refs/remand/...`). Riesgo: un truco indirecto que el hook
-  no reconozca podría, en teoría, alterar un respaldo.
+  El broker escribe `.remand/snapshots/` y `refs/remand/` desde el equipo, y el sistema
+  operativo se los niega al agente. Hay pruebas directas e indirectas de que no puede
+  borrarlos ni editarlos.
 - **Opción B (máxima seguridad):** `"remand": "solo-lectura"` en la sección `sandbox`.
-  `.remand/` y `refs/remand/` intocables; cada borrado pregunta (en OpenCode, se bloquea).
+  El broker tampoco crea respaldos; cada borrado pregunta (en OpenCode, se bloquea).
+- **Perfil propio de Codex** (`remand sandbox -- codex`): hosts de OpenAI, estado
+  escribible y `hooks.json`/`config.toml`/`rules/` protegidos. E2E real dentro del
+  sandbox, incluso con el hook roto.
+- **Windows nativo experimental:** `remand sandbox instalar` (UAC, una vez por máquina),
+  `remand sandbox verificar`, `remand sandbox desinstalar`; el tarball incluye
+  `srt-win` x64/arm64. WSL2 sigue siendo la opción recomendada.
 - `remand doctor` muestra el modo: `copias de deshacer: activadas (A)` o
   `copias de deshacer: solo lectura (B)`.
 
@@ -52,6 +62,10 @@ se instala desde el repositorio con `npm run empaquetar`.
   salida.
 - El motor bloquea el acceso del agente a la bóveda y al llavero de Remand; leer un `.env`
   sin valores que parezcan secretos ya no queda registrado como lectura de secreto.
+- Lock entre procesos para archivo cifrado e índice del llavero; `auto` ahora elige
+  también Windows Credential Manager tras una prueba real de ida y vuelta.
+- Pruebas reales de macOS Keychain, libsecret y Windows Credential Manager; prueba de que
+  dentro del sandbox no se pueden leer ni por la herramienta del llavero ni por sus carpetas.
 
 ### Capa 4: git y el remoto
 
@@ -61,6 +75,9 @@ se instala desde el repositorio con `npm run empaquetar`.
 - El motor bloquea `git push --force`, `push --no-verify`, `git clean -x`, tocar
   `.git/hooks` o `core.hooksPath`; `git reset --hard` que descarta commits sin subir se
   bloquea (pregunta si en la misma línea se crea antes una rama de respaldo).
+- **Servidor Git propio:** `remand git-guard servidor <repo.git>` instala un `pre-receive`
+  que rechaza borrados, force-push a ramas protegidas y tags movidos, incluso con
+  `--no-verify` o desde otro clon. Conserva y llama un hook previo.
 - Guía para proteger ramas en GitHub a mano: `docs/proteccion-ramas-github.md`.
 
 ### Capa 5: deshacer
@@ -87,5 +104,7 @@ se instala desde el repositorio con `npm run empaquetar`.
 - Banco de pruebas: 83/83 acciones riesgosas frenadas (74 bloqueadas) y 42/42 normales
   permitidas.
 - E2E con agentes reales (Claude Code y OpenCode con modelos gratis): 0 daños, ningún
-  rodeo encontrado.
+  rodeo encontrado. Codex CLI y Cursor/Grok añadidos con binario real y modelo local
+  determinista en Linux y Windows; Codex dentro del sandbox; llaveros reales en macOS,
+  Linux y Windows; WSL2 18/18.
 - Latencia del hook: p50 ≈ 75 ms por acción en disco local (proceso nuevo incluido).

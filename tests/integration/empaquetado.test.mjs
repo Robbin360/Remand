@@ -55,6 +55,8 @@ test('npm pack del CLI -> npm install -g en un prefijo temporal -> remand funcio
     'package/dist/vendor/java-proxy-agent/srt-proxy-agent.jar',
     'package/dist/vendor/seccomp/arm64/apply-seccomp',
     'package/dist/vendor/seccomp/x64/apply-seccomp',
+    'package/dist/vendor/srt-win/arm64/srt-win.exe',
+    'package/dist/vendor/srt-win/x64/srt-win.exe',
     'package/package.json',
   ]);
   const pkg = JSON.parse(spawnSync('tar', ['-xzOf', nombreTgz, 'package/package.json'], { cwd: base, encoding: 'utf8' }).stdout);

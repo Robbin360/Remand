@@ -18,30 +18,45 @@ export interface Diagnostico {
   avisos: string[];
 }
 
-const WINDOWS = 'Windows nativo no está soportado por Remand todavía (srt lo tiene en alfa y pide una instalación con permisos de administrador). Usa WSL2.';
+
 
 type Srt = typeof TipoSandboxManager;
+type ModuloSrt = typeof import('@anthropic-ai/sandbox-runtime');
 let srtCargado: Srt | undefined;
+let moduloSrt: ModuloSrt | undefined;
 
 /**
  * sandbox-runtime se carga sólo cuando hace falta: el binario `remand` es uno solo, y
  * `remand pre` (el hook, en cada acción del agente) no debe pagar su carga.
  */
 async function cargarSrt(): Promise<Srt> {
-  srtCargado ??= (await import('@anthropic-ai/sandbox-runtime')).SandboxManager;
+  moduloSrt ??= await import('@anthropic-ai/sandbox-runtime');
+  srtCargado ??= moduloSrt.SandboxManager;
   return srtCargado;
+}
+
+/** Ruta del helper nativo de Windows incluido en sandbox-runtime (no existe en las demás plataformas). */
+async function rutaSrtWin(): Promise<string | undefined> {
+  if (process.platform !== 'win32') return undefined;
+  const modulo = moduloSrt ??= await import('@anthropic-ai/sandbox-runtime');
+  return modulo.VENDORED_SRT_WIN_EXE;
+}
+
+/** Config específica de Windows: el path explícito evita ambigüedades al empaquetar. */
+async function configSrt(plataforma: NodeJS.Platform = process.platform): Promise<Record<string, unknown>> {
+  if (plataforma !== 'win32') return {};
+  return { windows: { srtWin: { path: await rutaSrtWin() } } };
 }
 
 function plataformaSoportada(SandboxManager: Srt): string | null {
   const plataforma = `${process.platform}/${process.arch}`;
-  if (process.platform === 'win32') return WINDOWS;
-  if (!SandboxManager.isSupportedPlatform()) return `plataforma no soportada por sandbox-runtime: ${plataforma} (¿WSL1? hace falta WSL2)`;
+  if (!SandboxManager.isSupportedPlatform()) return `plataforma no soportada por sandbox-runtime: ${plataforma}`;
   return null;
 }
 
 function dependencias(SandboxManager: Srt): { errores: string[]; avisos: string[] } {
   const config = SandboxManager.getConfig() as { ripgrep?: { command: string; args?: string[] } } | undefined;
-  const dep = SandboxManager.checkDependencies(config?.ripgrep);
+  const dep = SandboxManager.checkDependencies(config?.ripgrep, process.platform === 'win32' ? { windowsBackend: 'srt-win' } : undefined);
   return { errores: [...dep.errors], avisos: [...dep.warnings] };
 }
 
@@ -51,16 +66,20 @@ function dependencias(SandboxManager: Srt): { errores: string[]; avisos: string[
  */
 export async function diagnosticar(politica: Pick<PoliticaSandbox, 'srt'>): Promise<Diagnostico> {
   const plataforma = `${process.platform}/${process.arch}`;
-  if (process.platform === 'win32') return { ok: false, plataforma, errores: [WINDOWS], avisos: [] };
   const SandboxManager = await cargarSrt();
   const noSoportada = plataformaSoportada(SandboxManager);
   if (noSoportada) return { ok: false, plataforma, errores: [noSoportada], avisos: [] };
   try {
-    await SandboxManager.initialize(politica.srt);
+    await SandboxManager.initialize({ ...politica.srt, ...(await configSrt()) });
     const { errores, avisos } = dependencias(SandboxManager);
     return { ok: errores.length === 0, plataforma, errores, avisos };
   } catch (error) {
-    return { ok: false, plataforma, errores: [error instanceof Error ? error.message : String(error)], avisos: [] };
+    const texto = error instanceof Error ? error.message : String(error);
+    const errores = [texto];
+    if (process.platform === 'win32' && !errores.some((e) => /remand sandbox instalar/i.test(e))) {
+      errores.push('Windows nativo necesita una instalación única por máquina: remand sandbox instalar (pide UAC). WSL2 también funciona.');
+    }
+    return { ok: false, plataforma, errores, avisos: [] };
   } finally {
     await SandboxManager.reset();
   }
@@ -69,6 +88,17 @@ export async function diagnosticar(politica: Pick<PoliticaSandbox, 'srt'>): Prom
 /** Comillas de shell POSIX: srt corre el comando con `bash -c`. */
 export function citar(argv: string[]): string {
   return argv.map((a) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`)).join(' ');
+}
+
+/** cmd.exe no entiende las comillas simples: usa dobles y escapa las internas. */
+export function citarWindows(argv: string[]): string {
+  return argv
+    .map((a) => {
+      if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(a)) return a;
+      const interno = a.replace(/(\\*)"/g, '$1$1\\"').replace(/\\+$/, (m) => m + m);
+      return `"${interno}"`;
+    })
+    .join(' ');
 }
 
 /**
@@ -128,11 +158,10 @@ export async function ejecutarEnSandbox(argv: string[], politica: PoliticaSandbo
   const avisar = opciones.avisar ?? ((t: string) => process.stderr.write(`${t}\n`));
   if (argv.length === 0) throw new Error('falta el comando a ejecutar');
 
-  if (process.platform === 'win32') throw new Error(WINDOWS);
   const SandboxManager = await cargarSrt();
   const noSoportada = plataformaSoportada(SandboxManager);
   if (noSoportada) throw new Error(noSoportada);
-  await SandboxManager.initialize(politica.srt);
+  await SandboxManager.initialize({ ...politica.srt, ...(await configSrt()) });
   const dep = dependencias(SandboxManager);
   for (const a of dep.avisos) avisar(`remand sandbox: aviso: ${a}`);
   if (dep.errores.length > 0) {
@@ -153,16 +182,25 @@ export async function ejecutarEnSandbox(argv: string[], politica: PoliticaSandbo
     const tmp = politica.entorno.TMPDIR;
     const antes = process.env.CLAUDE_CODE_TMPDIR;
     if (tmp) process.env.CLAUDE_CODE_TMPDIR = tmp;
-    let envuelto: string;
+    let lanzar: { argv: string[]; shell: boolean; env: NodeJS.ProcessEnv };
     try {
-      envuelto = await SandboxManager.wrapWithSandbox(citar(argv));
+      if (process.platform === 'win32') {
+        // srt-win devuelve argv y entorno explícitos; en Windows no se pasa por `shell: true`.
+        const envuelto = await SandboxManager.wrapWithSandboxArgv(citarWindows(argv), undefined, undefined, undefined, opciones.cwd);
+        lanzar = { argv: envuelto.argv, shell: false, env: { ...politica.entorno, ...envuelto.env } };
+      } else {
+        const envuelto = await SandboxManager.wrapWithSandbox(citar(argv));
+        lanzar = { argv: [envuelto], shell: true, env: politica.entorno };
+      }
     } finally {
       if (antes === undefined) delete process.env.CLAUDE_CODE_TMPDIR;
       else process.env.CLAUDE_CODE_TMPDIR = antes;
     }
     for (const [s, f] of manejadores) process.on(s, f);
     return await new Promise<number>((resolve, reject) => {
-      hijo = spawn(envuelto, { shell: true, stdio: 'inherit', env: politica.entorno, cwd: opciones.cwd });
+      const [programa, ...resto] = lanzar.argv;
+      if (!programa) throw new Error('sandbox-runtime no devolvió un comando para ejecutar');
+      hijo = spawn(programa, resto, { shell: lanzar.shell, stdio: 'inherit', env: lanzar.env, cwd: opciones.cwd });
       hijo.on('error', reject);
       hijo.on('exit', (code, signal) => {
         if (signal) resolve(128 + (os.constants.signals[signal] ?? 1));

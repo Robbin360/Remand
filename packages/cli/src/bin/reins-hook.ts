@@ -46,6 +46,7 @@ import {
   verifyAuditFile,
   withFinalEffects,
 } from '@remand/hook-claude/audit';
+import { ejecutarHookViaBroker } from '@remand/hook-claude/broker-client';
 import { hookEnvironment, sleepSync } from '@remand/hook-claude/env';
 import { buildEnvelope, payloadCwd, readPayload, type HookPayload } from '@remand/hook-claude/io';
 import { installHook, uninstallHook } from '@remand/hook-claude/install';
@@ -164,6 +165,12 @@ async function main(): Promise<void> {
 }
 
 async function runPre(): Promise<void> {
+  const via = await ejecutarHookViaBroker('pre', process.argv.slice(3));
+  if (via) {
+    writeStdout(via.stdout);
+    writeStderr(via.stderr);
+    process.exit(via.code);
+  }
   const started = performance.now();
   const environment = hookEnvironment();
   let payload: HookPayload | undefined;
@@ -408,6 +415,12 @@ function deliveryAuditInput(
 }
 
 async function runPost(): Promise<void> {
+  const via = await ejecutarHookViaBroker('post', process.argv.slice(3));
+  if (via) {
+    writeStdout(via.stdout);
+    writeStderr(via.stderr);
+    process.exit(via.code);
+  }
   const started = performance.now();
   const environment = hookEnvironment();
   try {

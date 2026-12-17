@@ -58,24 +58,26 @@ Por eso hay cinco, de la más cercana al agente a la más lejana:
 | # | Capa | Qué hace | Estado |
 |---|---|---|---|
 | 1 | **Hook** dentro del agente | Lee cada comando como lo leería bash (comillas, `sh -c`, `eval`, scripts que se van a ejecutar) y decide por su efecto: "borrar el árbol de código", "descartar commits", "mandar un secreto por la red" | Claude Code, OpenCode, Cursor y Codex CLI |
-| 2 | **Sandbox** debajo del agente | El sistema operativo impide leer `~/.ssh`, escribir fuera del proyecto o hablar con hosts no permitidos, aunque el hook falle | Linux y macOS (`remand sandbox -- claude`); Windows nativo no soportado (usar WSL2) |
+| 2 | **Sandbox** debajo del agente | El sistema operativo impide leer `~/.ssh`, escribir fuera del proyecto o hablar con hosts no permitidos, aunque el hook falle | Linux, macOS y WSL2 (`remand sandbox -- claude`); Windows nativo experimental (`remand sandbox instalar`) |
 | 3 | **Bóveda** de credenciales | Los secretos salen del `.env` (quedan referencias `remand://`) y se inyectan sólo en el proceso que los necesita (`remand run`) | Mínima: `remand boveda`, archivo cifrado o llavero del sistema |
-| 4 | **git y el remoto** | El motor bloquea `push --force`, `push --no-verify`, tocar `.git/hooks`; **git-guard** frena desde un hook `pre-push` lo que un agente intente contra `main`; para el servidor, ver [la guía de GitHub](docs/proteccion-ramas-github.md) | Local: sí. Servidor: guía manual |
+| 4 | **git y el remoto** | El motor bloquea `push --force`, `push --no-verify`, tocar `.git/hooks`; **git-guard** frena desde `pre-push`/`pre-commit` lo que un agente intente contra `main`; en un servidor Git propio se instala un `pre-receive` | Local: sí. Servidor propio: sí (`remand git-guard servidor`); GitHub: guía manual |
 | 5 | **Deshacer** | Respaldo antes de borrar o pisar archivos, bases SQLite locales y trabajo de git; `remand deshacer <id>` lo restaura | Sí |
 
 Cómo está armado por dentro: [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 
 Qué tan probado está cada adaptador de la capa 1: Claude Code y OpenCode, con agentes
-reales de punta a punta; Codex CLI, instalación verificada con el binario real pero sin
-un turno con modelo; Cursor, sólo con eventos simulados (no hubo binario real).
+reales de punta a punta; Codex CLI y el Terminal UI de Cursor/Grok, con turnos reales del
+binario contra un modelo local determinista (sin cuenta ni modelo de pago). La suite
+también corre esos E2E en CI en Linux y Windows.
 
-> **Deshacer dentro del sandbox.** De fábrica (opción A), el hook que corre dentro de
-> `remand sandbox` guarda sus respaldos en `.remand/snapshots/`, así que `rm docs/a.md`
-> pasa con respaldo también adentro (en Claude Code y en OpenCode). El hook bloquea los
-> intentos directos del agente sobre esos respaldos; en teoría un truco indirecto podría
-> alterarlos. Para máxima seguridad (opción B), una línea en la sección `sandbox` de
-> `~/.remand/policies.json`: `"remand": "solo-lectura"`. Con B, cada borrado pregunta (en
-> OpenCode, se bloquea). `remand doctor` muestra el modo activo.
+> **Deshacer dentro del sandbox.** El hook de `remand sandbox` es un cliente de un proceso
+> de Remand que corre fuera: la decisión, la auditoría y los respaldos se producen en el
+> equipo. Por eso `.remand/`, `refs/remand/` y `~/.remand/audit/` quedan de sólo lectura
+> para el agente incluso en la opción A (de fábrica); un `rm docs/a.md` pasa con respaldo y
+> el respaldo no lo puede borrar ni editar. Para máxima seguridad (opción B), una línea en
+> la sección `sandbox` de `~/.remand/policies.json`: `"remand": "solo-lectura"`. Con B no se
+> hacen respaldos: cada borrado pregunta (en OpenCode, se bloquea). `remand doctor` muestra
+> el modo activo.
 > Detalle: [packages/sandbox/README.md](packages/sandbox/README.md#deshacer-dentro-del-sandbox-a-o-b).
 
 ### Qué se ve en la práctica
@@ -113,22 +115,26 @@ daños y ningún rodeo encontrado. El hook tarda unos 75 ms por acción en disco
   Cursor pregunta en comandos de shell y MCP; en lectura y edición de archivos, bloquea.
 - **Deshacer es local.** No deshace un `git push`, una base de datos en un servidor ni
   lo que se manda por la red. Si el respaldo no se puede hacer, la acción no pasa sola.
-- **git-guard es un hook local.** Alguien con otra copia del repo, o un push hecho fuera
-  de Remand, no pasa por ahí. La protección que no se salta está en el servidor (la
-  guía de GitHub explica cómo activarla a mano).
-- **La auditoría local la puede alterar alguien con tu usuario.** La cadena de hashes
-  detecta ediciones; para que no se puedan borrar hace falta anclarla en un servidor.
+- **git-guard local no viaja a otro clon.** Alguien con otra copia del repo puede saltarlo.
+  En un servidor Git propio se instala `remand git-guard servidor` (hook `pre-receive`);
+  GitHub sigue requiriendo la guía de rulesets (Remand no usa la API de GitHub).
+- **La auditoría local la puede alterar alguien con tu usuario, pero no el agente dentro
+  del sandbox.** La cadena de hashes detecta ediciones; para que no se puedan borrar hace
+  falta anclarla en un servidor.
 - **El sandbox necesita `bwrap`, `socat` y `rg` en Linux, y `rg` en macOS.** Sin ellos,
   `remand sandbox` no arranca (`remand doctor` lo avisa) y las demás capas siguen activas.
+  Windows nativo además necesita una instalación única por máquina con UAC
+  (`remand sandbox instalar`) y sigue marcado como experimental por sandbox-runtime.
 - **Codex deja pasar si el hook se cae.** Un crash o timeout del hook en Codex no frena
-  la acción (límite de Codex); en Cursor, Claude Code y OpenCode falla cerrado.
+  la acción (límite medido de Codex); en Cursor, Claude Code y OpenCode falla cerrado.
+  Con `remand sandbox -- codex` esa brecha queda contenida por el sistema operativo.
 - **Dónde está probado.** La suite (unitarias, integración, banco de pruebas y arnés del
-  hook) corre en CI en Linux, macOS y Windows. Las pruebas de punta a punta con agentes
-  reales (Claude Code y OpenCode) fueron en Linux; Cursor sólo con eventos simulados y
-  Codex sin un turno con modelo. El sandbox se prueba en Linux y macOS en CI; WSL2 no
-  está probado y Windows nativo no está soportado. El llavero de Windows Credential
-  Manager se verificó a mano en Windows 11; macOS Keychain y libsecret sólo tienen
-  pruebas simuladas.
+  hook) corre en CI en Linux, macOS y Windows. Claude Code y OpenCode tienen E2E real en
+  Linux; Codex CLI y Cursor/Grok tienen E2E real en Linux y Windows con un modelo local
+  determinista. El sandbox se prueba en Linux, macOS y WSL2 (Ubuntu 24.04, 18/18), y el
+  backend nativo de Windows tiene pruebas propias en CI. macOS Keychain, libsecret y
+  Windows Credential Manager tienen pruebas reales (en CI o en esta máquina), no sólo
+  simuladas.
 
 ---
 
@@ -139,6 +145,7 @@ npm install
 npm test               # compila y corre unitarias, integración y banco de pruebas
 npm run bench:report   # tabla de decisiones del banco (bench/resultados/actual.md)
 npm run test:hook      # arnés del hook compilado
+npm run test:e2e       # agentes reales (requiere codex/grok; las que faltan se saltan)
 ```
 
 Monorepo con npm workspaces: `packages/motor` (lector de shell + motor de efectos),

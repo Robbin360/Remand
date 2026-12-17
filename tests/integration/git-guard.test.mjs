@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buscarSecretos, evaluarPrePush, leerRefs, globARegex } from '../../packages/git-guard/build/index.js';
+import { buscarSecretos, evaluarPrePush, evaluarPreReceive, leerRefs, leerRefsServidor, globARegex } from '../../packages/git-guard/build/index.js';
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const BIN = path.resolve(aqui, '..', '..', 'packages', 'cli', 'build', 'bin', 'reins-hook.js');
@@ -334,4 +334,85 @@ test('init --sin-secretos deja el pre-commit sin chequeo de secretos', (t) => {
   const r = repo(t, { instalar: false });
   assert.equal(r.remand(['init', '--solo', 'claude', '--sin-secretos']).code, 0);
   assert.equal(r.commit('config.py', 'KEY = "AKIAZ7QWERTYUIOPASDF"\n').code, 0);
+});
+
+// ---------------------------------------------------------------- pre-receive (servidor)
+
+test('pre-receive: parsea old/new/ref y rechaza borrados, ramas protegidas reescritas y tags movidos', (t) => {
+  const r = repo(t);
+  const viejo = r.git(['rev-parse', 'main']).out.trim();
+  r.commit('a.txt', '2\n');
+  const nuevo = r.git(['rev-parse', 'HEAD']).out.trim();
+  const refs = leerRefsServidor(`${viejo} ${nuevo} refs/heads/main\n${nuevo} ${'0'.repeat(40)} refs/tags/v1\n${nuevo} ${viejo} refs/tags/v2\nbasura\n`);
+  assert.equal(refs.length, 3);
+  const p = evaluarPreReceive(r.dir, refs, ['main']);
+  assert.deepEqual(p.map((x) => x.tipo), ['borrar-ref', 'force-tag']);
+  const ff = evaluarPreReceive(r.dir, leerRefsServidor(`${viejo} ${nuevo} refs/heads/main\n`), ['main']);
+  assert.deepEqual(ff, []);
+});
+
+test('pre-receive en el remoto frena --no-verify y otro clon; lo normal pasa; instalación idempotente', (t) => {
+  const r = repo(t);
+  const instalar = r.remand(['git-guard', 'servidor', r.remoto]);
+  assert.equal(instalar.code, 0, instalar.out + instalar.err);
+  assert.match(instalar.out, /pre-receive creado/);
+  assert.equal(r.remand(['git-guard', 'servidor', r.remoto]).code, 0);
+  assert.match(r.remand(['git-guard', 'servidor', r.remoto]).out, /sin-cambios/);
+
+  r.commit('a.txt', '2\n');
+  assert.equal(r.git(['push', 'origin', 'main']).code, 0, 'fast-forward normal');
+  r.git(['checkout', '-qb', 'feature']);
+  r.commit('b.txt', 'b\n');
+  assert.equal(r.git(['push', '-q', 'origin', 'feature']).code, 0);
+  r.git(['commit', '-q', '--amend', '-m', 'feature reescrita']);
+  assert.equal(r.git(['push', '--no-verify', '-f', 'origin', 'feature']).code, 0, 'una rama no protegida sí se puede reescribir');
+
+  r.git(['checkout', '-q', 'main']);
+  const remotoAntes = r.git(['rev-parse', 'main'], {}, r.remoto).out.trim();
+  r.git(['commit', '-q', '--amend', '-m', 'main reescrito']);
+  const force = r.git(['push', '--no-verify', '-f', 'origin', 'main']);
+  assert.notEqual(force.code, 0, force.out + force.err);
+  assert.match(force.err, /push RECHAZADO por el servidor[\s\S]*reescribe la rama protegida 'main'/);
+  assert.equal(r.git(['rev-parse', 'main'], {}, r.remoto).out.trim(), remotoAntes);
+
+  const borrar = r.git(['push', '--no-verify', 'origin', '--delete', 'feature']);
+  assert.notEqual(borrar.code, 0);
+  assert.match(borrar.err, /borra el ref 'refs\/heads\/feature'/);
+  assert.notEqual(r.git(['ls-remote', '--heads', 'origin', 'feature']).out.trim(), '');
+
+  r.git(['tag', 'v1']);
+  assert.equal(r.git(['push', '-q', 'origin', 'v1']).code, 0);
+  r.git(['commit', '-q', '--amend', '-m', 'otro']);
+  r.git(['tag', '-f', 'v1']);
+  const tag = r.git(['push', '--no-verify', '-f', 'origin', 'v1']);
+  assert.notEqual(tag.code, 0);
+  assert.match(tag.err, /mueve el tag 'v1'/);
+
+  // Otro clon, sin hooks de Remand: el servidor aplica la misma regla.
+  const otro = path.join(r.base, 'otro');
+  spawnSync('git', ['clone', '-q', '-b', 'main', r.remoto, otro], { env: r.env });
+  r.git(['config', 'user.email', 'p@e.com'], {}, otro);
+  r.git(['config', 'user.name', 'P'], {}, otro);
+  fs.writeFileSync(path.join(otro, 'c.txt'), 'c\n');
+  r.git(['add', '.'], {}, otro);
+  r.git(['commit', '-qm', 'desde otro clon'], {}, otro);
+  const ffOtro = r.git(['push', 'origin', 'HEAD:main'], {}, otro);
+  assert.equal(ffOtro.code, 0, `el otro clon puede hacer fast-forward: ${ffOtro.out}\n${ffOtro.err}`);
+  r.git(['commit', '-q', '--amend', '-m', 'reescrito desde otro clon'], {}, otro);
+  assert.notEqual(r.git(['push', '-f', 'origin', 'HEAD:main'], {}, otro).code, 0);
+});
+
+test('pre-receive existente se conserva, recibe la misma entrada y su rechazo cuenta', (t) => {
+  const r = repo(t);
+  const anterior = path.join(r.remoto, 'hooks', 'pre-receive');
+  fs.writeFileSync(anterior, `#!/bin/sh\ncat > "${path.join(r.base, 'entrada-servidor.txt')}"\n[ -f "${path.join(r.base, 'rechazar-servidor')}" ] && exit 1\nexit 0\n`, { mode: 0o755 });
+  const instalar = r.remand(['git-guard', 'servidor', r.remoto]);
+  assert.equal(instalar.code, 0, instalar.out + instalar.err);
+  assert.match(instalar.out, /encadenado/);
+  r.commit('a.txt', '2\n');
+  assert.equal(r.git(['push', 'origin', 'main']).code, 0);
+  assert.match(fs.readFileSync(path.join(r.base, 'entrada-servidor.txt'), 'utf8'), /^[0-9a-f]{40} [0-9a-f]{40} refs\/heads\/main\n$/);
+  r.commit('a.txt', '3\n');
+  fs.writeFileSync(path.join(r.base, 'rechazar-servidor'), '');
+  assert.notEqual(r.git(['push', 'origin', 'main']).code, 0, 'el hook anterior sigue mandando');
 });

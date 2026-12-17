@@ -24,6 +24,8 @@ export const ESQUEMA = 'remand.deshacer.v1';
 
 export interface ConfigDeshacer {
   activo: boolean;
+  /** No escribir respaldos: toda acción que los necesite pide aprobación (modo B del sandbox). */
+  soloLectura: boolean;
   /** Bytes máximos por respaldo; por encima la acción pasa a pedir permiso. */
   maxBytes: number;
   /** Archivos máximos por respaldo. */
@@ -43,6 +45,7 @@ export function configDeshacer(env: NodeJS.ProcessEnv = process.env): ConfigDesh
   };
   return {
     activo: env.REMAND_DESHACER !== '0',
+    soloLectura: env.REMAND_DESHACER_SOLO_LECTURA === '1',
     maxBytes: Math.round(n(env.REMAND_DESHACER_MAX_MB, 200) * 1024 * 1024),
     maxArchivos: Math.round(n(env.REMAND_DESHACER_MAX_ARCHIVOS, 20_000)),
     dias: n(env.REMAND_DESHACER_DIAS, 7),

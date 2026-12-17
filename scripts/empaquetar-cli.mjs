@@ -15,7 +15,7 @@
 //    (con zod 4.6.7 y sus dependencias) en un solo archivo con esbuild
 //    (dist/remand.js): el tarball no tiene dependencias de runtime;
 // 3. copia los binarios que sandbox-runtime busca junto al bundle en
-//    dist/vendor (apply-seccomp x64/arm64 y el agente Java del proxy);
+//    dist/vendor (apply-seccomp x64/arm64, agente Java del proxy y srt-win x64/arm64);
 // 4. arma una carpeta de paquete `remand` (bin: remand y reins-hook) con el
 //    plugin de OpenCode, README, LICENSE y NOTICE;
 // 5. corre `npm pack` en esa carpeta.
@@ -86,10 +86,9 @@ fs.chmodSync(path.join(staging, 'dist', 'remand.js'), 0o755);
 fs.copyFileSync(path.join(raiz, 'packages', 'opencode', 'remand-opencode.js'), path.join(staging, 'dist', 'remand-opencode.js'));
 
 // sandbox-runtime busca vendor/ junto al bundle (dist/vendor): apply-seccomp
-// para Linux y el agente Java del proxy. srt-win (sandbox nativo de Windows)
-// no se copia porque Remand lo rechaza en win32 y pesa ~8 MB.
+// para Linux, el agente Java del proxy y srt-win (sandbox nativo de Windows).
 const vendorDestino = path.join(staging, 'dist', 'vendor');
-for (const relativa of ['seccomp', 'java-proxy-agent']) {
+for (const relativa of ['seccomp', 'java-proxy-agent', 'srt-win']) {
   fs.cpSync(path.join(srtRaiz, 'vendor', relativa), path.join(vendorDestino, relativa), {
     recursive: true,
     filter: (origen) => fs.statSync(origen).isDirectory() || !origen.endsWith('.ts'),

@@ -14,6 +14,7 @@ import { createCipheriv, createDecipheriv, randomBytes, scryptSync, timingSafeEq
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Almacen } from './almacen.js';
+import { conLock } from './lock.js';
 import { ErrorBoveda, escribirPrivado, validarNombre } from './util.js';
 
 const ESQUEMA = 'remand.boveda.archivo.v1';
@@ -55,6 +56,10 @@ export class AlmacenArchivo implements Almacen {
   ) {}
 
   static crear(dir: string, opciones: OpcionesArchivo = {}): AlmacenArchivo {
+    return conLock(path.join(dir, 'boveda.json.lock'), () => AlmacenArchivo.crearSinLock(dir, opciones));
+  }
+
+  private static crearSinLock(dir: string, opciones: OpcionesArchivo): AlmacenArchivo {
     const ruta = path.join(dir, 'boveda.json');
     if (fs.existsSync(ruta)) return AlmacenArchivo.abrir(dir, opciones);
     const fuente = opciones.conFrase ? 'frase' : 'llave';
@@ -127,25 +132,29 @@ export class AlmacenArchivo implements Almacen {
 
   guardar(nombre: string, valor: string): void {
     validarNombre(nombre);
-    this.recargar();
-    this.datos.entradas[nombre] = { ...cifrar(this.llave, valor, nombre), actualizado: new Date().toISOString() };
-    this.persistir();
+    conLock(`${this.ruta}.lock`, () => {
+      this.recargar();
+      this.datos.entradas[nombre] = { ...cifrar(this.llave, valor, nombre), actualizado: new Date().toISOString() };
+      this.persistir();
+    });
   }
 
   quitar(nombre: string): boolean {
     validarNombre(nombre);
-    this.recargar();
-    if (!(nombre in this.datos.entradas)) return false;
-    delete this.datos.entradas[nombre];
-    this.persistir();
-    return true;
+    return conLock(`${this.ruta}.lock`, () => {
+      this.recargar();
+      if (!(nombre in this.datos.entradas)) return false;
+      delete this.datos.entradas[nombre];
+      this.persistir();
+      return true;
+    });
   }
 
   nombres(): string[] {
     return Object.keys(this.datos.entradas).sort();
   }
 
-  /** Relee antes de escribir para no pisar lo que guardó otro proceso (sin lock: ver README). */
+  /** Relee antes de escribir para no pisar lo que guardó otro proceso (con `boveda.json.lock`). */
   private recargar(): void {
     try {
       const actual = JSON.parse(fs.readFileSync(this.ruta, 'utf8')) as ArchivoBoveda;
