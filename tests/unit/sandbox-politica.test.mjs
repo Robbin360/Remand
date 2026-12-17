@@ -26,7 +26,7 @@ import {
 } from '../../packages/sandbox/build/index.js';
 
 const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
-const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-sbx-unit-')));
+const raiz = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-sbx-unit-')));
 test.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
 let n = 0;
 
