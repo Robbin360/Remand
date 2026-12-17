@@ -13,13 +13,14 @@ import {
   listarRespaldos,
   planificar,
   podar,
+  raizProyecto,
   respaldarAntes,
   restaurarRespaldo,
   verificarRespaldo,
 } from '../../packages/deshacer/build/index.js';
 
 const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
-const raizTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-deshacer-'));
+const raizTmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-deshacer-')));
 test.after(() => fs.rmSync(raizTmp, { recursive: true, force: true }));
 let n = 0;
 
@@ -133,6 +134,21 @@ test('plan: lo que el motor bloquea no se respalda (no va a correr)', () => {
     assert.equal(peor(js).veredicto, 'block', c);
     assert.equal(planificar(js).rutas.length, 0, c);
   }
+});
+
+test('raizProyecto canonicaliza symlinks/junctions para que el manifiesto muestre rutas relativas', (t) => {
+  const p = proyecto();
+  const enlace = path.join(p.base, 'enlace');
+  try {
+    fs.symlinkSync(p.cwd, enlace, process.platform === 'win32' ? 'junction' : 'dir');
+  } catch (e) {
+    if (e.code === 'EPERM' || e.code === 'EACCES') {
+      t.skip(`sin permiso para enlaces: ${e.code}`);
+      return;
+    }
+    throw e;
+  }
+  assert.equal(raizProyecto(enlace), fs.realpathSync.native(p.cwd));
 });
 
 // ---------------------------------------------------------------- archivos: ida y vuelta

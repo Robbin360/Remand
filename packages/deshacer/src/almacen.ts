@@ -108,14 +108,22 @@ export class LimiteExcedido extends Error {
 
 /** Raíz del proyecto: la carpeta con `.git` más cercana hacia arriba, o `cwd`. */
 export function raizProyecto(cwd: string): string {
+  // El motor entrega rutas canonicalizadas (symlinks, 8.3 en Windows); la raíz
+  // también debe estarlo para que `rutaLegible` las muestre relativas.
   let dir = path.resolve(cwd);
+  try {
+    dir = fs.realpathSync.native(dir);
+  } catch {
+    /* cwd inexistente: se queda con la ruta léxica */
+  }
+  const base = dir;
   for (let i = 0; i < 64; i++) {
     if (fs.existsSync(path.join(dir, '.git'))) return dir;
     const arriba = path.dirname(dir);
     if (arriba === dir) break;
     dir = arriba;
   }
-  return path.resolve(cwd);
+  return base;
 }
 
 export function dirAlmacen(raiz: string): string {
