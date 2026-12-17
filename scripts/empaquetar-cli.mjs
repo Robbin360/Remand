@@ -3,6 +3,12 @@
 //
 //   npm run empaquetar            -> ./remand-<versión>.tgz
 //   node scripts/empaquetar-cli.mjs --destino /tmp/x
+//   node scripts/empaquetar-cli.mjs --publicar --destino dist
+//
+// Por defecto el paquete generado es `private: true`: `npm publish` se niega a
+// subirlo. Con `--publicar` se quita `private`, se agregan los metadatos de npm
+// (repository/homepage/bugs/keywords) y `publishConfig.provenance`, que es lo
+// que consume el workflow de publicación.
 //
 // 1. compila el monorepo (tsc -b);
 // 2. junta packages/cli y sus paquetes @remand/* en un solo archivo con esbuild
@@ -11,7 +17,8 @@
 //    de OpenCode, README, LICENSE y NOTICE;
 // 4. corre `npm pack` en esa carpeta.
 //
-// El package.json generado es `private: true`: `npm publish` se niega a subirlo.
+// El package.json generado es `private: true` salvo con `--publicar`: `npm publish`
+// se niega a subir el de por defecto.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,6 +31,7 @@ const arg = (f) => {
   return i >= 0 ? process.argv[i + 1] : undefined;
 };
 const destino = path.resolve(arg('--destino') ?? raiz);
+const publicar = process.argv.includes('--publicar');
 const cli = JSON.parse(fs.readFileSync(path.join(raiz, 'packages', 'cli', 'package.json'), 'utf8'));
 const version = cli.version;
 const staging = path.join(raiz, 'packages', 'cli', 'paquete');
@@ -70,10 +78,16 @@ const paquete = {
   description: 'Remand: capa de seguridad para agentes de código (Claude Code, OpenCode, Cursor, Codex). Hook, sandbox, bóveda, git-guard y deshacer.',
   type: 'module',
   license: cli.license ?? 'Apache-2.0',
-  private: true,
+  // El tarball por defecto no se puede publicar por accidente; --publicar lo abre.
+  ...(publicar ? {} : { private: true }),
   bin: { remand: 'dist/remand.js', 'reins-hook': 'dist/remand.js' },
   files: ['dist', 'README.md', 'LICENSE', 'NOTICE'],
   dependencies: externas,
+  repository: { type: 'git', url: 'git+https://github.com/Robbin360/Remand-mcp.git' },
+  homepage: 'https://github.com/Robbin360/Remand-mcp#readme',
+  bugs: { url: 'https://github.com/Robbin360/Remand-mcp/issues' },
+  keywords: ['security', 'ai-agents', 'claude-code', 'codex', 'cursor', 'opencode', 'sandbox', 'guardrails', 'secrets', 'undo'],
+  ...(publicar ? { publishConfig: { access: 'public', provenance: true } } : {}),
   // remand sandbox (sandbox-runtime) pide Node 22.12+; el resto anda desde Node 20.
   engines: { node: '>=20' },
 };
@@ -93,4 +107,9 @@ const salida = (npmCli
 ).trim().split('\n').pop();
 const tgz = path.join(destino, salida);
 const kb = (fs.statSync(tgz).size / 1024).toFixed(0);
-console.log(`listo: ${tgz} (${kb} KB)\nprobar: npm install -g --prefix /tmp/remand-prueba ${tgz} && /tmp/remand-prueba/bin/remand doctor`);
+console.log(`listo: ${tgz} (${kb} KB)`);
+if (publicar) {
+  console.log(`publicar: npm publish ${tgz} --provenance --access public`);
+} else {
+  console.log(`probar: npm install -g --prefix /tmp/remand-prueba ${tgz} && /tmp/remand-prueba/bin/remand doctor`);
+}

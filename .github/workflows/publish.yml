@@ -1,0 +1,98 @@
+name: publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      dist-tag:
+        description: 'Dist-tag de npm (latest, next, ...)'
+        required: true
+        default: latest
+        type: string
+      auth:
+        description: 'Autenticación: token (primer publish) u oidc (trusted publishing)'
+        required: true
+        default: token
+        type: choice
+        options:
+          - token
+          - oidc
+
+permissions:
+  contents: read
+  # Provenance y trusted publishing: npm canjea este token OIDC.
+  id-token: write
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: npm publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Si configuras revisores en el entorno "npm", el publish espera aprobación.
+    environment: npm
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Tests
+        run: npm test
+
+      # npm >= 11.5.1 para trusted publishing; --provenance ya existe antes.
+      - name: Update npm
+        run: npm install -g npm@latest
+
+      - name: Build publishable tarball
+        run: npm run empaquetar -- --destino dist --publicar
+
+      - name: Verify tarball
+        shell: bash
+        run: |
+          set -euo pipefail
+          tgz="$(ls dist/remand-*.tgz)"
+          echo "tarball: $tgz"
+          tar -tzf "$tgz" | sort
+          tar -xzOf "$tgz" package/package.json | node -e "let s='';process.stdin.on('data',(d)=>s+=d).on('end',()=>{const p=JSON.parse(s);if(p.private)throw new Error('private:true');if(p.name!=='remand')throw new Error('nombre inesperado: '+p.name);if(p.publishConfig?.provenance!==true)throw new Error('sin provenance');console.log('publicable:',p.name+'@'+p.version)})"
+
+      - name: Upload tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: remand-publish-${{ github.sha }}
+          path: dist/remand-*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Configure npm token
+        if: inputs.auth == 'token'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "falta el secret NPM_TOKEN (Settings → Secrets and variables → Actions)" >&2
+            exit 1
+          fi
+          npm config set //registry.npmjs.org/:_authToken "$NODE_AUTH_TOKEN"
+
+      - name: Publish with token
+        if: inputs.auth == 'token'
+        run: |
+          set -euo pipefail
+          tgz="$(ls dist/remand-*.tgz)"
+          npm publish "$tgz" --provenance --access public --tag "${{ inputs.dist-tag }}"
+
+      - name: Publish with trusted publishing (OIDC)
+        if: inputs.auth == 'oidc'
+        run: |
+          set -euo pipefail
+          tgz="$(ls dist/remand-*.tgz)"
+          npm publish "$tgz" --provenance --access public --tag "${{ inputs.dist-tag }}"

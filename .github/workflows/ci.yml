@@ -91,9 +91,9 @@ jobs:
       - name: Install
         run: npm ci
 
-      # El tarball sigue siendo private:true; esto sólo verifica que se arma.
-      - name: Build and pack
-        run: npm run empaquetar -- --destino dist
+      # Ensayo de publicación: mismo tarball que usa publish.yml, sin subirlo.
+      - name: Build and pack (publishable)
+        run: npm run empaquetar -- --destino dist --publicar
 
       - name: Inspect tarball
         shell: bash
@@ -102,6 +102,7 @@ jobs:
           tgz="$(ls dist/remand-*.tgz)"
           echo "tarball: $tgz"
           tar -tzf "$tgz" | sort
+          tar -xzOf "$tgz" package/package.json | node -e "let s='';process.stdin.on('data',(d)=>s+=d).on('end',()=>{const p=JSON.parse(s);if(p.private)throw new Error('private:true');if(p.publishConfig?.provenance!==true)throw new Error('sin provenance');console.log('publicable:',p.name+'@'+p.version)})"
 
       - name: Upload tarball
         uses: actions/upload-artifact@v4

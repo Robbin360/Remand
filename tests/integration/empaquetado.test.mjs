@@ -106,3 +106,17 @@ test('npm pack del CLI -> npm install -g en un prefijo temporal -> remand funcio
     'el hook apunta al binario instalado',
   );
 });
+
+test('empaquetado --publicar: tarball publicable con provenance y metadatos npm', { timeout: 120_000 }, (t) => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-pack-pub-'));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const pack = spawnSync(process.execPath, [path.join(raiz, 'scripts', 'empaquetar-cli.mjs'), '--sin-compilar', '--publicar', '--destino', base], { cwd: raiz, encoding: 'utf8' });
+  assert.equal(pack.status, 0, pack.stderr);
+  const nombreTgz = `remand-${VERSION}.tgz`;
+  const pkg = JSON.parse(spawnSync('tar', ['-xzOf', nombreTgz, 'package/package.json'], { cwd: base, encoding: 'utf8' }).stdout);
+  assert.equal(pkg.private, undefined, 'sin private: npm publish no lo rechaza');
+  assert.deepEqual(pkg.publishConfig, { access: 'public', provenance: true });
+  assert.equal(pkg.repository.url, 'git+https://github.com/Robbin360/Remand-mcp.git');
+  assert.ok(pkg.keywords.includes('claude-code'));
+  assert.match(pack.stdout, /npm publish .* --provenance --access public/);
+});
