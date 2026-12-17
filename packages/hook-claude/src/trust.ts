@@ -26,6 +26,9 @@ export const PINNED_AUDIT_TRUST = {
 } as const;
 
 export function loadTrustStore(kind: 'policy' | 'audit', environment: HookEnvironment): TrustStore {
+  // Seam en proceso: sólo código que ya corre dentro del hook puede fijarlo.
+  const injected = environment.trustStores?.[kind];
+  if (injected) return injected;
   const override = kind === 'policy' ? process.env.REINS_POLICY_TRUST_PATH : process.env.REINS_AUDIT_TRUST_PATH;
   // Trust injection exists for local tests of the non-strict path only. In
   // strict mode (production/sensitive/REINS_REQUIRE_POLICY) only the pinned

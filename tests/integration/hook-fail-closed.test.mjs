@@ -120,7 +120,12 @@ test('evaluation deadline exceeded denies and records hook.failed in the WAL', a
 
 test('locked WAL denies and preserves the failure in the rotated fallback log', async (t) => {
   const f = fixture(t);
-  fs.mkdirSync(`${f.auditPath}.lock`, { recursive: true });
+  const lockDir = `${f.auditPath}.lock`;
+  fs.mkdirSync(lockDir, { recursive: true });
+  // acquireLock reclama locks con más de 5 s; bajo carga el hook puede tardar
+  // más que eso en arrancar y entonces el lock sintético parecería abandonado.
+  const futuro = new Date(Date.now() + 60_000);
+  fs.utimesSync(lockDir, futuro, futuro);
   const result = await pre(f);
   assert.equal(result.exit, 2);
   assert.equal(rule(result), 'audit.write-failed');

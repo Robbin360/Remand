@@ -80,6 +80,10 @@ test('WAL lock under ~/.remand writes fallback to ~/.remand', async (t) => {
 
   const lockPath = path.join(f.reinsHome, 'audit', 'wal.jsonl.lock');
   fs.mkdirSync(lockPath, { recursive: true });
+  // acquireLock reclama locks con más de 5 s; el mtime futuro evita que la carga
+  // de la máquina haga parecer abandonado el lock sintético.
+  const futuro = new Date(Date.now() + 60_000);
+  fs.utimesSync(lockPath, futuro, futuro);
   const pre = await run(f, ['pre', '--client', 'claude-code'], payload);
   assert.equal(pre.exit, 2);
   assert.match(pre.stderr, /audit WAL is locked/);

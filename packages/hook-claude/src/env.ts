@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type { TrustStore } from '@remand/motor/policy-engine';
 
 export interface HookEnvironment {
   homeDir: string;
@@ -35,6 +36,11 @@ export interface HookEnvironment {
   apiUrl?: string;
   apiKey?: string;
   cwd: string;
+  /**
+   * Raíces de confianza inyectadas en proceso (tests/embebedores). `hookEnvironment()`
+   * nunca las llena: no hay variable de entorno ni opción de CLI que las active.
+   */
+  trustStores?: Partial<Record<'policy' | 'audit', TrustStore>>;
 }
 
 export const REINS_HOME_DIR_NAME = '.remand';

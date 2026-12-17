@@ -315,6 +315,20 @@ export function readAuditAnchor(environment: HookEnvironment): AuditCheckpoint |
   return parsed;
 }
 
+/**
+ * En modo estricto una acción que va a pasar (ALLOW/ASK) exige un checkpoint
+ * firmado del servidor. Devuelve el motivo de la denegación, o null si el ancla
+ * existe y su firma es válida.
+ */
+export function auditAnchorProblem(environment: HookEnvironment): string | null {
+  try {
+    if (readAuditAnchor(environment)) return null;
+    return 'production requires a valid signed audit checkpoint before the first ALLOW or ASK';
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
 function writeAuditAnchor(environment: HookEnvironment, checkpoint: AuditCheckpoint): void {
   const filePath = environment.auditAnchorPath ?? path.join(environment.reinsHome, 'audit', 'server-anchor.json');
   fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });

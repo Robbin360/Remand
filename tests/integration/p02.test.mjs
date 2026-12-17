@@ -10,10 +10,23 @@ import test from 'node:test';
 import {
   canonicalJson,
   createBaselinePolicy,
+  evaluateAction,
   serializePolicy,
   signPolicyV2,
+  TrustStore,
 } from '../../packages/motor/build/policy-engine/index.js';
-import { appendAudit, readLocalHead, withFinalEffects } from '../../packages/hook-claude/build/audit.js';
+import { analizarAccion } from '../../packages/motor/build/motor/index.js';
+import {
+  appendAudit,
+  auditAnchorProblem,
+  flushAudit,
+  readAuditAnchor,
+  readLocalHead,
+  withFinalEffects,
+} from '../../packages/hook-claude/build/audit.js';
+import { buildEnvelope } from '../../packages/hook-claude/build/io.js';
+import { tinyDecision } from '../../packages/hook-claude/build/mapping.js';
+import { loadHookPolicy } from '../../packages/hook-claude/build/policy-store.js';
 import { startAsyncFlush } from '../../packages/hook-claude/build/delivery.js';
 
 const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
@@ -78,12 +91,23 @@ function run(f, args, input = '', extraEnv = {}) {
     });
     let stdout = '';
     let stderr = '';
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
     const timer = setTimeout(() => child.kill(), 20000);
+    // Un error de spawn (p. ej. ENOENT por agotamiento de recursos en Windows)
+    // llega por 'error' y, sin listener, sería un uncaughtException del runner.
+    child.on('error', (error) => {
+      finish({ exit: -1, stdout, stderr: `${stderr}spawn error: ${error.message}`, ms: Math.round((performance.now() - started) * 100) / 100 });
+    });
     child.stdout.on('data', (chunk) => { stdout += chunk; });
     child.stderr.on('data', (chunk) => { stderr += chunk; });
     child.on('close', (exit) => {
-      clearTimeout(timer);
-      resolve({ exit, stdout, stderr, ms: Math.round((performance.now() - started) * 100) / 100 });
+      finish({ exit, stdout, stderr, ms: Math.round((performance.now() - started) * 100) / 100 });
     });
     child.stdin.end(input);
   });
@@ -252,34 +276,79 @@ test('eager compliance denies on delivery failure and aggregates finalEffect DEN
   assert.equal(entries.at(-1).finalEffect, 'deny');
 });
 
-// Lost coverage (phase 1): this flow needed REINS_ENV=test to inject test trust
-// roots in strict mode, which was a production hole and is gone. Restore it with
-// an in-process test that builds the hook environment with an injected TrustStore.
-test('production requires the first checkpoint, then permits valid actions', { skip: 'needs pinned-key signing since the REINS_ENV=test trust override was removed' }, async (t) => {
+// En producción el trust se inyecta en proceso con environment.trustStores (nunca
+// por variable de entorno): así se cubre el flujo estricto sin reabrir el bypass.
+test('production requires the first checkpoint, then permits valid actions', async (t) => {
   const f = fixture(t);
   fs.writeFileSync(f.policyPath, serializePolicy(signedPolicy(f, 1)));
-  const srv = await server(f, (payload, response, fixture) => {
-    const entry = payload.entries.at(-1);
+  const environment = {
+    ...appendEnvironment(f),
+    strict: true,
+    strictAllowlist: true,
+    trustStores: {
+      policy: new TrustStore([publicEntry('integration-policy', f.policyKeys.publicKey)]),
+      audit: new TrustStore([publicEntry('integration-audit', f.auditKeys.publicKey)]),
+    },
+  };
+  const payload = {
+    tool_name: 'Bash', tool_input: { command: 'npm test' }, cwd: f.project,
+    session_id: 'p02-inproc', tool_use_id: 'p02-inproc-1', hook_event_name: 'PreToolUse',
+  };
+  const envelope = buildEnvelope(payload, environment);
+  const policy = loadHookPolicy(environment);
+  assert.equal(policy.valid, true, policy.issues?.join('; '));
+  assert.equal(policy.snapshot?.schema, 'reins.policy.v2');
+  const contexto = {
+    cwd: envelope.action.cwd ?? environment.cwd,
+    homeDir: environment.homeDir,
+    platform: environment.platform,
+    env: process.env,
+    protectedStatePaths: environment.protectedStatePaths,
+    strictPolicy: environment.strict,
+    strictAllowlist: environment.strictAllowlist,
+    now: new Date(),
+  };
+  const decidir = () => {
+    const decision = evaluateAction(envelope, policy, contexto, {
+      strictPolicy: environment.strict, strictAllowlist: environment.strictAllowlist, analyzer: analizarAccion,
+    });
+    const problema = auditAnchorProblem(environment);
+    return problema ? tinyDecision('deny', 'audit.anchor-required', problema, decision.policyVersion) : decision;
+  };
+  const auditar = (decision, toolUseId) => appendAudit({
+    event: 'decision', tool: 'Bash', toolUseId, sessionId: 'p02-inproc', agent: 'test', cwd: f.project,
+    actionDigest: `sha256:${toolUseId}`, decision: decision.effect.toUpperCase(), effect: decision.effect,
+    engineEffect: decision.effect, emittedEffect: decision.effect, ruleId: decision.ruleId,
+    reason: decision.reason, policyVersion: decision.policyVersion,
+  }, environment);
+
+  // Sin checkpoint firmado, una acción que la política permite se deniega.
+  const primera = decidir();
+  assert.equal(primera.effect, 'deny');
+  assert.equal(primera.ruleId, 'audit.anchor-required');
+  auditar(primera, payload.tool_use_id);
+  assert.equal(readAuditAnchor(environment), null);
+
+  const srv = await server(f, (cuerpo, response, fixture) => {
+    const entry = cuerpo.entries.at(-1);
     response.writeHead(200, { 'content-type': 'application/json' });
     response.end(JSON.stringify({ acceptedSeq: entry.seq, checkpoint: checkpoint(fixture, entry) }));
   });
   try {
-    const productionEnv = {
-      REINS_ENV: 'test', REINS_REQUIRE_POLICY: '1', REINS_API_URL: srv.url,
-      REINS_FLUSH_TIMEOUT_MS: '1000', REINS_FLUSH_BACKOFF_MS: '10',
-    };
-    const first = await pre(f, 'npm test', { env: productionEnv });
-    assert.equal(first.exit, 2, first.stderr);
-    assert.equal(rule(first), 'audit.anchor-required', first.stderr);
-    await waitFor(() => fs.existsSync(f.anchorPath));
-    assert.ok(fs.existsSync(f.anchorPath), 'background worker did not establish first anchor');
-    const second = await pre(f, 'npm test', { env: productionEnv });
-    assert.equal(second.exit, 0, second.stderr);
-    await waitFor(() =>
-      !fs.existsSync(f.workerLockPath) &&
-      fs.existsSync(f.cursorPath) &&
-      JSON.parse(fs.readFileSync(f.cursorPath, 'utf8')).lastSeq >= 2
-    );
+    const flush = await flushAudit(environment, srv.url);
+    assert.equal(flush.sent, 1);
+    assert.equal(readAuditAnchor(environment)?.seq, 1);
+
+    // Con el ancla firmada y verificada, la misma acción pasa.
+    const segunda = decidir();
+    assert.equal(segunda.effect, 'allow', segunda.reason);
+    auditar(segunda, 'p02-inproc-2');
+    const entries = withFinalEffects(audits(f));
+    assert.equal(entries.length, 2);
+    assert.equal(entries[0].ruleId, 'audit.anchor-required');
+    assert.equal(entries[0].finalEffect, 'deny');
+    assert.equal(entries[1].effect, 'allow');
+    assert.equal(entries[1].finalEffect, 'allow');
   } finally {
     await srv.close();
   }

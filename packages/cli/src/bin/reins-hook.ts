@@ -34,6 +34,7 @@ async function comandos(): Promise<typeof Comandos> {
 }
 import {
   appendAudit,
+  auditAnchorProblem,
   findDecisionByToolUseId,
   flushAudit,
   getInstallationId,
@@ -222,17 +223,9 @@ async function runPre(): Promise<void> {
   }
 
   if (environment.strict && decision.effect !== 'deny') {
-    try {
-      if (!readAuditAnchor(environment)) {
-        decision = tinyDecision(
-          'deny',
-          'audit.anchor-required',
-          'production requires a valid signed audit checkpoint before the first ALLOW or ASK',
-          decision.policyVersion
-        );
-      }
-    } catch (error) {
-      decision = tinyDecision('deny', 'audit.anchor-required', message(error), decision.policyVersion);
+    const anchorProblem = auditAnchorProblem(environment);
+    if (anchorProblem) {
+      decision = tinyDecision('deny', 'audit.anchor-required', anchorProblem, decision.policyVersion);
     }
   }
 
