@@ -4,6 +4,7 @@
  * policy-engine (resolución de ~, variables, symlinks y 8.3 en Windows).
  */
 import {
+  canonicalizePath,
   defaultProtectedPaths,
   isInsidePath,
   isRootPath,
@@ -90,9 +91,9 @@ export function esConfigAgente(resuelta: string, ctx: ContextoMotor): boolean {
   for (let j = 0; j < partes.length - 1; j++) {
     if (partes[j] === '.config' && partes[j + 1] === 'opencode') return true;
   }
-  const xdg = process.env.XDG_CONFIG_HOME?.replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
-  if (xdg && resuelta.replace(/\\/g, '/').toLowerCase().startsWith(`${xdg}/opencode`)) return true;
-  if (esConfigCursor(partes, ctx) || esConfigCodex(partes, resuelta)) return true;
+  const xdg = process.env.XDG_CONFIG_HOME;
+  if (xdg && isInsidePath(pathApi(ctx).join(xdg, 'opencode'), resuelta, ctx)) return true;
+  if (esConfigCursor(partes, resuelta, ctx) || esConfigCodex(partes, resuelta, ctx)) return true;
   return false;
 }
 
@@ -103,15 +104,17 @@ export function esConfigAgente(resuelta: string, ctx: ContextoMotor): boolean {
  * el resto siguen editables: sólo lo que puede apagar o reemplazar la guardia.
  * https://cursor.com/docs/agent/hooks
  */
-function esConfigCursor(partes: string[], ctx: ContextoMotor): boolean {
+function esConfigCursor(partes: string[], resuelta: string, ctx: ContextoMotor): boolean {
   const i = partes.lastIndexOf('.cursor');
   if (i >= 0) {
     const resto = partes.slice(i + 1);
     if (resto.length === 0) return true; // la carpeta .cursor entera
     if (resto[0] === 'hooks.json' || resto[0] === 'hooks') return true;
     if (resto.length === 1 && /^(?:cli|cli-config)\.json$/.test(resto[0])) return true;
-    const home = ctx.homeDir?.replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
-    if (home && partes.slice(0, i).join('/') === home) return true; // ~/.cursor/ entero
+    // ~/.cursor/ entero. `partes` está en minúsculas y `resuelta` canonicalizada;
+    // samePath resuelve symlinks y nombres 8.3 antes de comparar con el home.
+    const originales = resuelta.replace(/\\/g, '/').split('/');
+    if (i > 0 && samePath(originales.slice(0, i).join('/'), ctx.homeDir, ctx)) return true;
   }
   // Hooks de empresa: /etc/cursor/hooks.json, /Library/Application Support/Cursor/hooks.json,
   // C:\ProgramData\Cursor\hooks.json; y la config de la app (Settings → Third-Party Imports).
@@ -134,17 +137,14 @@ function esConfigCursor(partes: string[], ctx: ContextoMotor): boolean {
  * (`[features] hooks = false`) o cambiar la política de aprobación y sandbox.
  * https://developers.openai.com/codex/hooks
  */
-function esConfigCodex(partes: string[], resuelta: string): boolean {
+function esConfigCodex(partes: string[], resuelta: string, ctx: ContextoMotor): boolean {
   if (partes.includes('.codex')) return true;
   for (let j = 0; j < partes.length - 1; j++) {
     if (partes[j] === 'etc' && partes[j + 1] === 'codex') return true;
     if (partes[j] === 'openai' && partes[j + 1] === 'codex') return true;
   }
-  const codexHome = process.env.CODEX_HOME?.replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
-  if (codexHome) {
-    const r = resuelta.replace(/\\/g, '/').toLowerCase();
-    if (r === codexHome || r.startsWith(`${codexHome}/`)) return true;
-  }
+  const codexHome = process.env.CODEX_HOME;
+  if (codexHome && isInsidePath(codexHome, resuelta, ctx)) return true;
   return false;
 }
 
@@ -216,7 +216,10 @@ export function clasificarRuta(raw: string, ctx: ContextoMotor, opciones: { dina
   }
 
   if (enProyecto) {
-    const relativa = api.relative(ctx.cwd, resuelta).split(/[\\/]/).filter(Boolean);
+    // `resuelta` está canonicalizada (symlinks, nombres 8.3). Canonicaliza también
+    // la raíz o la relativa se escapa en macOS (/var → /private/var) y en Windows
+    // (RUNNER~1 → runneradmin), y src/.git dejan de reconocerse.
+    const relativa = api.relative(canonicalizePath(ctx.cwd, ctx), resuelta).split(/[\\/]/).filter(Boolean);
     if (relativa.includes('.git')) return objeto('git_interno');
     if (relativa.some((p) => ARTEFACTOS.has(p.toLowerCase())) || ARCHIVO_ARTEFACTO.test(base)) return objeto('artefacto');
     if (BASE_DATOS.test(base)) return objeto('base_datos');
