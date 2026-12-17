@@ -108,9 +108,9 @@ La carpeta es `~/.remand/boveda` (o `REMAND_BOVEDA_DIR`), con permisos `0700`. A
 
 | Almacén | Cómo | A favor | En contra |
 |---|---|---|---|
-| **macOS Keychain** (`macos`) | `security -i` con el comando por stdin; el valor va como `b64:…` | Cifrado por el sistema, atado a la sesión del usuario | Cualquier proceso del mismo usuario que corra `security find-generic-password -s remand -w` lo lee **sin aviso** (el ítem lo creó `security`, que queda en su lista de acceso). No probado en un Mac real en esta rama. |
-| **libsecret** (`libsecret`) | `secret-tool store` con el valor por stdin | GNOME Keyring / KWallet; se bloquea con la sesión | Con la sesión abierta, `secret-tool lookup` lo lee sin preguntar. Necesita D-Bus (no sirve en servidores sin sesión ni en la mayoría de CI). |
-| **Windows Credential Manager** (`windows`) | PowerShell con el script por stdin, API `PasswordVault` | Integrado al sistema | **Escrito pero no probado en Windows real**; por eso `auto` no lo elige: hay que pedirlo con `--backend windows`. No funciona en PowerShell 7 sin WinRT. |
+| **macOS Keychain** (`macos`) | `security -i` con el comando por stdin; el valor va como `b64:…` | Cifrado por el sistema, atado a la sesión del usuario | Cualquier proceso del mismo usuario que corra `security find-generic-password -s remand -w` lo lee **sin aviso** (el ítem lo creó `security`, que queda en su lista de acceso). Sólo probado con llavero simulado, no en un Mac real. |
+| **libsecret** (`libsecret`) | `secret-tool store` con el valor por stdin | GNOME Keyring / KWallet; se bloquea con la sesión | Con la sesión abierta, `secret-tool lookup` lo lee sin preguntar. Necesita D-Bus (no sirve en servidores sin sesión ni en la mayoría de CI). Sólo probado con llavero simulado. |
+| **Windows Credential Manager** (`windows`) | PowerShell con el script por stdin, API `PasswordVault` | Integrado al sistema | **Verificado a mano en Windows 11** (guardar, leer y quitar con `--backend windows`); `auto` igual **no lo elige**: hay que pedirlo con `--backend windows`. No funciona en PowerShell 7 sin WinRT. |
 | **Archivo cifrado** (`archivo`) | `boveda.json`: AES-256-GCM por entrada, IV aleatorio, nombre como AAD; llave maestra = scrypt(llave o frase, sal) | Funciona igual en todos lados y en CI; sin dependencias | Con **archivo de llave** (`llave`, 32 bytes al azar, `0600`), quien lea la llave y el archivo descifra: la protección es que esté fuera del repo, con permisos de usuario, y que el hook bloquee al agente. Con **frase** (`--frase`, scrypt N=2^17) la llave no está en disco, pero hay que escribirla en cada `remand run` (pide terminal). |
 
 En los llaveros, Remand guarda aparte sólo la lista de nombres (`indice.json`), porque
@@ -161,7 +161,8 @@ compartido; se puede cambiar más adelante detrás de la misma interfaz `Almacen
 - `boveda-almacen`: archivo cifrado (ida y vuelta, permisos 0600/0700, llave equivocada,
   manipulación AAD, llave fuera de la carpeta, frase), llavero simulado para `libsecret`,
   `macos` y `windows` (el valor nunca va en argv), selección `auto` y CLI con un
-  `secret-tool` falso en el `PATH`.
+  `secret-tool` falso en el `PATH`. El backend `windows` además se verificó a mano en
+  Windows 11 con PowerShell 5.1 (guardar, leer y quitar una credencial real).
 - `boveda-env`: lectura de `.env`, heurística, `importar` (reescritura exacta, conflictos
   todo-o-nada, respaldo y `deshacer`), resolución de referencias.
 - `boveda-redaccion`: redacción con cortes en todos los puntos, byte a byte, UTF-8 partido,

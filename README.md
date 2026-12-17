@@ -25,7 +25,7 @@ decisiones son reglas que se pueden leer y probar.
 
 ## Instalar en un minuto
 
-Necesitas Node.js 20 o más nuevo y git.
+Necesitas Node.js 22.12 o más nuevo y git.
 
 ```sh
 git clone https://github.com/Robbin360/Remand-mcp remand
@@ -58,7 +58,7 @@ Por eso hay cinco, de la más cercana al agente a la más lejana:
 | # | Capa | Qué hace | Estado |
 |---|---|---|---|
 | 1 | **Hook** dentro del agente | Lee cada comando como lo leería bash (comillas, `sh -c`, `eval`, scripts que se van a ejecutar) y decide por su efecto: "borrar el árbol de código", "descartar commits", "mandar un secreto por la red" | Claude Code, OpenCode, Cursor y Codex CLI |
-| 2 | **Sandbox** debajo del agente | El sistema operativo impide leer `~/.ssh`, escribir fuera del proyecto o hablar con hosts no permitidos, aunque el hook falle | Linux (`remand sandbox -- claude`); macOS sin probar |
+| 2 | **Sandbox** debajo del agente | El sistema operativo impide leer `~/.ssh`, escribir fuera del proyecto o hablar con hosts no permitidos, aunque el hook falle | Linux y macOS (`remand sandbox -- claude`); Windows nativo no soportado (usar WSL2) |
 | 3 | **Bóveda** de credenciales | Los secretos salen del `.env` (quedan referencias `remand://`) y se inyectan sólo en el proceso que los necesita (`remand run`) | Mínima: `remand boveda`, archivo cifrado o llavero del sistema |
 | 4 | **git y el remoto** | El motor bloquea `push --force`, `push --no-verify`, tocar `.git/hooks`; **git-guard** frena desde un hook `pre-push` lo que un agente intente contra `main`; para el servidor, ver [la guía de GitHub](docs/proteccion-ramas-github.md) | Local: sí. Servidor: guía manual |
 | 5 | **Deshacer** | Respaldo antes de borrar o pisar archivos, bases SQLite locales y trabajo de git; `remand deshacer <id>` lo restaura | Sí |
@@ -118,12 +118,17 @@ daños y ningún rodeo encontrado. El hook tarda unos 75 ms por acción en disco
   guía de GitHub explica cómo activarla a mano).
 - **La auditoría local la puede alterar alguien con tu usuario.** La cadena de hashes
   detecta ediciones; para que no se puedan borrar hace falta anclarla en un servidor.
-- **El sandbox necesita `bwrap` y `socat` en Linux.** Sin ellos, `remand sandbox` no
-  arranca (`remand doctor` lo avisa) y las demás capas siguen activas.
+- **El sandbox necesita `bwrap`, `socat` y `rg` en Linux, y `rg` en macOS.** Sin ellos,
+  `remand sandbox` no arranca (`remand doctor` lo avisa) y las demás capas siguen activas.
 - **Codex deja pasar si el hook se cae.** Un crash o timeout del hook en Codex no frena
   la acción (límite de Codex); en Cursor, Claude Code y OpenCode falla cerrado.
-- **Probado en Linux.** macOS y Windows sin pruebas reales de punta a punta en esta
-  versión.
+- **Dónde está probado.** La suite (unitarias, integración, banco de pruebas y arnés del
+  hook) corre en CI en Linux, macOS y Windows. Las pruebas de punta a punta con agentes
+  reales (Claude Code y OpenCode) fueron en Linux; Cursor sólo con eventos simulados y
+  Codex sin un turno con modelo. El sandbox se prueba en Linux y macOS en CI; WSL2 no
+  está probado y Windows nativo no está soportado. El llavero de Windows Credential
+  Manager se verificó a mano en Windows 11; macOS Keychain y libsecret sólo tienen
+  pruebas simuladas.
 
 ---
 

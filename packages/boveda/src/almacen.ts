@@ -72,8 +72,9 @@ export function leerConfig(dir: string): ConfigBoveda | null {
 /**
  * Elige el almacén para una bóveda nueva. `auto`: el llavero del sistema si
  * está y responde (prueba de ida y vuelta); si no, el archivo cifrado.
- * Windows Credential Manager sólo se usa si se pide (`--backend windows`):
- * está escrito pero no se probó en un Windows real.
+ * Windows Credential Manager sólo se usa si se pide (`--backend windows`): está
+ * verificado a mano en Windows 11, pero no se probó en CI y `auto` no lo elige
+ * (en Windows cae al archivo cifrado salvo que se pida).
  */
 export function elegirBackend(pedido: TipoBackend | 'auto', opciones: OpcionesBoveda = {}): { backend: TipoBackend; nota?: string } {
   if (pedido !== 'auto') return { backend: pedido };

@@ -25,13 +25,14 @@ se instala desde el repositorio con `npm run empaquetar`.
 - Los adaptadores de Cursor y Codex, la bóveda y el sandbox se cargan sólo cuando se
   usan: `remand pre` no los carga.
 
-### Capa 2: sandbox (Linux)
+### Capa 2: sandbox (Linux y macOS)
 
 - `remand sandbox -- <agente>` corre al agente dentro de un sandbox del sistema operativo
-  (`@anthropic-ai/sandbox-runtime` 0.0.83: bubblewrap, seccomp y proxy de red). Sin
-  acceso a `$HOME` ni a secretos conocidos, sin escritura fuera del proyecto ni sobre
-  `.env*`, `.git/hooks` o la config de los agentes, y red sólo hacia hosts
-  permitidos. Falla cerrado. macOS sin probar.
+  (`@anthropic-ai/sandbox-runtime` 0.0.83: bubblewrap, seccomp y proxy de red en Linux;
+  Seatbelt en macOS). Sin acceso a `$HOME` ni a secretos conocidos, sin escritura fuera
+  del proyecto ni sobre `.env*`, `.git/hooks` o la config de los agentes, y red sólo hacia
+  hosts permitidos. Falla cerrado. Suite en Linux y macOS en CI; WSL2 sin probar; Windows
+  nativo no soportado.
 - **Deshacer funciona dentro del sandbox (opción A, de fábrica):** `"remand": "escritura"`.
   Sólo `.remand/snapshots/` y `refs/remand/` quedan escribibles; el manifiesto de
   instalación y el `.gitignore` de `.remand/` siguen de sólo lectura, y el hook bloquea
@@ -75,7 +76,9 @@ se instala desde el repositorio con `npm run empaquetar`.
   config anterior), crea la política local y git-guard. Es idempotente.
 - `remand doctor` revisa cada capa con una prueba real del hook. `remand uninstall` lo
   quita todo y conserva la política, la auditoría y los respaldos.
-- `npm run empaquetar` arma `remand-0.6.0.tgz` (un solo archivo, sin publicar nada).
+- `npm run empaquetar` arma `remand-0.6.0.tgz` (un solo archivo con el CLI y
+  sandbox-runtime bundleados, sin dependencias de runtime, sin publicar nada).
+- Requiere Node.js 22.12 o más nuevo (lo exige sandbox-runtime).
 - Monorepo con npm workspaces (`packages/*`, paquetes `@remand/*`, todos privados).
 - Licencia Apache-2.0 en todos los paquetes; `NOTICE` con los créditos de terceros.
 

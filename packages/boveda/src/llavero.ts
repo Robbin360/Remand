@@ -8,7 +8,8 @@
  *   Linux     `secret-tool store` lee el valor por stdin (libsecret: GNOME
  *             Keyring, KWallet con el puente de Secret Service).
  *   Windows   PowerShell con el script por stdin y la API PasswordVault
- *             (Credential Manager, "credenciales web"). NO probado en Windows real.
+ *             (Credential Manager, "credenciales web"). Verificado a mano en
+ *             Windows 11 con PowerShell 5.1; no funciona en PowerShell 7 sin WinRT.
  *
  * Todas las entradas usan el servicio `remand` y la cuenta = nombre. Los
  * nombres se guardan aparte (`indice.json`, sin valores) porque listar el

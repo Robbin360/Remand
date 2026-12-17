@@ -1,11 +1,24 @@
 # Publicar Remand en npm
 
-El paquete que se publica es **`remand`**, un solo archivo (`dist/remand.js`) con el CLI
-bundleado. Los paquetes `@remand/*` del monorepo siguen privados.
+El paquete que se publica es **`remand`**, con el CLI y todas sus dependencias JS
+bundleadas en `dist/remand.js` (incluido `@anthropic-ai/sandbox-runtime` 0.0.83 con zod
+4.6.7). Los paquetes `@remand/*` del monorepo siguen privados. El tarball:
+
+- no declara `dependencies` ni `optionalDependencies` (instalar no baja nada de la red);
+- trae los binarios de sandbox en `dist/vendor/`: `seccomp/{x64,arm64}/apply-seccomp` y
+  `java-proxy-agent/srt-proxy-agent.jar` (no incluye `srt-win`, Windows nativo no está
+  soportado);
+- exige `engines.node >= 22.12.0` (lo que pide sandbox-runtime) y licencias de terceros
+  en `NOTICE`;
+- sale con `private: true` por defecto (`npm run empaquetar`): sólo `--publicar` lo
+  quita, agrega `publishConfig.provenance` y lo deja listo para publicar. Un tarball
+  público sigue necesitando `bwrap`, `socat` y `rg` en el sistema para el sandbox de
+  Linux, y `rg` en macOS; no van incluidos.
 
 El workflow `.github/workflows/publish.yml` corre los tests, arma el tarball con
 `--publicar` (sin `private: true` y con `publishConfig.provenance`) y lo publica con
-provenance. Se lanza a mano desde **Actions → publish → Run workflow**.
+provenance. Se lanza a mano desde **Actions → publish → Run workflow**; no se dispara
+con un push.
 
 ## Primera publicación (requiere token)
 

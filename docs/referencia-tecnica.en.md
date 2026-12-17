@@ -81,7 +81,7 @@ Every failure path denies: malformed JSON, empty stdin, evaluation deadline exce
 
 ### Install
 
-Requires Node.js 20+ (CI and the results below use Node 22).
+Requires Node.js 22.12+ (CI and the results below use Node 22; sandbox-runtime requires 22.12).
 
 ```bash
 git clone https://github.com/Robbin360/reins-mcp

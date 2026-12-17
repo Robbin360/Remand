@@ -13,8 +13,8 @@ Estado final de la versión 0.6.0 (rama `producto/v1`):
 | # | Capa | Dónde vive | Estado | Cómo se probó |
 |---|---|---|---|---|
 | 1 | Hook dentro del agente | el proceso del agente | **Existe** para Claude Code, OpenCode, Cursor y Codex CLI (+ puerta MCP opcional) | Claude Code y OpenCode: e2e con agentes reales. Codex: instalación verificada con `@openai/codex` 0.177.3, sin turno real (necesita modelo de pago). Cursor: sólo pruebas con eventos simulados (sin binario real) |
-| 2 | Sandbox debajo del agente | el sistema operativo | **Existe en Linux** (`remand sandbox -- <agente>`) | 18 pruebas de integración reales en Linux; macOS y WSL2 sin probar; Windows nativo no soportado |
-| 3 | Bóveda de credenciales | fuera del disco del proyecto | **Existe, mínima** (`remand boveda`, referencias `remand://`, `remand run`) | Unitarias e integración en Linux (archivo cifrado; llaveros de macOS/Windows sin probar en máquinas reales) |
+| 2 | Sandbox debajo del agente | el sistema operativo | **Existe en Linux y macOS** (`remand sandbox -- <agente>`) | Pruebas de integración reales en Linux y macOS en CI; WSL2 sin probar; Windows nativo no soportado |
+| 3 | Bóveda de credenciales | fuera del disco del proyecto | **Existe, mínima** (`remand boveda`, referencias `remand://`, `remand run`) | Unitarias e integración en la suite (archivo cifrado; llavero de Windows verificado a mano en Windows 11; llaveros de macOS/libsecret sólo con pruebas simuladas) |
 | 4 | Protección de git y del remoto | repo local + servidor git | **Local: existe** (motor + git-guard `pre-push`/`pre-commit`). **Servidor:** guía manual de GitHub | Unitarias e integración locales; Remand no toca la API de GitHub |
 | 5 | Deshacer | `.remand/` + `refs/remand/` | **Existe** (archivos, `.db` locales, git local) | Unitarias, integración y e2e |
 
@@ -150,7 +150,7 @@ cerrado (exit 2). `remand install` escribe el hook en `.claude/settings.json` co
 - No es un sandbox: un comando permitido (`npm test`) ejecuta código del repo con los
   permisos del usuario.
 
-## Capa 2 — Sandbox debajo del agente (existe en Linux)
+## Capa 2 — Sandbox debajo del agente (existe en Linux y macOS)
 
 **Qué hace.** `remand sandbox -- claude` (u `opencode`, o cualquier comando) lanza al
 agente debajo de un sandbox del sistema operativo. Aunque la capa 1 se equivoque o se
@@ -169,22 +169,23 @@ La config vive en `~/.remand/policies.json` (cubierta por el hash/la firma), nun
 proyecto. Antes de arrancar crea las carpetas que el agente escribe en su primer arranque
 (`~/.claude`, `~/.config/opencode`...) para que puedan montarse escribibles.
 
-**Medido.** 18 pruebas de integración reales en Linux (escritura dentro/fuera, secretos,
-red por proxy y saltándolo, `npm test` adentro, git commit en repo y worktree, escape por
-user namespace, falla cerrado; deshacer adentro con A en Claude Code y OpenCode, ataques
-directos a los respaldos bloqueados, y B preguntando/bloqueando) + 27 unitarias de la
-política. `opencode models` y
-`claude -p` arrancan adentro con el plugin/hook de Remand instalado.
+**Medido.** Pruebas de integración reales en Linux y macOS (escritura dentro/fuera,
+secretos, red por proxy y saltándolo, `npm test` adentro, git commit en repo y worktree,
+escape por user namespace, falla cerrado; deshacer adentro con A en Claude Code y
+OpenCode, ataques directos a los respaldos bloqueados, y B preguntando/bloqueando) + 27
+unitarias de la política. En Linux, `opencode models` y `claude -p` arrancan adentro con
+el plugin/hook de Remand instalado. La prueba de `REMAND_BWRAP` (falla cerrado sin
+bubblewrap) sólo aplica en Linux.
 
 **Límites** (detalle en `packages/sandbox/README.md`): la API del modelo recibe lo que el
 agente lee; el proxy filtra por host, no por contenido; con `git: "escritura"` se puede
 borrar `.git/objects`; las protecciones se fijan al arrancar; la auditoría de `~/.remand/
 audit` sigue siendo escribible; **con A (fábrica) los respaldos de deshacer los protege
 el hook, no el sistema operativo** (B los deja intocables, a cambio de que cada borrado
-pregunte o, en OpenCode, se bloquee); sin sockets Unix ni sandboxes anidados. macOS y
-WSL2 sin probar; Windows nativo no soportado.
+pregunte o, en OpenCode, se bloquee); sin sockets Unix ni sandboxes anidados. WSL2 sin
+probar; Windows nativo no soportado.
 
-**Qué falta.** Probar macOS; un modo "usuario aparte" para que auditoría y política no
+**Qué falta.** Probar WSL2; un modo "usuario aparte" para que auditoría y política no
 sean escribibles por el agente; respaldos de deshacer fuera del alcance del agente (otro
 usuario o un proceso aparte) para que A no dependa sólo del hook.
 
@@ -310,10 +311,11 @@ caso en que todo lo anterior dejó pasar algo que no debía.
 
 ## Qué sigue (orden propuesto)
 
-1. Probar la capa 2 en macOS. Más adelante, guardar los respaldos de deshacer fuera del
+1. Probar la capa 2 en WSL2. Más adelante, guardar los respaldos de deshacer fuera del
    alcance del agente (otro usuario o un proceso aparte), para que la opción A no dependa
    sólo del hook.
-2. Capa 3: probar los llaveros en macOS y Windows reales; que la capa 2 oculte `~/.remand/boveda` y el llavero al agente.
+2. Capa 3: probar los llaveros de macOS y libsecret en máquinas reales (el de Windows ya
+   se verificó a mano en Windows 11); que la capa 2 oculte `~/.remand/boveda` y el llavero al agente.
 3. Capa 4 remota: plantilla de hook `pre-receive` (la guía de ramas protegidas de GitHub ya existe).
 4. Separar el flujo de decisión de `packages/cli/src/bin/reins-hook.ts` (hoy vive en el
    binario) hacia `@remand/hook-claude`, para que otros adaptadores lo usen en proceso.

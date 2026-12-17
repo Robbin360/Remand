@@ -18,8 +18,9 @@ remand sandbox config mi.json      # guarda la sección "sandbox" en la polític
 ```
 
 Usa [`@anthropic-ai/sandbox-runtime`](https://github.com/anthropics/sandbox-runtime)
-(Apache-2.0, versión fija 0.0.83), el mismo motor que usa Claude Code para su sandbox:
-bubblewrap + seccomp + un proxy de red en Linux, Seatbelt en macOS.
+(Apache-2.0, versión fija 0.0.83, incluido en el bundle del CLI), el mismo motor que usa
+Claude Code para su sandbox: bubblewrap + seccomp + un proxy de red en Linux, Seatbelt en
+macOS.
 
 **Si el sandbox no se puede armar, el agente NO arranca** (falla cerrado). Nunca se corre
 "sin jaula" en silencio.
@@ -66,7 +67,7 @@ Una carpeta que no existe no se puede montar escribible. Por eso, al ejecutar (n
   `agent(s)/`, `command(s)/`, `mode(s)/`. El plugin de Remand vive en
   `~/.config/opencode/plugins/`, así que queda intocable.
 
-Probado en esta máquina (Linux): `opencode models` y `claude -p` arrancan dentro del
+Probado en CI (Linux y macOS): `opencode models` y `claude -p` arrancan dentro del
 sandbox, y escribir cualquiera de las rutas protegidas falla.
 
 `remand doctor` arma el sandbox de verdad (sin ejecutar nada) y dice si se puede usar
@@ -145,9 +146,9 @@ adentro, usa B.
 
 | Plataforma | Cómo | Estado |
 |---|---|---|
-| Linux (x86-64, arm64) | bubblewrap + seccomp + socat (proxy de red) + ripgrep | **Probado** en esta máquina: 18 pruebas de integración reales pasan |
+| Linux (x86-64, arm64) | bubblewrap + seccomp + socat (proxy de red) + ripgrep | **Probado** en CI (`ubuntu-latest`): 18 pruebas de integración reales pasan |
 | WSL2 | igual que Linux | Sin probar (debería andar igual; WSL1 no sirve) |
-| macOS | Seatbelt (`sandbox-exec`) vía sandbox-runtime | **Sin probar** con Remand |
+| macOS | Seatbelt (`sandbox-exec`) vía sandbox-runtime | **Probado** en CI (`macos-latest`): pruebas de integración reales pasan |
 | Windows nativo | — | **No soportado**: `remand sandbox` se niega y sugiere WSL2 |
 
 En Linux hacen falta `bwrap`, `socat` y `rg` en el `PATH`, y que el kernel permita
