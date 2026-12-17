@@ -202,7 +202,10 @@ test('política: $HOME oculto por defecto, con herramientas legibles y secretos 
   assert.ok(denyRead.includes(path.join(e.home, '.ssh')));
   assert.ok(denyRead.includes(path.join(e.home, '.config', 'gh')));
   assert.ok(allowRead.includes(path.join(e.home, '.nvm')));
-  assert.ok(allowRead.includes(e.proyecto) || p.srt.filesystem.allowWrite.includes(e.proyecto));
+  // En macOS (Seatbelt) leer y escribir son permisos distintos: lo escribible
+  // dentro de un denyRead (~) tiene que reaparecer en allowRead.
+  assert.ok(allowRead.includes(e.proyecto), 'el proyecto escribible dentro de ~ también se permite leer');
+  assert.ok(allowRead.includes(path.join(e.home, '.remand', 'audit')), 'audit escribible dentro de ~ también se lee');
   assert.ok(!allowRead.includes(path.join(e.home, '.ssh')));
   // ~/.remand se lee (política) pero sólo audit/ se escribe; la lectura no tapa la escritura
   assert.ok(p.srt.filesystem.allowWrite.includes(path.join(e.home, '.remand', 'audit')));

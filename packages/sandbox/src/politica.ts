@@ -200,7 +200,14 @@ export function generarPolitica(e: EntradaPolitica): PoliticaSandbox {
   // Una lectura permitida que contiene algo negado (`~/.remand` y `~/.remand/boveda`) se
   // reemplaza por sus hijos sin lo negado: así lo negado no depende del orden de montaje.
   const negadosFinos = unicos(noLeer).filter((n) => n !== home && n !== path.parse(n).root && !escribir.some((w) => dentroDe(w, n)));
-  const lecturas = expandirLecturas(expandirLecturas(unicos(leer), negadosFinos), escribir);
+  // En macOS (Seatbelt) leer y escribir son permisos distintos: un write root
+  // dentro de una zona con denyRead (el proyecto dentro de ~) necesita allowRead
+  // explícito o getcwd() y las lecturas del proyecto fallan con EPERM. En Linux
+  // el bind rw ya lo expone; incluirlo es redundante pero inocuo.
+  const lecturas = unicos([
+    ...expandirLecturas(expandirLecturas(unicos(leer), negadosFinos), escribir),
+    ...escribir.filter((r) => noLeer.some((n) => dentroDe(r, n))),
+  ]);
 
   // ---- red
   const hosts = unicos([
