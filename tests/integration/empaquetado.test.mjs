@@ -1,7 +1,6 @@
 // El tarball del CLI se instala con `npm install -g` en un prefijo temporal, sin
-// paquetes @remand/* publicados (van en el bundle), y `remand doctor` / `remand init`
-// corren. Su única dependencia es @anthropic-ai/sandbox-runtime (se baja de npm o de
-// la caché local: --prefer-offline).
+// dependencias de runtime: Remand, @remand/* y sandbox-runtime van en el bundle,
+// y los binarios de sandbox (apply-seccomp, agente Java) en dist/vendor.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -47,11 +46,24 @@ test('npm pack del CLI -> npm install -g en un prefijo temporal -> remand funcio
   // un host remoto y devuelve una lista vacía.
   const nombreTgz = path.basename(tgz);
   const lista = spawnSync('tar', ['-tzf', nombreTgz], { cwd: base, encoding: 'utf8' }).stdout.split(/\r?\n/).filter(Boolean).sort();
-  assert.deepEqual(lista, ['package/LICENSE', 'package/NOTICE', 'package/README.md', 'package/dist/remand-opencode.js', 'package/dist/remand.js', 'package/package.json']);
+  assert.deepEqual(lista, [
+    'package/LICENSE',
+    'package/NOTICE',
+    'package/README.md',
+    'package/dist/remand-opencode.js',
+    'package/dist/remand.js',
+    'package/dist/vendor/java-proxy-agent/srt-proxy-agent.jar',
+    'package/dist/vendor/seccomp/arm64/apply-seccomp',
+    'package/dist/vendor/seccomp/x64/apply-seccomp',
+    'package/package.json',
+  ]);
   const pkg = JSON.parse(spawnSync('tar', ['-xzOf', nombreTgz, 'package/package.json'], { cwd: base, encoding: 'utf8' }).stdout);
   assert.equal(pkg.private, true, 'no se puede publicar por accidente');
-  assert.deepEqual(Object.keys(pkg.dependencies ?? {}), ['@anthropic-ai/sandbox-runtime'], 'todo lo de Remand va en el bundle; sólo sandbox-runtime queda como dependencia');
-  assert.match(pkg.dependencies['@anthropic-ai/sandbox-runtime'], /^\d+\.\d+\.\d+$/, 'versión fija');
+  assert.deepEqual(Object.keys(pkg.dependencies ?? {}), [], 'sin dependencias de runtime: sandbox-runtime va en el bundle');
+  assert.equal(pkg.engines.node, '>=22.12.0', 'sandbox-runtime exige Node 22.12+');
+  // El bundle incluye sandbox-runtime y zod 4.6.7 (no el zod 3 vulnerable).
+  const bundle = spawnSync('tar', ['-xzOf', nombreTgz, 'package/dist/remand.js'], { cwd: base, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }).stdout;
+  assert.match(bundle, /SandboxManager/, 'sandbox-runtime va dentro del bundle');
 
   const prefijo = path.join(base, 'prefijo');
   const home = path.join(base, 'home');

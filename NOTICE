@@ -68,24 +68,73 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 -------------------------------------------------------------------------------
-3. anthropics/sandbox-runtime (@anthropic-ai/sandbox-runtime) — Apache License 2.0
-   https://github.com/anthropics/sandbox-runtime (npm 0.0.83)
+3. anthropics/sandbox-runtime (@anthropic-ai/sandbox-runtime 0.0.83) — Apache License 2.0
+   https://github.com/anthropics/sandbox-runtime
    Copyright 2025 Anthropic (author: Anthropic PBC). Licensed under the Apache
-   License, Version 2.0 (the
-   same text as this product's LICENSE file).
-   Used as a runtime DEPENDENCY (not copied, not bundled) by packages/sandbox: it
-   builds the OS sandbox (bubblewrap + seccomp + network proxy on Linux, Seatbelt
-   on macOS). Its LICENSE ships inside node_modules/@anthropic-ai/
-   sandbox-runtime/LICENSE; the package has no NOTICE file of its own.
-   Its own dependencies, installed with it (not bundled by Remand):
-     zod                       MIT           Copyright (c) 2025 Colin McDonnell
-     commander                 MIT           Copyright (c) 2011 TJ Holowaychuk
-     @pondwader/socks5-server  MIT           Copyright (c) 2024 PondWader
-     node-forge                BSD-3-Clause  Copyright (c) 2010, Digital Bazaar, Inc.
+   License, Version 2.0 (the same text as this product's LICENSE file, with the
+   copyright notice above in place of the appendix template).
+   BUNDLED into the CLI's dist/remand.js (imported through packages/sandbox): it
+   builds the OS sandbox
+   (bubblewrap + seccomp + network proxy on Linux, Seatbelt on macOS). Its helper
+   binaries ship in dist/vendor/ (seccomp/apply-seccomp and
+   java-proxy-agent/srt-proxy-agent.jar, both Apache-2.0). The package has no
+   NOTICE file of its own.
+   Its dependencies bundled with it into dist/remand.js (versions fixed by
+   package-lock.json):
+     zod 4.6.7                 MIT           Copyright (c) 2025 Colin McDonnell
+     @pondwader/socks5-server 1.0.10
+                               MIT           Copyright (c) 2024 PondWader
+     node-forge 1.4.4          BSD-3-Clause  Copyright (c) 2010, Digital Bazaar, Inc.
                                (dual BSD-3-Clause OR GPL-2.0; used under BSD-3-Clause)
-   Their full license texts ship in each package's LICENSE file under
-   node_modules/. On Linux it also calls, as external programs (not bundled by
-   Remand): bubblewrap (LGPL-2.0+), socat (GPL-2.0) and ripgrep (MIT/Unlicense).
+   commander (MIT) is declared by sandbox-runtime for its own CLI, but Remand only
+   imports the library entry point, so commander is NOT bundled. Its license is in
+   node_modules/commander/LICENSE when installed as a dependency of sandbox-runtime.
+   On Linux it also calls, as external programs (not bundled by Remand):
+   bubblewrap (LGPL-2.0+), socat (GPL-2.0) and ripgrep (MIT/Unlicense).
+
+   zod and @pondwader/socks5-server — MIT License
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+
+   node-forge — New BSD License (3-clause)
+
+   Redistribution and use in source and binary forms, with or without
+   modification, are permitted provided that the following conditions are met:
+       * Redistributions of source code must retain the above copyright
+         notice, this list of conditions and the following disclaimer.
+       * Redistributions in binary form must reproduce the above copyright
+         notice, this list of conditions and the following disclaimer in the
+         documentation and/or other materials provided with the distribution.
+       * Neither the name of Digital Bazaar, Inc. nor the
+         names of its contributors may be used to endorse or promote products
+         derived from this software without specific prior written permission.
+
+   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+   ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+   WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+   DISCLAIMED. IN NO EVENT SHALL DIGITAL BAZAAR BE LIABLE FOR ANY
+   DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+   (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+   LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+   ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+   (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+   SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 -------------------------------------------------------------------------------
 Acknowledgements — ideas only, no code copied
