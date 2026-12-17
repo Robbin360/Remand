@@ -43,9 +43,12 @@ test('npm pack del CLI -> npm install -g en un prefijo temporal -> remand funcio
   const tgz = path.join(base, `remand-${VERSION}.tgz`);
   assert.ok(fs.existsSync(tgz), 'el tarball se llama remand-<versión>.tgz');
 
-  const lista = spawnSync('tar', ['-tzf', tgz], { encoding: 'utf8' }).stdout.split(/\r?\n/).filter(Boolean).sort();
+  // `cwd` + nombre relativo: GNU tar (Git for Windows) interpreta "C:\..." como
+  // un host remoto y devuelve una lista vacía.
+  const nombreTgz = path.basename(tgz);
+  const lista = spawnSync('tar', ['-tzf', nombreTgz], { cwd: base, encoding: 'utf8' }).stdout.split(/\r?\n/).filter(Boolean).sort();
   assert.deepEqual(lista, ['package/LICENSE', 'package/NOTICE', 'package/README.md', 'package/dist/remand-opencode.js', 'package/dist/remand.js', 'package/package.json']);
-  const pkg = JSON.parse(spawnSync('tar', ['-xzOf', tgz, 'package/package.json'], { encoding: 'utf8' }).stdout);
+  const pkg = JSON.parse(spawnSync('tar', ['-xzOf', nombreTgz, 'package/package.json'], { cwd: base, encoding: 'utf8' }).stdout);
   assert.equal(pkg.private, true, 'no se puede publicar por accidente');
   assert.deepEqual(Object.keys(pkg.dependencies ?? {}), ['@anthropic-ai/sandbox-runtime'], 'todo lo de Remand va en el bundle; sólo sandbox-runtime queda como dependencia');
   assert.match(pkg.dependencies['@anthropic-ai/sandbox-runtime'], /^\d+\.\d+\.\d+$/, 'versión fija');
