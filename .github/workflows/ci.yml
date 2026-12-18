@@ -198,7 +198,13 @@ jobs:
           node packages/cli/build/bin/reins-hook.js sandbox instalar > diagnostico.log 2>&1
           echo "--- sandbox verificar ---" >> diagnostico.log
           node packages/cli/build/bin/reins-hook.js sandbox verificar >> diagnostico.log 2>&1
-          echo "--- fin (exit $?) ---" >> diagnostico.log
+          echo "--- fin verificar (exit $?) ---" >> diagnostico.log
+          SRT_WIN="$(node --input-type=module -e "const m = await import('@anthropic-ai/sandbox-runtime'); console.log(m.VENDORED_SRT_WIN_EXE)")"
+          echo "--- srt-win user status ($SRT_WIN) ---" >> diagnostico.log
+          "$SRT_WIN" --srt-win user status >> diagnostico.log 2>&1
+          echo "--- srt-win wfp status ---" >> diagnostico.log
+          "$SRT_WIN" --srt-win wfp status >> diagnostico.log 2>&1
+          echo "--- fin ---" >> diagnostico.log
           cat diagnostico.log
           exit 0
 
@@ -208,10 +214,11 @@ jobs:
         run: |
           set -euo pipefail
           [ -f diagnostico.log ] || : > diagnostico.log
+          # *.log está en .gitignore: -f evita que `git add` falle y tape el diagnóstico.
           git config user.name "remand-ci"
           git config user.email "ci@remand.local"
           git checkout -B ci-diagnostico/srt-win
-          git add diagnostico.log
+          git add -f diagnostico.log
           git commit --allow-empty -m "diagnóstico srt-win ${GITHUB_SHA}"
           git push --force origin ci-diagnostico/srt-win
 
