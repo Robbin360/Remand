@@ -7,7 +7,31 @@
   "engines": {
     "node": ">=22.12.0"
   },
-  "description": "Remand: capa de seguridad para agentes de código (monorepo local).",
+  "description": "Local guardrails for coding agents: policy, sandbox and undo.",
+  "keywords": [
+    "ai-agent-security",
+    "agent-guardrails",
+    "agent-sandbox",
+    "coding-agent",
+    "claude-code",
+    "codex-cli",
+    "cursor",
+    "opencode",
+    "destructive-command-guard",
+    "policy-engine",
+    "audit-log",
+    "undo",
+    "bubblewrap",
+    "seatbelt"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Robbin360/remand.git"
+  },
+  "homepage": "https://github.com/Robbin360/remand#readme",
+  "bugs": {
+    "url": "https://github.com/Robbin360/remand/issues"
+  },
   "workspaces": [
     "packages/motor",
     "packages/deshacer",

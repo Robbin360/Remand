@@ -127,7 +127,27 @@ test('empaquetado --publicar: tarball publicable con provenance y metadatos npm'
   const pkg = JSON.parse(spawnSync('tar', ['-xzOf', nombreTgz, 'package/package.json'], { cwd: base, encoding: 'utf8' }).stdout);
   assert.equal(pkg.private, undefined, 'sin private: npm publish no lo rechaza');
   assert.deepEqual(pkg.publishConfig, { access: 'public', provenance: true });
-  assert.equal(pkg.repository.url, 'git+https://github.com/Robbin360/Remand-mcp.git');
-  assert.ok(pkg.keywords.includes('claude-code'));
+  assert.equal(pkg.name, 'remand');
+  assert.equal(pkg.description, 'Local guardrails for coding agents: policy, sandbox and undo.');
+  assert.deepEqual(pkg.keywords, [
+    'ai-agent-security',
+    'agent-guardrails',
+    'agent-sandbox',
+    'coding-agent',
+    'claude-code',
+    'codex-cli',
+    'cursor',
+    'opencode',
+    'destructive-command-guard',
+    'policy-engine',
+    'audit-log',
+    'undo',
+    'bubblewrap',
+    'seatbelt',
+  ]);
+  assert.deepEqual(pkg.bin, { remand: 'dist/remand.js' });
+  assert.equal(pkg.repository.url, 'git+https://github.com/Robbin360/remand.git');
+  assert.equal(pkg.homepage, 'https://github.com/Robbin360/remand#readme');
+  assert.deepEqual(pkg.bugs, { url: 'https://github.com/Robbin360/remand/issues' });
   assert.match(pack.stdout, /npm publish .* --provenance --access public/);
 });

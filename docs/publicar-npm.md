@@ -52,7 +52,7 @@ npm audit signatures            # en un proyecto que tenga remand instalado
 
 1. En npmjs.com, dentro del paquete `remand`: **Settings → Trusted publishing**.
    - Provider: GitHub Actions
-   - Repository: `Robbin360/Remand-mcp`
+   - Repository: `Robbin360/remand`
    - Workflow: `publish.yml`
    - Environment: `npm`
 2. En GitHub, borra el secret `NPM_TOKEN` cuando ya no lo necesites.
@@ -68,7 +68,7 @@ provenance. Requiere `permissions.id-token: write` (ya está en el workflow) y n
   subir la versión, hay que subir la versión (patch) y volver a intentar.
 - Si el tarball sale con `private: true`, se empaquetó sin `--publicar`.
 - Si npm rechaza la provenance, revisa que `repository.url` del paquete sea
-  `git+https://github.com/Robbin360/Remand-mcp.git` y que el workflow tenga
+  `git+https://github.com/Robbin360/remand.git` y que el workflow tenga
   `id-token: write`.
 - Para una beta: usa el dist-tag `next` (`npm install -g remand@next`).
 - Para retirar una versión: `npm deprecate remand@0.6.0 "mensaje"` (no borra el
