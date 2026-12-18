@@ -204,6 +204,9 @@ jobs:
           "$SRT_WIN" --srt-win user status >> diagnostico.log 2>&1
           echo "--- srt-win wfp status ---" >> diagnostico.log
           "$SRT_WIN" --srt-win wfp status >> diagnostico.log 2>&1
+          echo "--- integración sandbox-windows ---" >> diagnostico.log
+          node --test tests/integration/sandbox-windows.test.mjs tests/integration/boveda-sandbox-llavero.test.mjs >> diagnostico.log 2>&1
+          echo "--- fin integración (exit $?) ---" >> diagnostico.log
           echo "--- fin ---" >> diagnostico.log
           cat diagnostico.log
           exit 0
