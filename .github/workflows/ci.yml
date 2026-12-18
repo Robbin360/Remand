@@ -132,7 +132,9 @@ jobs:
           set -euo pipefail
           {
             echo "### ${{ matrix.os }} node ${{ matrix.node }} ${GITHUB_SHA}"
-            tail -c 30000 unit-security-tests.log 2>/dev/null || echo '(sin unit-security-tests.log)'
+            grep -B2 -A30 '^not ok' unit-security-tests.log 2>/dev/null | head -c 60000 || echo '(sin fallos en el log)'
+            echo '### resumen'
+            grep -E '^# (tests|pass|fail|skipped)' unit-security-tests.log 2>/dev/null || true
           } > fallo.log
           git config user.name "remand-ci"
           git config user.email "ci@remand.local"
