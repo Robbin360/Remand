@@ -13,6 +13,10 @@ import { ErrorBoveda } from './util.js';
 
 const ESPERA_MS = 5_000;
 const CADUCO_MS = 30_000;
+// En Windows, bajo Defender y con varios procesos a la vez, mkdir puede fallar con
+// EPERM transitorio (el directorio ya existe o el manejador está en uso); no es una
+// competencia que deba reventar: se reintenta dentro de la misma ventana de espera.
+const REINTENTABLES = new Set(['EEXIST', 'EPERM', 'EACCES', 'EBUSY']);
 
 function dormir(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -26,7 +30,7 @@ export function conLock<T>(rutaLock: string, fn: () => T): T {
       fs.mkdirSync(rutaLock, { mode: 0o700 });
       break;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      if (!REINTENTABLES.has((error as NodeJS.ErrnoException).code ?? '')) throw error;
       try {
         const stat = fs.statSync(rutaLock);
         if (Date.now() - stat.mtimeMs > CADUCO_MS) {

@@ -101,9 +101,9 @@ jobs:
           if [ "$RUNNER_OS" = "Linux" ]; then
             sudo apt-get update -qq
             sudo apt-get install -y -qq libsecret-tools gnome-keyring dbus-x11
-            dbus-run-session -- bash -c 'eval "$(printf "\n" | gnome-keyring-daemon --unlock)"; eval "$(printf "\n" | gnome-keyring-daemon --start --components=secrets)"; node --test tests/integration/boveda-llavero-real.test.mjs tests/integration/boveda-sandbox-llavero.test.mjs'
+            dbus-run-session -- bash -c 'eval "$(printf "\n" | gnome-keyring-daemon --unlock)"; eval "$(printf "\n" | gnome-keyring-daemon --start --components=secrets)"; node --test tests/integration/boveda-llavero-real.test.mjs tests/integration/boveda-sandbox-llavero.test.mjs' 2>&1 | tee vault.log
           else
-            node --test tests/integration/boveda-llavero-real.test.mjs tests/integration/boveda-sandbox-llavero.test.mjs
+            node --test tests/integration/boveda-llavero-real.test.mjs tests/integration/boveda-sandbox-llavero.test.mjs 2>&1 | tee vault.log
           fi
 
       - name: Bench report
@@ -135,6 +135,8 @@ jobs:
             grep -B2 -A30 '^not ok' unit-security-tests.log 2>/dev/null | head -c 60000 || echo '(sin fallos en el log)'
             echo '### resumen'
             grep -E '^# (tests|pass|fail|skipped)' unit-security-tests.log 2>/dev/null || true
+            echo '### vault'
+            tail -c 20000 vault.log 2>/dev/null || echo '(sin vault.log)'
           } > fallo.log
           git config user.name "remand-ci"
           git config user.email "ci@remand.local"
