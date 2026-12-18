@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { abrirBoveda, iniciarBoveda, tieneComando } from '../../packages/boveda/build/index.js';
+import { avisoSkipEnCI } from '../helpers/aviso-ci.mjs';
 
 const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
 const backend = process.platform === 'darwin' ? 'macos' : process.platform === 'linux' ? 'libsecret' : process.platform === 'win32' ? 'windows' : null;
@@ -56,6 +57,9 @@ const opciones = {
           ? false
           : `sandbox no disponible: ${(verificacion.stdout + verificacion.stderr).trim().replace(/\s+/g, ' ')}`,
 };
+// Con las tres plataformas de CI existe un backend; cualquier salto aquí es del
+// entorno (llavero que no responde o sandbox que no arma) y debe verse en CI.
+avisoSkipEnCI(backend ? opciones.skip : false);
 
 const nombre = `REMAND_SANDBOX_${process.pid}`;
 const valor = `secreto-sandbox-${Date.now()}`;

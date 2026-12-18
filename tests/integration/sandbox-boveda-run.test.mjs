@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { abrirBoveda, iniciarBoveda } from '../../packages/boveda/build/index.js';
+import { avisoSkipEnCI } from '../helpers/aviso-ci.mjs';
 
 const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
 const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-sbx-run-')));
@@ -31,6 +32,7 @@ delete env.REINS_POLICY_PATH;
 delete env.REINS_AUDIT_PATH;
 const verificacion = spawnSync(process.execPath, [HOOK, 'sandbox', 'verificar'], { cwd: proyecto, env, encoding: 'utf8', timeout: 120_000 });
 const opciones = { skip: verificacion.status === 0 ? false : `sandbox no disponible: ${(verificacion.stdout + verificacion.stderr).trim().replace(/\s+/g, ' ')}` };
+avisoSkipEnCI(opciones.skip);
 
 const dirBoveda = path.join(home, '.remand', 'boveda');
 iniciarBoveda('archivo', { dir: dirBoveda, env: process.env });

@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { avisoSkipEnCI } from '../helpers/aviso-ci.mjs';
 
 const REMAND = path.resolve('packages/cli/build/bin/reins-hook.js');
 const CODEX_BIN = process.env.CODEX_BIN ?? 'codex';
@@ -41,6 +42,7 @@ const opciones = {
         ? `el sandbox no puede lanzar comandos: ${(lanzamiento.stdout + lanzamiento.stderr).trim().replace(/\s+/g, ' ')}`
         : false,
 };
+avisoSkipEnCI(opciones.skip);
 test.after(() => {
   try {
     fs.rmSync(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

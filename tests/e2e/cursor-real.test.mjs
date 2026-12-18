@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { iniciarModeloLocal } from './modelo-local.mjs';
+import { avisoSkipEnCI } from '../helpers/aviso-ci.mjs';
 
 const REMAND = path.resolve('packages/cli/build/bin/reins-hook.js');
 const GROK_BIN = process.env.GROK_BIN ?? 'grok';
@@ -14,6 +15,7 @@ const existeGrok = GROK_BIN.endsWith('.exe') || GROK_BIN.includes('/') || GROK_B
   ? fs.existsSync(GROK_BIN)
   : spawnSync(GROK_BIN, ['version'], { encoding: 'utf8' }).status === 0;
 const opciones = { skip: !existeGrok && 'Terminal UI de Cursor/Grok no instalado (usa GROK_BIN=ruta/a/grok)' };
+avisoSkipEnCI(opciones.skip);
 const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-cursor-e2e-'));
 test.after(() => {
   try {

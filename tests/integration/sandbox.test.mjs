@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { avisoSkipEnCI } from '../helpers/aviso-ci.mjs';
 
 const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
 const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-sbx-int-')));
@@ -69,6 +70,9 @@ const MOTIVO = process.platform === 'win32'
   : verificacion.status === 0
     ? false
     : `el sandbox no se puede armar en esta máquina: ${(verificacion.stdout + verificacion.stderr).trim().replace(/\s+/g, ' ')}`;
+// En CI el salto por entorno no puede ser silencioso (el win32 es por diseño: la
+// suite POSIX no aplica y el backend nativo tiene su propia prueba).
+avisoSkipEnCI(process.platform === 'win32' ? false : MOTIVO);
 const opciones = { skip: MOTIVO };
 
 test('sandbox: escribir dentro del proyecto funciona; afuera, falla', opciones, () => {
@@ -125,6 +129,9 @@ test('sandbox: red a un host no permitido falla (por el proxy y saltándolo)', o
 // La red real de la máquina puede no estar: este caso sólo corre si el registro de npm
 // responde desde afuera del sandbox.
 const hayRed = spawnSync('curl', ['-sS', '-m', '8', '-o', '/dev/null', 'https://registry.npmjs.org/'], { encoding: 'utf8' }).status === 0;
+if (process.platform !== 'win32' && MOTIVO === false && !hayRed) {
+  avisoSkipEnCI('esta máquina no llega a registry.npmjs.org: salta el caso del host permitido');
+}
 test('sandbox: un host permitido (registro de npm) sí responde', { skip: MOTIVO || (!hayRed && 'esta máquina no llega a registry.npmjs.org') }, () => {
   const r = sandbox([], 'curl -sS -m 15 -o /dev/null -w "%{http_code}" https://registry.npmjs.org/');
   assert.equal(r.status, 0, r.stderr);

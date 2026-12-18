@@ -38,6 +38,17 @@ jobs:
       - name: Install
         run: npm ci
 
+      # La suite POSIX de sandbox necesita bwrap/socat/rg y un runner que permita
+      # userns sin privilegio (Ubuntu 24.04 los restringe vía AppArmor: bwrap falla
+      # con "apply-seccomp ... Permission denied"). Sin esto, esa suite se salta en
+      # CI y el job queda verde sin probar la capa 2.
+      - name: Linux sandbox dependencies
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ripgrep socat bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
       # npm test = build + tests unit/integration + bench (bench/bench.test.mjs)
       - name: Tests (unit, integration, bench)
         shell: bash

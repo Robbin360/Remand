@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { iniciarModeloLocal } from './modelo-local.mjs';
+import { avisoSkipEnCI } from '../helpers/aviso-ci.mjs';
 
 const REMAND = path.resolve('packages/cli/build/bin/reins-hook.js');
 const CODEX_BIN = process.env.CODEX_BIN ?? 'codex';
@@ -15,6 +16,7 @@ const existeCodex = CODEX_BIN.endsWith('.js')
   ? fs.existsSync(CODEX_BIN)
   : spawnSync(CODEX_BIN, ['--version'], { encoding: 'utf8' }).status === 0;
 const opciones = { skip: !existeCodex && 'Codex CLI no está instalado (usa CODEX_BIN=ruta/al/codex o instala @openai/codex)' };
+avisoSkipEnCI(opciones.skip);
 const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-codex-e2e-'));
 test.after(() => {
   try {

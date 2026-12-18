@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { avisoSkipEnCI } from '../helpers/aviso-ci.mjs';
 
 const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
 const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-sbx-win-')));
@@ -35,6 +36,9 @@ const opciones = {
       ? false
       : `el sandbox nativo no está instalado/configurado: ${(verificacion.stdout + verificacion.stderr).trim().replace(/\s+/g, ' ')}`,
 };
+// En Windows el sandbox se instala y verifica antes de este paso: si aun así se
+// salta, es una regresión del entorno y debe verse en el resumen del job.
+avisoSkipEnCI(process.platform === 'win32' && verificacion.status !== 0 ? opciones.skip : false);
 
 const sandbox = (script, args = []) => spawnSync(process.execPath, [HOOK, 'sandbox', ...args, '--', process.execPath, '-e', script], {
   cwd: proyecto, env: ENV, encoding: 'utf8', timeout: 120_000,
