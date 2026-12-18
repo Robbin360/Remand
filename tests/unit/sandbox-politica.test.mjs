@@ -217,7 +217,14 @@ test('política: hogar "lista-negra" deja $HOME visible salvo los secretos', () 
   const p = politica(e, { config });
   assert.ok(!p.srt.filesystem.denyRead.includes(e.home));
   assert.ok(p.srt.filesystem.denyRead.includes(path.join(e.home, '.ssh')));
-  assert.deepEqual(p.srt.filesystem.allowRead, []);
+  // En Windows el proyecto se añade explícito a allowRead (PowerShell dentro del
+  // sandbox necesita el cwd legible aunque $HOME esté visible); en el resto nada.
+  if (process.platform === 'win32') {
+    assert.equal(p.srt.filesystem.allowRead.length, 1);
+    assert.equal(path.basename(p.srt.filesystem.allowRead[0]), 'proj');
+  } else {
+    assert.deepEqual(p.srt.filesystem.allowRead, []);
+  }
 });
 
 test('política: red por agente, registros, extras, denegados y host de *_BASE_URL', () => {
