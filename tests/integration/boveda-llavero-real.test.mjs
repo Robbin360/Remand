@@ -22,7 +22,7 @@ const programa = backend === 'macos' ? 'security' : backend === 'libsecret' ? 's
 // arrancar el daemon de D-Bus: secret-tool existe pero el primer store falla. Se
 // espera readiness antes de decidir disponibilidad (medido en CI: la primera
 // escritura contra un daemon recién arrancado fallaba).
-function secretToolListo(): boolean {
+function secretToolListo() {
   for (let i = 0; i < 40; i++) {
     if (spawnSync('secret-tool', ['search', '--all', 'service', '__remand_readiness__'], { encoding: 'utf8', timeout: 5_000 }).status === 0) return true;
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
