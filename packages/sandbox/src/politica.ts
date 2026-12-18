@@ -183,8 +183,14 @@ export function generarPolitica(e: EntradaPolitica): PoliticaSandbox {
       // El ejecutable que la persona lanzó necesita poder leerse. Si vive en $HOME se
       // abre la raíz de su gestor (`.nvm`, `.local`, ...); si está fuera (Node de CI,
       // Program Files), se abre sólo su carpeta exacta.
-      if (dentroDe(bin, home)) leer.push(raizInstalacionBinario(bin, home));
-      else {
+      if (dentroDe(bin, home)) {
+        // Si la raíz del gestor contiene una tienda de credenciales (`.cargo`...), en
+        // Windows no se puede abrir entera (srt-win la excluye): se abre la carpeta
+        // exacta del ejecutable, que no contiene nada negado.
+        const raiz = raizInstalacionBinario(bin, home);
+        const conCredencial = SECRETOS_HOGAR.map(enHogar).some((s) => s !== raiz && dentroDe(s, raiz));
+        leer.push(conCredencial ? path.dirname(bin) : raiz);
+      } else {
         const dir = path.dirname(bin);
         // Las rutas del sistema ya son legibles; pedir ACL sobre System32 falla.
         if (!esRutaSistema(dir)) leer.push(dir);
@@ -193,6 +199,21 @@ export function generarPolitica(e: EntradaPolitica): PoliticaSandbox {
     for (const ruta of e.rutasInstalacion ?? []) {
       const r = real(ruta);
       if (dentroDe(r, home)) leer.push(r);
+    }
+  }
+  // Windows: el perfil de srt-win excluye de lectura las tiendas de credenciales SIN
+  // mirar si existen; una allowRead que las contenga rechaza la sesión entera. Se
+  // descarta la raíz padre que contenga una de ellas (los hijos seguros, como
+  // `.cargo/bin`, ya están enumerados aparte). Los tokens propios de Remand no son
+  // tiendas de credenciales del perfil: `~/.remand` sigue siendo legible.
+  if ((e.plataforma ?? process.platform) === 'win32') {
+    const tiendas = SECRETOS_HOGAR.map(enHogar).filter((s) => !s.startsWith(remandHome + path.sep));
+    for (let i = leer.length - 1; i >= 0; i--) {
+      const r = leer[i]!;
+      if (tiendas.some((s) => r === s || dentroDe(s, r))) {
+        leer.splice(i, 1);
+        avisos.push(`hogar oculto: ${r} contiene una credencial conocida y no se abre entero en Windows`);
+      }
     }
   }
   noLeer.push(...SECRETOS_HOGAR.map(enHogar).filter(existe));

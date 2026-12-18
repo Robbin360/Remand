@@ -223,8 +223,10 @@ export function detectarAgente(comando: string[]): Agente {
 export const HERRAMIENTAS_HOGAR = [
   '.nvm', '.fnm', '.volta', '.asdf', '.mise', '.local/share/mise', '.bun', '.deno',
   '.npm', '.cache', '.yarn', '.local/share/pnpm', '.pnpm-store',
-  '.cargo', '.rustup', '.pyenv', '.rbenv', '.local/bin', '.local/lib', '.local/share/uv',
-  'go', '.gitconfig', '.config/git', '.gitignore_global',
+  // `.cargo` y `.config/git` NO enteros: dentro viven `credentials`, que en Windows el
+  // perfil de srt-win excluye de lectura; conceder el padre choca con esa exclusión.
+  '.cargo/bin', '.rustup', '.pyenv', '.rbenv', '.local/bin', '.local/lib', '.local/share/uv',
+  'go', '.gitconfig', '.config/git/config', '.gitignore_global',
 ];
 
 /** Cachés de `$HOME` que se pueden escribir (instalar paquetes, compilar). */
