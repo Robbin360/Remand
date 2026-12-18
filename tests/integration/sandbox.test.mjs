@@ -55,8 +55,14 @@ function sandbox(args, script, { cwd = proyecto, env = {} } = {}) {
   });
 }
 
-const verificacion = spawnSync(process.execPath, [HOOK, 'sandbox', 'verificar'], { cwd: proyecto, env: ENV, encoding: 'utf8', timeout: 60_000 });
-const MOTIVO = verificacion.status === 0 ? false : `el sandbox no se puede armar en esta máquina: ${(verificacion.stdout + verificacion.stderr).trim().replace(/\s+/g, ' ')}`;
+const verificacion = process.platform === 'win32'
+  ? { status: 0, stdout: '', stderr: '' }
+  : spawnSync(process.execPath, [HOOK, 'sandbox', 'verificar'], { cwd: proyecto, env: ENV, encoding: 'utf8', timeout: 60_000 });
+const MOTIVO = process.platform === 'win32'
+  ? 'suite POSIX (sh/bwrap); el backend nativo de Windows tiene su propia prueba'
+  : verificacion.status === 0
+    ? false
+    : `el sandbox no se puede armar en esta máquina: ${(verificacion.stdout + verificacion.stderr).trim().replace(/\s+/g, ' ')}`;
 const opciones = { skip: MOTIVO };
 
 test('sandbox: escribir dentro del proyecto funciona; afuera, falla', opciones, () => {
