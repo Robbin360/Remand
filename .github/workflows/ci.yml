@@ -46,11 +46,12 @@ jobs:
         run: |
           set -euo pipefail
           keychain="$RUNNER_TEMP/remand-ci.keychain-db"
-          security create-keychain -p "" "$keychain"
+          security delete-keychain "$keychain" 2>/dev/null || true
+          security create-keychain -p "remand-ci" "$keychain"
           security set-keychain-settings -lut 0 "$keychain"
-          security unlock-keychain -p "" "$keychain"
-          security list-keychains -s "$keychain"
-          security default-keychain -s "$keychain"
+          security unlock-keychain -p "remand-ci" "$keychain"
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+          security default-keychain -d user -s "$keychain"
 
       # npm test = build + tests unit/integration + bench (bench/bench.test.mjs)
       - name: Tests (unit, integration, bench)
@@ -60,14 +61,22 @@ jobs:
           npm test 2>&1 | tee unit-security-tests.log
 
       # Sandbox nativo de Windows (srt-win). La instalación es una vez por runner y
-      # pide UAC; en GitHub Actions el proceso ya está elevado.
-      - name: Windows native sandbox
+      # pide UAC; en GitHub Actions el proceso ya está elevado. Separado en pasos para
+      # que una falla quede identificada en las anotaciones públicas.
+      - name: Install Windows native sandbox
         if: matrix.os == 'windows-latest' && matrix.node == 22
         shell: bash
-        run: |
-          set -euo pipefail
-          node packages/cli/build/bin/reins-hook.js sandbox instalar
-          node --test tests/integration/sandbox-windows.test.mjs tests/integration/boveda-sandbox-llavero.test.mjs
+        run: node packages/cli/build/bin/reins-hook.js sandbox instalar
+
+      - name: Verify Windows native sandbox
+        if: matrix.os == 'windows-latest' && matrix.node == 22
+        shell: bash
+        run: node packages/cli/build/bin/reins-hook.js sandbox verificar
+
+      - name: Test Windows native sandbox
+        if: matrix.os == 'windows-latest' && matrix.node == 22
+        shell: bash
+        run: node --test tests/integration/sandbox-windows.test.mjs tests/integration/boveda-sandbox-llavero.test.mjs
 
       # Llavero REAL del sistema operativo, no simulado. En Linux se crea una sesión
       # privada de D-Bus y un keyring vacío (printf '\n' es necesario para crearlo).

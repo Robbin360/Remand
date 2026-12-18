@@ -50,7 +50,9 @@ se instala desde el repositorio con `npm run empaquetar`.
   sandbox, incluso con el hook roto.
 - **Windows nativo experimental:** `remand sandbox instalar` (UAC, una vez por máquina),
   `remand sandbox verificar`, `remand sandbox desinstalar`; el tarball incluye
-  `srt-win` x64/arm64. WSL2 sigue siendo la opción recomendada.
+  `srt-win` x64/arm64. El entorno del agente viaja por un envoltorio mínimo en el
+  temporal de la sesión porque srt-win sólo reenvía PATH/proxies. WSL2 sigue siendo la
+  opción recomendada.
 - `remand doctor` muestra el modo: `copias de deshacer: activadas (A)` o
   `copias de deshacer: solo lectura (B)`.
 

@@ -155,8 +155,13 @@ respaldo, no si el agente puede tocar uno.
 
 En Linux hacen falta `bwrap`, `socat` y `rg` en el `PATH`, y que el kernel permita
 crear *user namespaces*. En Windows, `remand sandbox instalar` crea el usuario de sandbox
-y los filtros WFP (un aviso de UAC); `remand sandbox desinstalar` los quita.
-`remand sandbox verificar` dice exactamente qué falta.
+y los filtros WFP (un aviso de UAC); `remand sandbox desinstalar` los quita. La
+instalación por defecto concede lectura de las herramientas del perfil al usuario de
+sandbox; `remand sandbox instalar --sin-perfil` es más privado, pero las herramientas
+instaladas en el perfil (nvm/fnm, winget/Scoop por usuario) dejan de ser legibles salvo
+que se agreguen en `archivos.leer`. El ejecutable lanzado con `remand sandbox -- ...`
+siempre se concede a sí mismo, dentro o fuera del perfil. `remand sandbox verificar`
+dice exactamente qué falta.
 
 ---
 

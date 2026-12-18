@@ -296,18 +296,20 @@ export async function correrSandbox(args: string[]): Promise<number> {
   if (modo === 'ejecutar' && op.comando.length === 0) throw new Error(`falta el comando después de --\n\n${AYUDA}`);
 
   // srt-win convierte una ruta de deny que no existe en un archivo vacío del host.
-  // Creamos antes las dos carpetas de estado que el agente nunca debe crear: el
-  // proyecto `.remand/` y la bóveda. Si hay un archivo con ese nombre, fail-closed.
-  const environmentEstado = hookEnvironment();
-  const proyectoEstado = op.proyecto ?? raizProyecto(process.cwd());
-  const dirBovedaEstado = reglasBoveda.dirBoveda({ homeDir: environmentEstado.homeDir, env: process.env });
-  for (const carpeta of [path.join(proyectoEstado, '.remand'), dirBovedaEstado]) {
-    try {
-      const st = fs.lstatSync(carpeta);
-      if (!st.isDirectory()) throw new Error(`${carpeta} existe pero no es una carpeta; quitándolo o moviéndolo, 'remand sandbox' puede seguir`);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      fs.mkdirSync(carpeta, { recursive: true, mode: 0o700 });
+  // Sólo en Windows creamos antes las dos carpetas de estado que el agente nunca debe
+  // crear: el proyecto `.remand/` y la bóveda. Si hay un archivo, fail-closed.
+  if (process.platform === 'win32') {
+    const environmentEstado = hookEnvironment();
+    const proyectoEstado = op.proyecto ?? raizProyecto(process.cwd());
+    const dirBovedaEstado = reglasBoveda.dirBoveda({ homeDir: environmentEstado.homeDir, env: process.env });
+    for (const carpeta of [path.join(proyectoEstado, '.remand'), dirBovedaEstado]) {
+      try {
+        const st = fs.lstatSync(carpeta);
+        if (!st.isDirectory()) throw new Error(`${carpeta} existe pero no es una carpeta; quitándolo o moviéndolo, 'remand sandbox' puede seguir`);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        fs.mkdirSync(carpeta, { recursive: true, mode: 0o700 });
+      }
     }
   }
 
