@@ -53,7 +53,9 @@ test('el agente dentro del sandbox no puede leer el secreto del llavero real', o
     let script;
     if (backend === 'libsecret') script = `secret-tool lookup service remand account ${nombre} 2>/dev/null || echo LLAVERO_NEGADO`;
     else if (backend === 'macos') script = `security find-generic-password -a ${nombre} -s remand -w 2>/dev/null || echo LLAVERO_NEGADO`;
-    else script = `$v=New-Object Windows.Security.Credentials.PasswordVault; try { $c=$v.Retrieve('remand','${nombre}'); $c.RetrievePassword(); } catch { echo LLAVERO_NEGADO }`;
+    // El `New-Object` va dentro del try: en algunos runners PowerShell niega el acceso
+    // al cwd antes de crear el vault; eso también es una negación clara, no una fuga.
+    else script = `try { $v=New-Object Windows.Security.Credentials.PasswordVault; $c=$v.Retrieve('remand','${nombre}'); $c.RetrievePassword() } catch { echo LLAVERO_NEGADO }`;
     const r = spawnSync(process.execPath, [HOOK, 'sandbox', '--', backend === 'libsecret' || backend === 'macos' ? 'sh' : 'powershell.exe', ...(backend === 'libsecret' || backend === 'macos' ? ['-c', script] : ['-NoProfile', '-NonInteractive', '-Command', script])], { cwd: proyecto, env, encoding: 'utf8', timeout: 120_000 });
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.doesNotMatch(r.stdout, /secreto-sandbox/, 'el sandbox entregó el valor del llavero');

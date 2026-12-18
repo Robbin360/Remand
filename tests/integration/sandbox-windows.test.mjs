@@ -79,6 +79,10 @@ test('Windows nativo: hook de Remand y auditoría en el equipo por el broker', o
   assert.equal(r.status, 2, r.stdout + r.stderr);
   const wal = path.join(home, '.remand', 'audit', 'wal.jsonl');
   assert.ok(fs.existsSync(wal), 'el broker escribió la auditoría fuera del sandbox');
-  const decisiones = fs.readFileSync(wal, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
-  assert.ok(decisiones.some((e) => e.decision === 'DENY' && e.toolUseId === 'u-win'));
+  const walTexto = fs.readFileSync(wal, 'utf8');
+  const decisiones = walTexto.split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
+  assert.ok(
+    decisiones.some((e) => e.decision === 'DENY' && e.toolUseId === 'u-win'),
+    `el broker registró ${JSON.stringify(decisiones)}; hook: ${r.stdout} ${r.stderr}`,
+  );
 });
