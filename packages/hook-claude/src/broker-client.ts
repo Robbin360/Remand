@@ -27,34 +27,23 @@ function leerStdin(): Promise<string> {
   });
 }
 
-function pedirJson(url: string, cuerpo: string, env: NodeJS.ProcessEnv, timeoutMs = 30_000): Promise<unknown> {
+function pedir(destino: URL, cuerpo: string, env: NodeJS.ProcessEnv, proxy: URL | undefined, timeoutMs: number): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    const destino = new URL(url);
-    const proxyTexto = env.HTTPS_PROXY ?? env.https_proxy ?? env.HTTP_PROXY ?? env.http_proxy;
-    if (!proxyTexto) {
-      reject(new Error('REMAND_BROKER_URL está, pero no hay proxy de sandbox para alcanzarlo'));
-      return;
-    }
-    const proxy = new URL(proxyTexto);
     const headers: Record<string, string> = {
       host: destino.host,
       'content-type': 'application/json',
       'content-length': String(Buffer.byteLength(cuerpo)),
       authorization: `Bearer ${env.REMAND_BROKER_TOKEN}`,
     };
-    if (proxy.username || proxy.password) {
+    if (proxy && (proxy.username || proxy.password)) {
       headers['proxy-authorization'] = `Basic ${Buffer.from(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`).toString('base64')}`;
     }
     const req = http.request(
-      {
-        hostname: proxy.hostname,
-        port: proxy.port || '80',
-        method: 'POST',
-        // El proxy de srt reenvía esta URL absoluta al broker del equipo.
-        path: destino.href,
-        headers,
-        timeout: timeoutMs,
-      },
+      proxy
+        ? // Por proxy: URL absoluta; el proxy de srt la reenvía al broker del equipo.
+          { hostname: proxy.hostname, port: proxy.port || '80', method: 'POST', path: destino.href, headers, timeout: timeoutMs }
+        : // Directo: el broker escucha en loopback dentro del rango que el WFP permite.
+          { hostname: destino.hostname, port: destino.port || '80', method: 'POST', path: `${destino.pathname}${destino.search}`, headers, timeout: timeoutMs },
       (res) => {
         let texto = '';
         res.setEncoding('utf8');
@@ -64,7 +53,7 @@ function pedirJson(url: string, cuerpo: string, env: NodeJS.ProcessEnv, timeoutM
             if (res.statusCode !== 200) {
               // Diagnóstico: destino real y proxy por el que se pidió; el cuerpo del 403
               // no dice a qué host:puerto se refería la negativa.
-              throw new Error(`broker respondió HTTP ${res.statusCode}: ${texto.slice(0, 200)} (destino ${destino.href}, proxy ${proxyTexto}, host header ${headers.host})`);
+              throw new Error(`broker respondió HTTP ${res.statusCode}: ${texto.slice(0, 200)} (destino ${destino.href}, proxy ${proxy?.href ?? 'ninguno'})`);
             }
             resolve(JSON.parse(texto));
           } catch (error) {
@@ -77,6 +66,24 @@ function pedirJson(url: string, cuerpo: string, env: NodeJS.ProcessEnv, timeoutM
     req.on('error', reject);
     req.end(cuerpo);
   });
+}
+
+function pedirJson(url: string, cuerpo: string, env: NodeJS.ProcessEnv, timeoutMs = 30_000): Promise<unknown> {
+  const destino = new URL(url);
+  const esLoopback = destino.hostname === '127.0.0.1' || destino.hostname === '::1' || destino.hostname === '[::1]' || destino.hostname === 'localhost';
+  const proxyTexto = env.HTTPS_PROXY ?? env.https_proxy ?? env.HTTP_PROXY ?? env.http_proxy;
+  if (!proxyTexto) {
+    if (!esLoopback) return Promise.reject(new Error('REMAND_BROKER_URL está, pero no hay proxy de sandbox para alcanzarlo'));
+    // Sin proxy (Linux: el sandbox tiene su propia netns y 127.0.0.1 no es el del host):
+    // el directo fallará y el error se propaga igual que antes.
+    return pedir(destino, cuerpo, env, undefined, timeoutMs);
+  }
+  const proxy = new URL(proxyTexto);
+  if (!esLoopback) return pedir(destino, cuerpo, env, proxy, timeoutMs);
+  // El broker escucha en el rango de loopback que el WFP permite al sandbox: primero
+  // directo (el proxy/mux de srt-win negaba la conexión en runners de Windows); si el
+  // directo falla (puerto fuera del rango, netns), se reintenta por el proxy.
+  return pedir(destino, cuerpo, env, undefined, 3_000).catch(() => pedir(destino, cuerpo, env, proxy, timeoutMs));
 }
 
 /** `null` si no hay broker: el llamador sigue el camino normal fuera del sandbox. */

@@ -18,6 +18,12 @@ export interface BrokerRemand {
   cerrar: () => Promise<void>;
 }
 
+/**
+ * Rango de loopback que el filtro WFP de srt-win permite al usuario del sandbox
+ * (`windows.proxyPortRange`, 60080-60089 por defecto). El broker intenta escuchar ahí.
+ */
+const RANGO_LOOPBACK = Array.from({ length: 10 }, (_, i) => 60080 + i);
+
 export interface OpcionesBroker {
   /** Binario `reins-hook.js` (el mismo que corre dentro del sandbox). */
   js: string;
@@ -124,10 +130,27 @@ export async function iniciarBrokerRemand(op: OpcionesBroker): Promise<BrokerRem
       })();
     });
   });
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => resolve());
-  });
+  // El filtro WFP de srt-win permite al usuario del sandbox conectar a loopback sólo
+  // dentro del rango de puertos del proxy (60080-60089 por defecto). Si el broker
+  // escucha ahí, el hook de adentro lo alcanza directo, sin depender del proxy/mux
+  // (en runners de Windows el proxy negaba la conexión aunque el host estuviera en la
+  // allowlist). Si el rango está lleno, se cae a un puerto efímero y el proxy decide.
+  const listen = (puerto: number) =>
+    new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(puerto, '127.0.0.1', () => resolve());
+    });
+  let puerto = 0;
+  for (const candidato of RANGO_LOOPBACK) {
+    try {
+      await listen(candidato);
+      puerto = candidato;
+      break;
+    } catch {
+      /* ocupado o reservado: siguiente */
+    }
+  }
+  if (puerto === 0) await listen(0);
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('no se pudo abrir el broker local de Remand');
   return {
