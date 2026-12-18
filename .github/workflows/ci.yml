@@ -194,22 +194,25 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
+          set +e
           node packages/cli/build/bin/reins-hook.js sandbox instalar > diagnostico.log 2>&1
-          echo '--- sandbox verificar ---' >> diagnostico.log
+          echo "--- sandbox verificar ---" >> diagnostico.log
           node packages/cli/build/bin/reins-hook.js sandbox verificar >> diagnostico.log 2>&1
           echo "--- fin (exit $?) ---" >> diagnostico.log
           cat diagnostico.log
+          exit 0
 
       - name: Publish diagnostic branch
         if: always()
         shell: bash
         run: |
           set -euo pipefail
+          [ -f diagnostico.log ] || : > diagnostico.log
           git config user.name "remand-ci"
           git config user.email "ci@remand.local"
           git checkout -B ci-diagnostico/srt-win
           git add diagnostico.log
-          git commit -m "diagnóstico srt-win ${GITHUB_SHA}"
+          git commit --allow-empty -m "diagnóstico srt-win ${GITHUB_SHA}"
           git push --force origin ci-diagnostico/srt-win
 
   empaquetado:
