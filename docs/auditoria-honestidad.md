@@ -86,3 +86,16 @@ la verifica. Las líneas son de los archivos citados.
 HUÉRFANAS: 9 (parte Claude/OpenCode "punta a punta"), 11, 27, 28. Las filas 11 y 28 son
 documentación de configs externas, no controles que Remand aplique; quedan listadas por
 completitud. La fila 9 marca la única afirmación de producto sin test equivalente.
+
+## 3. Publicación (`publish.yml`)
+
+La afirmación "ya no se puede publicar sin E2E" es casi cierta: `publish.yml` corre
+`npm test` (líneas 47–48) y los E2E de agentes reales (líneas 70–75) antes de armar el
+tarball, con `set -euo pipefail`. Falta la salvedad: `codex-sandbox-real` puede saltarse
+si bwrap no lanza. El propio YAML lo declara en las líneas 52–53 ("Si el runner no puede
+lanzar bwrap, codex-sandbox-real se salta con aviso visible en el resumen"); el test
+decide el salto en `tests/e2e/codex-sandbox-real.test.mjs:36–45` y el aviso lo escribe
+`tests/helpers/aviso-ci.mjs:10–22` en stderr y en `$GITHUB_STEP_SUMMARY`. Con ese salto
+el step de E2E queda verde: no se publica sin que el step haya corrido, pero sí con
+`codex-sandbox-real` saltado y avisado. `publish.yml` no se ha ejecutado (publicaría en
+npm).
