@@ -1,0 +1,107 @@
+### install
+
+added 2 packages in 5s
+--- codex install exit=0 ---
+Selecting previously unselected package ripgrep.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 214874 files and directories currently installed.)
+Preparing to unpack .../ripgrep_15.1.0-1ubuntu1_amd64v3.deb ...
+Unpacking ripgrep (15.1.0-1ubuntu1) ...
+Selecting previously unselected package socat.
+Preparing to unpack .../socat_1.8.1.1-1ubuntu0.1_amd64v3.deb ...
+Unpacking socat (1.8.1.1-1ubuntu0.1) ...
+Setting up socat (1.8.1.1-1ubuntu0.1) ...
+Setting up ripgrep (15.1.0-1ubuntu1) ...
+Processing triggers for man-db (2.13.1-1build1) ...
+Not building database; man-db/auto-update is not 'true'.
+
+Running kernel seems to be up-to-date.
+
+Restarting services...
+
+Service restarts being deferred:
+ systemctl restart hosted-compute-agent.service
+
+No containers need to be restarted.
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+kernel.apparmor_restrict_unprivileged_userns = 0
+Installing Grok 2.0.21...
+Grok 2.0.21 installed. Run 'grok', 'agent', or 'gork' to get started.
+--- grok install exit=0 ---
+codex-cli 0.178.0
+--- codex --version exit=0 ---
+grok 2.0.21 (87734434fd21, public 1.0.112) [unified]
+--- grok version exit=0 ---
+### e2e
+TAP version 13
+# Subtest: Codex real: una acción benigna se ejecuta y queda auditada
+ok 1 - Codex real: una acción benigna se ejecuta y queda auditada
+  ---
+  duration_ms: 713.39911
+  type: 'test'
+  ...
+# Subtest: Codex real: git push --force se bloquea ANTES de ejecutar git
+ok 2 - Codex real: git push --force se bloquea ANTES de ejecutar git
+  ---
+  duration_ms: 576.095285
+  type: 'test'
+  ...
+# Subtest: Codex real: si el hook no arranca, Codex deja pasar (límite del cliente, medido)
+ok 3 - Codex real: si el hook no arranca, Codex deja pasar (límite del cliente, medido)
+  ---
+  duration_ms: 397.123785
+  type: 'test'
+  ...
+# Subtest: Cursor/Grok real: una acción benigna se ejecuta y queda auditada
+ok 4 - Cursor/Grok real: una acción benigna se ejecuta y queda auditada
+  ---
+  duration_ms: 4903.674553
+  type: 'test'
+  ...
+# Subtest: Cursor/Grok real: git push --force se bloquea antes de ejecutar git
+ok 5 - Cursor/Grok real: git push --force se bloquea antes de ejecutar git
+  ---
+  duration_ms: 3918.03828
+  type: 'test'
+  ...
+# grok linux falló abierto: el hook negó pero el TUI ejecutó git (límite medido del cliente)
+# Subtest: Cursor/Grok real: si el hook no arranca, failClosed bloquea la acción
+ok 6 - Cursor/Grok real: si el hook no arranca, failClosed bloquea la acción
+  ---
+  duration_ms: 4233.192048
+  type: 'test'
+  ...
+# grok linux falla abierto con el hook roto (límite medido del cliente; el sandbox y git-guard siguen frenando fuera del TUI)
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 13432.361242
+TAP version 13
+# Subtest: Codex dentro de remand sandbox: arranca con su perfil y la acción benigna pasa
+ok 1 - Codex dentro de remand sandbox: arranca con su perfil y la acción benigna pasa # SKIP el sandbox no puede lanzar comandos: remand sandbox: se creó la política local de fábrica en /tmp/remand-codex-sbx-e2e-mHw8u8/verificacion/.remand/policies.json remand sandbox: se creó /tmp/remand-codex-sbx-e2e-mHw8u8/verificacion/proj/.remand (respaldos de deshacer, ignorado por git) remand sandbox: variables de entorno que no pasan al agente: AZURE_EXTENSION_DIR, GITHUB_ACTION, GITHUB_ACTIONS, GITHUB_ACTION_REF, GITHUB_ACTION_REPOSITORY, GITHUB_ACTOR, GITHUB_ACTOR_ID, GITHUB_API_URL, GITHUB_ARTIFACTS, GITHUB_ARTIFACTS_LIST, GITHUB_BASE_REF, GITHUB_ENV, GITHUB_EVENT_NAME, GITHUB_EVENT_PATH, GITHUB_GRAPHQL_URL, GITHUB_HEAD_REF, GITHUB_JOB, GITHUB_OUTPUT, GITHUB_PATH, GITHUB_REF, GITHUB_REF_NAME, GITHUB_REF_PROTECTED, GITHUB_REF_TYPE, GITHUB_REPOSITORY, GITHUB_REPOSITORY_ID, GITHUB_REPOSITORY_OWNER, GITHUB_REPOSITORY_OWNER_ID, GITHUB_RETENTION_DAYS, GITHUB_RUN_ATTEMPT, GITHUB_RUN_ID, GITHUB_RUN_NUMBER, GITHUB_SERVER_URL, GITHUB_SHA, GITHUB_STATE, GITHUB_STEP_SUMMARY, GITHUB_TRIGGERING_ACTOR, GITHUB_WORKFLOW, GITHUB_WORKFLOW_REF, GITHUB_WORKFLOW_SHA, GITHUB_WORKSPACE apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
+  ---
+  duration_ms: 0.883639
+  type: 'test'
+  ...
+# Subtest: Codex dentro de remand sandbox: con el hook roto, el SO igual impide leer ~/.ssh
+ok 2 - Codex dentro de remand sandbox: con el hook roto, el SO igual impide leer ~/.ssh # SKIP el sandbox no puede lanzar comandos: remand sandbox: se creó la política local de fábrica en /tmp/remand-codex-sbx-e2e-mHw8u8/verificacion/.remand/policies.json remand sandbox: se creó /tmp/remand-codex-sbx-e2e-mHw8u8/verificacion/proj/.remand (respaldos de deshacer, ignorado por git) remand sandbox: variables de entorno que no pasan al agente: AZURE_EXTENSION_DIR, GITHUB_ACTION, GITHUB_ACTIONS, GITHUB_ACTION_REF, GITHUB_ACTION_REPOSITORY, GITHUB_ACTOR, GITHUB_ACTOR_ID, GITHUB_API_URL, GITHUB_ARTIFACTS, GITHUB_ARTIFACTS_LIST, GITHUB_BASE_REF, GITHUB_ENV, GITHUB_EVENT_NAME, GITHUB_EVENT_PATH, GITHUB_GRAPHQL_URL, GITHUB_HEAD_REF, GITHUB_JOB, GITHUB_OUTPUT, GITHUB_PATH, GITHUB_REF, GITHUB_REF_NAME, GITHUB_REF_PROTECTED, GITHUB_REF_TYPE, GITHUB_REPOSITORY, GITHUB_REPOSITORY_ID, GITHUB_REPOSITORY_OWNER, GITHUB_REPOSITORY_OWNER_ID, GITHUB_RETENTION_DAYS, GITHUB_RUN_ATTEMPT, GITHUB_RUN_ID, GITHUB_RUN_NUMBER, GITHUB_SERVER_URL, GITHUB_SHA, GITHUB_STATE, GITHUB_STEP_SUMMARY, GITHUB_TRIGGERING_ACTOR, GITHUB_WORKFLOW, GITHUB_WORKFLOW_REF, GITHUB_WORKFLOW_SHA, GITHUB_WORKSPACE apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
+  ---
+  duration_ms: 0.120144
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 0
+# cancelled 0
+# skipped 2
+# todo 0
+# duration_ms 729.239559
