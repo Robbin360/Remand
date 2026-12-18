@@ -16,10 +16,16 @@ const existeCodex = CODEX_BIN.endsWith('.js')
   : spawnSync(CODEX_BIN, ['--version'], { encoding: 'utf8' }).status === 0;
 const opciones = { skip: !existeCodex && 'Codex CLI no está instalado (usa CODEX_BIN=ruta/al/codex o instala @openai/codex)' };
 const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-codex-e2e-'));
-test.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
+test.after(() => {
+  try {
+    fs.rmSync(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch {
+    // Un proceso asesinado puede dejar un archivo bloqueado; es temporal del sistema.
+  }
+});
 let n = 0;
 
-function proceso(bin, args, { cwd, env, timeout = 90_000 }) {
+function proceso(bin, args, { cwd, env, timeout = 120_000 }) {
   return new Promise((resolve) => {
     const hijo = spawn(bin, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     let out = '';

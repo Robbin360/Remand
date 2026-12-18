@@ -11,7 +11,13 @@ import test from 'node:test';
 
 const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
 const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-sbx-int-')));
-test.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
+test.after(() => {
+  try {
+    fs.rmSync(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch {
+    // El sandbox puede dejar una tapa temporal bloqueada si el proceso muere de golpe.
+  }
+});
 
 const home = path.join(raiz, 'home');
 const proyecto = path.join(home, 'proj');

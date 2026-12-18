@@ -10,7 +10,13 @@ import test from 'node:test';
 
 const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
 const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-sbx-win-')));
-test.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
+test.after(() => {
+  try {
+    fs.rmSync(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch {
+    // srt-win puede dejar un archivo temporal bloqueado al matar la sesión.
+  }
+});
 const home = path.join(raiz, 'home');
 const proyecto = path.join(raiz, 'proj');
 const afuera = path.join(raiz, 'afuera');

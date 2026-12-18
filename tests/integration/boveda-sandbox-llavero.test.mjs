@@ -14,7 +14,13 @@ const backend = process.platform === 'darwin' ? 'macos' : process.platform === '
 const programa = backend === 'macos' ? 'security' : backend === 'libsecret' ? 'secret-tool' : 'powershell';
 const llaveroDisponible = Boolean(backend) && tieneComando(programa) && (backend !== 'libsecret' || Boolean(process.env.DBUS_SESSION_BUS_ADDRESS));
 const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-boveda-sbx-')));
-test.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
+test.after(() => {
+  try {
+    fs.rmSync(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch {
+    // srt-win puede dejar un archivo temporal bloqueado al matar la sesión.
+  }
+});
 const home = path.join(raiz, 'home');
 const proyecto = path.join(raiz, 'proj');
 fs.mkdirSync(home, { recursive: true });

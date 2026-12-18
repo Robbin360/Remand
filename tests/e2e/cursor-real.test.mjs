@@ -15,7 +15,13 @@ const existeGrok = GROK_BIN.endsWith('.exe') || GROK_BIN.includes('/') || GROK_B
   : spawnSync(GROK_BIN, ['version'], { encoding: 'utf8' }).status === 0;
 const opciones = { skip: !existeGrok && 'Terminal UI de Cursor/Grok no instalado (usa GROK_BIN=ruta/a/grok)' };
 const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-cursor-e2e-'));
-test.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
+test.after(() => {
+  try {
+    fs.rmSync(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch {
+    // Un proceso asesinado puede dejar un archivo bloqueado; es temporal del sistema.
+  }
+});
 let n = 0;
 
 function proceso(args, { cwd, env, timeout = 120_000 }) {

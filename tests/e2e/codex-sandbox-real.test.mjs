@@ -28,7 +28,13 @@ const opciones = {
       ? `el sandbox no se puede armar: ${(verificacion.stdout + verificacion.stderr).trim().replace(/\s+/g, ' ')}`
       : false,
 };
-test.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
+test.after(() => {
+  try {
+    fs.rmSync(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch {
+    // Un proceso asesinado puede dejar un archivo bloqueado; es temporal del sistema.
+  }
+});
 let n = 0;
 
 function proceso(args, { cwd, env, timeout = 180_000 }) {
