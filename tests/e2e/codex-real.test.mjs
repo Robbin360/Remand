@@ -10,7 +10,7 @@ import test from 'node:test';
 import { iniciarModeloLocal } from './modelo-local.mjs';
 import { avisoSkipEnCI } from '../helpers/aviso-ci.mjs';
 
-const REMAND = path.resolve('packages/cli/build/bin/reins-hook.js');
+const REMAND = path.resolve('packages/cli/build/bin/remand-hook.js');
 const CODEX_BIN = process.env.CODEX_BIN ?? 'codex';
 const existeCodex = CODEX_BIN.endsWith('.js')
   ? fs.existsSync(CODEX_BIN)
@@ -63,13 +63,13 @@ function fixture(t) {
     HOME: home,
     USERPROFILE: home,
     CODEX_HOME: home,
-    REINS_HOME: path.join(home, '.remand'),
+    REMAND_HOME: path.join(home, '.remand'),
     REMAND_TEST_API_KEY: 'prueba-local',
     REMAND_GIT_LOG: gitLog,
     PATH: `${bin}${path.delimiter}${process.env.PATH}`,
   };
-  delete env.REINS_AUDIT_PATH;
-  delete env.REINS_POLICY_PATH;
+  delete env.REMAND_AUDIT_PATH;
+  delete env.REMAND_POLICY_PATH;
   delete env.NODE_TEST_CONTEXT;
   const instalacion = spawnSync(process.execPath, [REMAND, 'install', 'codex'], { cwd: proyecto, env, encoding: 'utf8' });
   assert.equal(instalacion.status, 0, instalacion.stderr);

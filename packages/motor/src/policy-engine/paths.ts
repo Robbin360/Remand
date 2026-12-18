@@ -1,4 +1,4 @@
-// GENERATED from reins-platform/packages/policy-engine/src/paths.ts
+// Origen: policy-engine/src/paths.ts
 // Copia vendorizada (commit de origen en SOURCE.json). Ya no hay sync automático:
 // los cambios se llevan a la plataforma a mano (ver docs/ARQUITECTURA.md).
 

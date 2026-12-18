@@ -29,22 +29,22 @@ import { tinyDecision } from '../../packages/hook-claude/build/mapping.js';
 import { loadHookPolicy } from '../../packages/hook-claude/build/policy-store.js';
 import { startAsyncFlush } from '../../packages/hook-claude/build/delivery.js';
 
-const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
+const HOOK = path.resolve('packages/cli/build/bin/remand-hook.js');
 
 function fixture(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reins-p02-integration-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-p02-integration-'));
   const home = path.join(root, 'home');
   const project = path.join(root, 'project');
-  const reinsHome = path.join(home, '.reins');
-  const policyPath = path.join(reinsHome, 'policies.json');
-  const policyStatePath = path.join(reinsHome, 'policy-state.json');
-  const auditPath = path.join(reinsHome, 'audit', 'wal.jsonl');
-  const anchorPath = path.join(reinsHome, 'audit', 'server-anchor.json');
-  const localHeadPath = path.join(reinsHome, 'audit', 'local-head.json');
-  const cursorPath = path.join(reinsHome, 'audit', 'flush-cursor.json');
-  const workerLockPath = path.join(reinsHome, 'audit', 'flush-worker.lock');
-  const auditConflictPath = path.join(reinsHome, 'audit', 'delivery-conflict.json');
-  const installationIdPath = path.join(reinsHome, 'installation-id');
+  const remandHome = path.join(home, '.remand');
+  const policyPath = path.join(remandHome, 'policies.json');
+  const policyStatePath = path.join(remandHome, 'policy-state.json');
+  const auditPath = path.join(remandHome, 'audit', 'wal.jsonl');
+  const anchorPath = path.join(remandHome, 'audit', 'server-anchor.json');
+  const localHeadPath = path.join(remandHome, 'audit', 'local-head.json');
+  const cursorPath = path.join(remandHome, 'audit', 'flush-cursor.json');
+  const workerLockPath = path.join(remandHome, 'audit', 'flush-worker.lock');
+  const auditConflictPath = path.join(remandHome, 'audit', 'delivery-conflict.json');
+  const installationIdPath = path.join(remandHome, 'installation-id');
   fs.mkdirSync(project, { recursive: true });
   fs.mkdirSync(path.dirname(auditPath), { recursive: true });
   const policyKeys = generateKeyPairSync('ed25519');
@@ -56,10 +56,10 @@ function fixture(t) {
   const policy = createBaselinePolicy({ version: 'p02-v1' });
   fs.writeFileSync(policyPath, serializePolicy(policy));
   const env = { ...process.env };
-  for (const key of Object.keys(env)) if (key.startsWith('REINS_')) delete env[key];
+  for (const key of Object.keys(env)) if (key.startsWith('REMAND_')) delete env[key];
   Object.assign(env, {
-    HOME: home, USERPROFILE: home, REINS_HOME: reinsHome,
-    REINS_POLICY_TRUST_PATH: policyTrustPath, REINS_AUDIT_TRUST_PATH: auditTrustPath,
+    HOME: home, USERPROFILE: home, REMAND_HOME: remandHome,
+    REMAND_POLICY_TRUST_PATH: policyTrustPath, REMAND_AUDIT_TRUST_PATH: auditTrustPath,
   });
   t.after(async () => {
     // Detached flush workers may still hold the project cwd briefly on Windows.
@@ -74,7 +74,7 @@ function fixture(t) {
     }
   });
   return {
-    root, home, project, reinsHome, policyPath, policyStatePath, auditPath, anchorPath,
+    root, home, project, remandHome, policyPath, policyStatePath, auditPath, anchorPath,
     localHeadPath, cursorPath, workerLockPath, auditConflictPath, installationIdPath, policy, policyKeys, auditKeys, env,
   };
 }
@@ -133,7 +133,7 @@ function audits(f) {
 function signedPolicy(f, sequence) {
   const now = Date.now();
   return signPolicyV2({
-    schema: 'reins.policy.v2', policyId: 'p02-policy', tenantId: 'local', sequence,
+    schema: 'remand.policy.v2', policyId: 'p02-policy', tenantId: 'local', sequence,
     version: `signed-${sequence}`, issuedAt: new Date(now - 3600000).toISOString(),
     notBefore: new Date(now - 3600000).toISOString(), expiresAt: new Date(now + 23 * 3600000).toISOString(),
     keyId: 'integration-policy', defaultEffect: 'allow',
@@ -143,7 +143,7 @@ function signedPolicy(f, sequence) {
 
 function checkpoint(f, entry) {
   const body = {
-    schema: 'reins.audit-checkpoint.v1', installationId: entry.installationId,
+    schema: 'remand.audit-checkpoint.v1', installationId: entry.installationId,
     seq: entry.seq, hash: entry.hash, issuedAt: new Date().toISOString(), keyId: 'integration-audit',
   };
   return { ...body, signature: sign(null, Buffer.from(canonicalJson(body)), f.auditKeys.privateKey).toString('base64') };
@@ -181,10 +181,10 @@ async function waitFor(predicate, timeoutMs = 12000) {
 
 function appendEnvironment(f) {
   return {
-    homeDir: f.home, reinsHome: f.reinsHome, policyPath: f.policyPath, policyStatePath: f.policyStatePath,
+    homeDir: f.home, remandHome: f.remandHome, policyPath: f.policyPath, policyStatePath: f.policyStatePath,
     auditPath: f.auditPath, cursorPath: f.cursorPath, auditAnchorPath: f.anchorPath,
     localHeadPath: f.localHeadPath, workerLockPath: f.workerLockPath,
-    installationIdPath: f.installationIdPath, protectedStatePaths: [f.reinsHome],
+    installationIdPath: f.installationIdPath, protectedStatePaths: [f.remandHome],
     platform: process.platform, strict: false, strictAllowlist: false, client: 'claude-code',
     deadlineMs: 1500, maxInputBytes: 1024 * 1024, flushTimeoutMs: 1000,
     flushAttempts: 2, flushBackoffMs: 10, auditMaxEntries: 50000, auditMaxBytes: 64 * 1024 * 1024,
@@ -250,7 +250,7 @@ test('async delivery does not deny or wait for a dead server; WAL retains finalE
   const f = fixture(t);
   const port = await unusedPort();
   const result = await pre(f, 'npm test', {
-    env: { REINS_API_URL: `http://127.0.0.1:${port}`, REINS_FLUSH_TIMEOUT_MS: '100', REINS_FLUSH_BACKOFF_MS: '20', REINS_FLUSH_ATTEMPTS: '2' },
+    env: { REMAND_API_URL: `http://127.0.0.1:${port}`, REMAND_FLUSH_TIMEOUT_MS: '100', REMAND_FLUSH_BACKOFF_MS: '20', REMAND_FLUSH_ATTEMPTS: '2' },
   });
   assert.equal(result.exit, 0, result.stderr);
   assert.ok(result.ms < 5000, `async decision waited ${result.ms}ms`);
@@ -266,7 +266,7 @@ test('eager compliance denies on delivery failure and aggregates finalEffect DEN
   const f = fixture(t);
   const port = await unusedPort();
   const result = await pre(f, 'npm test', {
-    env: { REINS_API_URL: `http://127.0.0.1:${port}`, REINS_EAGER_FLUSH: '1', REINS_COMPLIANCE: '1', REINS_FLUSH_TIMEOUT_MS: '100' },
+    env: { REMAND_API_URL: `http://127.0.0.1:${port}`, REMAND_EAGER_FLUSH: '1', REMAND_COMPLIANCE: '1', REMAND_FLUSH_TIMEOUT_MS: '100' },
   });
   assert.equal(result.exit, 2);
   assert.equal(rule(result), 'audit.eager-flush-failed');
@@ -297,7 +297,7 @@ test('production requires the first checkpoint, then permits valid actions', asy
   const envelope = buildEnvelope(payload, environment);
   const policy = loadHookPolicy(environment);
   assert.equal(policy.valid, true, policy.issues?.join('; '));
-  assert.equal(policy.snapshot?.schema, 'reins.policy.v2');
+  assert.equal(policy.snapshot?.schema, 'remand.policy.v2');
   const contexto = {
     cwd: envelope.action.cwd ?? environment.cwd,
     homeDir: environment.homeDir,
@@ -354,11 +354,11 @@ test('production requires the first checkpoint, then permits valid actions', asy
   }
 });
 
-test('REINS_ENV=test no longer injects trust roots in strict mode', async (t) => {
+test('REMAND_ENV=test no longer injects trust roots in strict mode', async (t) => {
   const f = fixture(t);
-  // Signed with a test key that is only in REINS_POLICY_TRUST_PATH, not pinned.
+  // Signed with a test key that is only in REMAND_POLICY_TRUST_PATH, not pinned.
   fs.writeFileSync(f.policyPath, serializePolicy(signedPolicy(f, 1)));
-  const result = await pre(f, 'npm test', { env: { REINS_ENV: 'test', REINS_REQUIRE_POLICY: '1' } });
+  const result = await pre(f, 'npm test', { env: { REMAND_ENV: 'test', REMAND_REQUIRE_POLICY: '1' } });
   assert.equal(result.exit, 2);
   assert.equal(rule(result), 'policy.unavailable', result.stderr);
 });
@@ -386,7 +386,7 @@ test('HWM detects truncation and a missing high-water mark before the first chec
 
 test('entry and byte caps deny audit.buffer-full without deleting pending entries', async (t) => {
   const f = fixture(t);
-  const env = { REINS_AUDIT_MAX_ENTRIES: '3' };
+  const env = { REMAND_AUDIT_MAX_ENTRIES: '3' };
   for (let index = 0; index < 3; index++) assert.equal((await pre(f, 'npm test', { env })).exit, 0);
   const full = await pre(f, 'npm test', { env });
   assert.equal(full.exit, 2);
@@ -394,9 +394,9 @@ test('entry and byte caps deny audit.buffer-full without deleting pending entrie
   assert.equal(audits(f).length, 3);
 
   const f2 = fixture(t);
-  const first = await pre(f2, 'npm test', { env: { REINS_AUDIT_MAX_BYTES: '1200' } });
+  const first = await pre(f2, 'npm test', { env: { REMAND_AUDIT_MAX_BYTES: '1200' } });
   assert.equal(first.exit, 0, first.stderr);
-  const second = await pre(f2, 'npm test', { env: { REINS_AUDIT_MAX_BYTES: '1200' } });
+  const second = await pre(f2, 'npm test', { env: { REMAND_AUDIT_MAX_BYTES: '1200' } });
   assert.equal(second.exit, 2);
   assert.equal(rule(second), 'audit.buffer-full');
   assert.equal(audits(f2).length, 1);

@@ -8,13 +8,18 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 
 import { appVersion } from './version.js';
 
-// Adaptador MCP opcional: la guardia es el hook (src/bin/reins-hook.ts + src/motor).
+// Adaptador MCP opcional: la guardia es el hook (src/bin/remand-hook.ts + src/motor).
 // Fuente única de versión: package.json de este repo (mismo valor en ambos repos).
 const APP_VERSION: string = appVersion();
 
-const baseUrl = (process.env.REINS_API_URL ?? 'https://reins-api.onrender.com').replace(/\/$/, '');
+const configuredBaseUrl = process.env.REMAND_API_URL?.trim();
+if (!configuredBaseUrl) {
+  console.error('REMAND_API_URL is required (e.g. REMAND_API_URL=https://<host> REMAND_API_KEY=<key>)');
+  process.exit(1);
+}
+const baseUrl = configuredBaseUrl.replace(/\/$/, '');
 const remoteUrl = baseUrl.endsWith('/mcp') ? baseUrl : `${baseUrl}/mcp`;
-const apiKey = process.env.REINS_API_KEY ?? '';
+const apiKey = process.env.REMAND_API_KEY ?? '';
 
 // Nunca imprimir la key: solo si está configurada.
 console.error(`Remand MCP v${APP_VERSION} proxy → ${remoteUrl} keySet=${Boolean(apiKey)}`);
@@ -29,7 +34,7 @@ async function getRemoteClient(): Promise<Client> {
       const transport = new StreamableHTTPClientTransport(new URL(remoteUrl), {
         requestInit: { headers: { authorization: `Bearer ${apiKey}` } },
       });
-      const client = new Client({ name: 'reins', version: APP_VERSION });
+      const client = new Client({ name: 'remand', version: APP_VERSION });
       await client.connect(transport);
       remoteClient = client;
       return client;
@@ -42,7 +47,7 @@ async function getRemoteClient(): Promise<Client> {
 }
 
 // Servidor stdio: superficie idéntica al /mcp remoto (10 tools; 7 requieren key de aprobador).
-const server = new Server({ name: 'reins', version: APP_VERSION }, { capabilities: { tools: {} } });
+const server = new Server({ name: 'remand', version: APP_VERSION }, { capabilities: { tools: {} } });
 
 server.setRequestHandler(ListToolsRequestSchema, async () => {
   const client = await getRemoteClient();

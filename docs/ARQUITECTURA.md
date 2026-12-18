@@ -41,7 +41,7 @@ packages/
   git-guard/    @remand/git-guard    capa 4: hooks pre-push/pre-commit que el agente no puede desarmar
   boveda/       @remand/boveda       bóveda de credenciales: llavero o archivo cifrado, remand://, remand run
   hook-claude/  @remand/hook-claude  protocolo PreToolUse/PostToolUse, auditoría WAL, política firmada, instalador
-  cli/          @remand/cli          binario `remand` (alias `reins-hook`, por compatibilidad)
+  cli/          @remand/cli          binario `remand`
   opencode/     @remand/opencode     plugin de OpenCode que le pregunta a `remand pre`
   hook-cursor/  @remand/hook-cursor  adaptador de los hooks de Cursor (`remand hook cursor`, `remand install cursor`)
   hook-codex/   @remand/hook-codex   adaptador de los hooks de Codex CLI (`remand hook codex`, `remand install codex`)
@@ -97,7 +97,7 @@ y queda registrado), `ask` (pregunta a la persona) o `block` (no corre).
 4. **Policy engine** (`src/policy-engine/`): política firmada, modo estricto, reglas
    heredadas; el veredicto final es el más estricto de los dos.
 
-   Es una copia del `policy-engine` de Remand-platform (commit de origen en
+   Es una copia del `policy-engine` de una plataforma anterior (commit de origen en
    `src/policy-engine/SOURCE.json`) que ya divergió acá (motor de efectos, defaults
    que nunca son allow). Por eso este repo **ya no trae script de sync ni chequeo de
    CI de "cero diferencia" con la plataforma**: la dirección ahora es al revés.
@@ -309,7 +309,7 @@ caso en que todo lo anterior dejó pasar algo que no debía.
 
 ## Qué sigue (orden propuesto)
 
-1. Separar el flujo de decisión de `packages/cli/src/bin/reins-hook.ts` (hoy vive en el
+1. Separar el flujo de decisión de `packages/cli/src/bin/remand-hook.ts` (hoy vive en el
    binario) hacia `@remand/hook-claude`, para que otros adaptadores lo usen en proceso.
 2. Pasar los tests de cada paquete a su carpeta (`packages/*/test`) cuando el layout se
    estabilice.

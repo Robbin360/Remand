@@ -111,10 +111,10 @@ export function buildEnvelope(payload: HookPayload, environment: HookEnvironment
   const kind = toolKind(toolName);
   const command = firstString(input, ['command', 'cmd', 'script']);
   const filePath = firstString(input, ['file_path', 'path', 'target_file', 'filename', 'destination']);
-  const sensitivity = sensitivityHint(process.env.REINS_SENSITIVITY);
+  const sensitivity = sensitivityHint(process.env.REMAND_SENSITIVITY);
 
   return {
-    schema: 'reins.action.v1',
+    schema: 'remand.action.v1',
     eventId: randomUUID(),
     ts: new Date().toISOString(),
     agent: {
@@ -145,7 +145,7 @@ export function buildEnvelope(payload: HookPayload, environment: HookEnvironment
       args: input,
     },
     hints: {
-      production: process.env.REINS_ENV === 'production' || process.env.REINS_ENV === 'sensitive',
+      production: process.env.REMAND_ENV === 'production' || process.env.REMAND_ENV === 'sensitive',
       sensitivity,
     },
   };

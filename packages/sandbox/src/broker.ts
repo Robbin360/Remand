@@ -25,7 +25,7 @@ export interface BrokerRemand {
 const RANGO_LOOPBACK = Array.from({ length: 10 }, (_, i) => 60080 + i);
 
 export interface OpcionesBroker {
-  /** Binario `reins-hook.js` (el mismo que corre dentro del sandbox). */
+  /** Binario `remand-hook.js` (el mismo que corre dentro del sandbox). */
   js: string;
   /** Entorno original del proceso que lanza el sandbox. */
   entorno: NodeJS.ProcessEnv;

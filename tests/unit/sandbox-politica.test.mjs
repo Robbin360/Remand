@@ -25,7 +25,7 @@ import {
   citarWindows,
 } from '../../packages/sandbox/build/index.js';
 
-const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
+const HOOK = path.resolve('packages/cli/build/bin/remand-hook.js');
 const raiz = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-sbx-unit-')));
 test.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
 let n = 0;
@@ -342,7 +342,7 @@ function cli(args, env, cwd) {
 
 test('CLI: sandbox config guarda la sección en la política local y mostrar la usa', () => {
   const e = escenario();
-  const env = { HOME: e.home, REINS_HOME: path.join(e.home, '.remand') };
+  const env = { HOME: e.home, REMAND_HOME: path.join(e.home, '.remand') };
   const archivo = path.join(e.base, 'sbx.json');
   fs.writeFileSync(archivo, JSON.stringify({ red: { permitir: ['git.miempresa.com'] }, git: 'solo-lectura' }));
   const r = cli(['sandbox', 'config', archivo], env, e.proyecto);
@@ -358,7 +358,7 @@ test('CLI: sandbox config guarda la sección en la política local y mostrar la 
 
 test('CLI: una sección sandbox inválida o una política alterada no arrancan nada (falla cerrado)', () => {
   const e = escenario();
-  const env = { HOME: e.home, REINS_HOME: path.join(e.home, '.remand') };
+  const env = { HOME: e.home, REMAND_HOME: path.join(e.home, '.remand') };
   const archivo = path.join(e.base, 'malo.json');
   fs.writeFileSync(archivo, JSON.stringify({ red: { permitir: ['*'] } }));
   const r = cli(['sandbox', 'config', archivo], env, e.proyecto);
@@ -381,7 +381,7 @@ test('CLI: una sección sandbox inválida o una política alterada no arrancan n
 
 test('CLI: sin comando o con opción desconocida explica el uso', () => {
   const e = escenario();
-  const env = { HOME: e.home, REINS_HOME: path.join(e.home, '.remand') };
+  const env = { HOME: e.home, REMAND_HOME: path.join(e.home, '.remand') };
   assert.equal(cli(['sandbox'], env, e.proyecto).status, 2);
   const r = cli(['sandbox', '--bogus', '--', 'true'], env, e.proyecto);
   assert.equal(r.status, 2);

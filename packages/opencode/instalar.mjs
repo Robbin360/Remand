@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Instala el adaptador de Remand para OpenCode en ~/.config/opencode/plugins/remand.js
 // con rutas absolutas al hook compilado y a node.
-// Uso: node packages/opencode/instalar.mjs [--dir DIR_PLUGINS] [--hook RUTA_reins-hook.js] [--node RUTA_node]
+// Uso: node packages/opencode/instalar.mjs [--dir DIR_PLUGINS] [--hook RUTA/remand-hook.js] [--node RUTA_node]
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,7 +14,7 @@ const arg = (f) => {
   return i >= 0 ? process.argv[i + 1] : undefined;
 };
 const dir = path.resolve(arg("--dir") ?? path.join(process.env.HOME || os.homedir(), ".config/opencode/plugins"));
-const hook = path.resolve(arg("--hook") ?? path.join(repo, "packages/cli/build/bin/reins-hook.js"));
+const hook = path.resolve(arg("--hook") ?? path.join(repo, "packages/cli/build/bin/remand-hook.js"));
 const node = arg("--node") ?? process.execPath;
 
 if (!fs.existsSync(hook)) {

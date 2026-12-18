@@ -1,4 +1,4 @@
-export interface ReinsClientConfig {
+export interface RemandClientConfig {
   apiUrl?: string;
   apiKey?: string;
 }
@@ -13,13 +13,13 @@ export interface PolicyDecision {
   expires_at?: string;
 }
 
-export class ReinsClient {
+export class RemandClient {
   private apiUrl: string | undefined;
   private apiKey: string | undefined;
 
-  constructor(config: ReinsClientConfig = {}) {
-    this.apiUrl = config.apiUrl ?? process.env.REINS_API_URL;
-    this.apiKey = config.apiKey ?? process.env.REINS_API_KEY;
+  constructor(config: RemandClientConfig = {}) {
+    this.apiUrl = config.apiUrl ?? process.env.REMAND_API_URL;
+    this.apiKey = config.apiKey ?? process.env.REMAND_API_KEY;
   }
 
   get isRemoteConfigured(): boolean {

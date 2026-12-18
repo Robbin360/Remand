@@ -161,13 +161,13 @@ npm run test:e2e       # agentes reales (requiere codex/grok; las que faltan se 
 Monorepo con npm workspaces: `packages/motor` (lector de shell + motor de efectos),
 `packages/deshacer`, `packages/git-guard`, `packages/boveda`, `packages/sandbox`,
 `packages/hook-claude`, `packages/hook-cursor`, `packages/hook-codex`, `packages/cli`
-(el comando `remand`, con `reins-hook` como alias por compatibilidad),
+(el comando `remand`),
 `packages/opencode`, `packages/mcp` (puerta MCP opcional hacia la plataforma de equipos).
 
 Cambios por versión: [CHANGELOG.md](CHANGELOG.md).
 
-Referencia técnica del hook, la política firmada y la auditoría (en inglés, de la etapa
-"Reins"): [docs/referencia-tecnica.en.md](docs/referencia-tecnica.en.md).
+Referencia técnica del hook, la política firmada y la auditoría (en inglés):
+[docs/referencia-tecnica.en.md](docs/referencia-tecnica.en.md).
 
 ## Licencia
 

@@ -10,7 +10,7 @@ import test from 'node:test';
 import { abrirBoveda, iniciarBoveda, tieneComando } from '../../packages/boveda/build/index.js';
 import { avisoSkipEnCI } from '../helpers/aviso-ci.mjs';
 
-const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
+const HOOK = path.resolve('packages/cli/build/bin/remand-hook.js');
 const backend = process.platform === 'darwin' ? 'macos' : process.platform === 'linux' ? 'libsecret' : process.platform === 'win32' ? 'windows' : null;
 const programa = backend === 'macos' ? 'security' : backend === 'libsecret' ? 'secret-tool' : 'powershell';
 const llaveroDisponible = Boolean(backend) && tieneComando(programa) && (backend !== 'libsecret' || Boolean(process.env.DBUS_SESSION_BUS_ADDRESS));
@@ -26,9 +26,9 @@ const home = path.join(raiz, 'home');
 const proyecto = path.join(raiz, 'proj');
 fs.mkdirSync(home, { recursive: true });
 fs.mkdirSync(proyecto, { recursive: true });
-const env = { ...process.env, HOME: home, USERPROFILE: home, REINS_HOME: path.join(home, '.remand') };
-delete env.REINS_POLICY_PATH;
-delete env.REINS_AUDIT_PATH;
+const env = { ...process.env, HOME: home, USERPROFILE: home, REMAND_HOME: path.join(home, '.remand') };
+delete env.REMAND_POLICY_PATH;
+delete env.REMAND_AUDIT_PATH;
 const verificacion = spawnSync(process.execPath, [HOOK, 'sandbox', 'verificar'], { cwd: proyecto, env, encoding: 'utf8', timeout: 120_000 });
 // Mismo gate que sandbox.test.mjs y sandbox-boveda-run: verificar arma la política
 // pero no lanza bwrap; en runners con userns restringido el lanzamiento falla y la

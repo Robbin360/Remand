@@ -16,7 +16,7 @@
 //    (dist/remand.js): el tarball no tiene dependencias de runtime;
 // 3. copia los binarios que sandbox-runtime busca junto al bundle en
 //    dist/vendor (apply-seccomp x64/arm64, agente Java del proxy y srt-win x64/arm64);
-// 4. arma una carpeta de paquete `remand` (bin: remand y reins-hook) con el
+// 4. arma una carpeta de paquete `remand` (bin: remand) con el
 //    plugin de OpenCode, README, LICENSE y NOTICE;
 // 5. corre `npm pack` en esa carpeta.
 //
@@ -56,7 +56,7 @@ fs.rmSync(staging, { recursive: true, force: true });
 fs.mkdirSync(path.join(staging, 'dist'), { recursive: true });
 
 const buildResult = await build({
-  entryPoints: [path.join(raiz, 'packages', 'cli', 'build', 'bin', 'reins-hook.js')],
+  entryPoints: [path.join(raiz, 'packages', 'cli', 'build', 'bin', 'remand-hook.js')],
   outfile: path.join(staging, 'dist', 'remand.js'),
   bundle: true,
   platform: 'node',
@@ -110,7 +110,7 @@ const paquete = {
   license: cli.license ?? 'Apache-2.0',
   // El tarball por defecto no se puede publicar por accidente; --publicar lo abre.
   ...(publicar ? {} : { private: true }),
-  bin: { remand: 'dist/remand.js', 'reins-hook': 'dist/remand.js' },
+  bin: { remand: 'dist/remand.js' },
   files: ['dist', 'README.md', 'LICENSE', 'NOTICE'],
   repository: { type: 'git', url: 'git+https://github.com/Robbin360/Remand-mcp.git' },
   homepage: 'https://github.com/Robbin360/Remand-mcp#readme',

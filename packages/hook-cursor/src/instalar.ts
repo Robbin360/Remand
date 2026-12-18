@@ -19,7 +19,7 @@ export interface OpcionesInstalarCursor {
   proyecto?: string;
   home?: string;
   plataforma?: NodeJS.Platform;
-  /** Comando base del hook (por defecto: node + reins-hook.js de esta instalación). */
+  /** Comando base del hook (por defecto: node + remand-hook.js de esta instalación). */
   comando?: string;
   /** Sólo calcular, no escribir. */
   simular?: boolean;
@@ -51,15 +51,15 @@ export function rutaHooksCursor(o: OpcionesInstalarCursor = {}): string {
 
 export function comandoHookCursor(o: OpcionesInstalarCursor = {}): string {
   if (o.comando) return `${o.comando} hook cursor`;
-  const override = process.env.REINS_HOOK_COMMAND;
+  const override = process.env.REMAND_HOOK_COMMAND;
   if (override) return `${override} hook cursor`;
   return [citarParte(process.execPath, o.plataforma), citarParte(rutaBinHook(), o.plataforma), 'hook', 'cursor'].join(' ');
 }
 
-/** ¿La entrada es de Remand? (comando `... reins-hook|remand ... hook cursor`). */
+/** ¿La entrada es de Remand? (comando `... remand-hook|remand ... hook cursor`). */
 export function esEntradaRemandCursor(entrada: unknown): boolean {
   if (!esObjeto(entrada) || typeof entrada.command !== 'string') return false;
-  return /\bhook cursor\s*$/.test(entrada.command) && /reins-hook|remand/i.test(entrada.command);
+  return /\bhook cursor\s*$/.test(entrada.command) && /remand-hook|remand/i.test(entrada.command);
 }
 
 function sinRemand(lista: unknown): unknown[] {

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * Dónde está el binario del hook (`remand` / `reins-hook`), para escribirlo en
+ * Dónde está el binario del hook (`remand-hook.js` en el repo, `remand` instalado), para escribirlo en
  * .claude/settings.json y para lanzar el flush en segundo plano.
  *
  * Orden: lo que registró el propio binario al arrancar, `REMAND_HOOK_JS`, y si
@@ -21,5 +21,5 @@ export function rutaBinHook(): string {
   const env = process.env.REMAND_HOOK_JS;
   if (env && fs.existsSync(env)) return path.resolve(env);
   const aqui = path.dirname(fileURLToPath(import.meta.url));
-  return path.resolve(aqui, '..', '..', 'cli', 'build', 'bin', 'reins-hook.js');
+  return path.resolve(aqui, '..', '..', 'cli', 'build', 'bin', 'remand-hook.js');
 }

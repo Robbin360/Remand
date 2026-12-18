@@ -76,7 +76,7 @@ export function remandHookCommands(settings: Settings): { pre: Array<{ command: 
   const hooks = isRecord(settings.hooks) ? settings.hooks : {};
   const commands = (event: unknown) =>
     (Array.isArray(event) ? event : [])
-      .filter(isReinsEntry)
+      .filter(isRemandEntry)
       .flatMap((entry) => (Array.isArray((entry as Record<string, unknown>).hooks) ? ((entry as Record<string, unknown>).hooks as unknown[]) : []))
       .filter((hook): hook is Record<string, unknown> => isRecord(hook) && typeof hook.command === 'string');
   return {
@@ -99,8 +99,8 @@ export function uninstallHook(options: InstallOptions = {}): UninstallResult {
     return { settingsPath, written: false, removedPre: 0, removedPost: 0 };
   }
   const hooks = { ...settings.hooks };
-  const pre = removeReinsEntries(hooks.PreToolUse);
-  const post = removeReinsEntries(hooks.PostToolUse);
+  const pre = removeRemandEntries(hooks.PreToolUse);
+  const post = removeRemandEntries(hooks.PostToolUse);
   if (pre.removed === 0 && post.removed === 0) {
     return { settingsPath, written: false, removedPre: 0, removedPost: 0 };
   }
@@ -117,7 +117,7 @@ export function currentSettings(options: InstallOptions = {}): Settings {
 }
 
 export function hookCommand(event: 'pre' | 'post'): string {
-  const override = process.env.REINS_HOOK_COMMAND;
+  const override = process.env.REMAND_HOOK_COMMAND;
   if (override) return `${override} ${event} --client claude-code`;
   const bin = rutaBinHook();
   return [quotePart(process.execPath), quotePart(bin), event, '--client', 'claude-code'].join(' ');
@@ -132,28 +132,26 @@ function resolveSettingsPath(options: InstallOptions): string {
 
 function mergeHookEvent(existing: unknown, command: string, onFailure?: 'block'): unknown[] {
   const list = Array.isArray(existing) ? existing : [];
-  const preserved = list.filter((entry) => !isReinsEntry(entry));
+  const preserved = list.filter((entry) => !isRemandEntry(entry));
   return [{ hooks: [{ type: 'command', command, ...(onFailure ? { onFailure } : {}) }] }, ...preserved];
 }
 
-function removeReinsEntries(existing: unknown): { entries: unknown[]; removed: number } {
+function removeRemandEntries(existing: unknown): { entries: unknown[]; removed: number } {
   const list = Array.isArray(existing) ? existing : [];
-  const entries = list.filter((entry) => !isReinsEntry(entry));
+  const entries = list.filter((entry) => !isRemandEntry(entry));
   return { entries, removed: list.length - entries.length };
 }
 
-function isReinsEntry(entry: unknown): boolean {
+function isRemandEntry(entry: unknown): boolean {
   if (!isRecord(entry)) return false;
-  if (entry._reins) return true;
   const hooks = entry.hooks;
   if (!Array.isArray(hooks)) return false;
   return hooks.some((hook) => isRecord(hook) && typeof hook.command === 'string' && isRemandCommand(hook.command));
 }
 
-/** `.../reins-hook.js pre ...` (0.5.x) o `.../remand.js pre ...` / `remand pre ...` (0.6.x). */
+/** `.../remand-hook.js pre ...`, `.../remand.js pre ...` o `remand pre ...`. */
 export function isRemandCommand(command: string): boolean {
-  if (command.includes('reins-hook')) return true;
-  return /(?:^|[\\/'"\s])remand(?:\.m?js)?['"]?\s+(?:pre|post)(?:\s|$)/.test(command);
+  return /(?:^|[\\/'"\s])remand(?:-hook)?(?:\.m?js)?['"]?\s+(?:pre|post)(?:\s|$)/.test(command);
 }
 
 function readSettings(filePath: string): Settings {

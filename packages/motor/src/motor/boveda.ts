@@ -31,13 +31,13 @@ interface CtxBoveda {
 }
 
 /**
- * Carpeta de la bóveda: `REMAND_BOVEDA_DIR`, o `<REINS_HOME|~/.remand>/boveda`.
+ * Carpeta de la bóveda: `REMAND_BOVEDA_DIR`, o `<REMAND_HOME|~/.remand>/boveda`.
  * La ve el hook con SU entorno (el agente no lo puede cambiar).
  */
 export function dirBoveda(ctx: CtxBoveda): string {
   const env = ctx.env ?? {};
   if (env.REMAND_BOVEDA_DIR) return nodePath.resolve(env.REMAND_BOVEDA_DIR);
-  const base = env.REINS_HOME ? nodePath.resolve(env.REINS_HOME) : nodePath.join(ctx.homeDir, '.remand');
+  const base = env.REMAND_HOME ? nodePath.resolve(env.REMAND_HOME) : nodePath.join(ctx.homeDir, '.remand');
   return nodePath.join(base, 'boveda');
 }
 

@@ -21,9 +21,8 @@ se instala desde el repositorio con `npm run empaquetar`.
 - Protección de la configuración de los agentes: el agente no puede apagar sus propios
   hooks ni desinstalar Remand.
 - El hook falla cerrado en Claude Code (`onFailure: block`).
-- Se quitó el atajo `REINS_ENV=test` que relajaba la confianza.
-- Los mensajes dicen "Remand blocked this action" / "Remand requires approval". El
-  binario `reins-hook` y las variables `REINS_*` siguen funcionando por compatibilidad.
+- Se quitó el atajo `REMAND_ENV=test` que relajaba la confianza.
+- Los mensajes dicen "Remand blocked this action" / "Remand requires approval".
 - Los adaptadores de Cursor y Codex, la bóveda y el sandbox se cargan sólo cuando se
   usan: `remand pre` no los carga.
 

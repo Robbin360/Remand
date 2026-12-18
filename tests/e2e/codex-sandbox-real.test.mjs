@@ -9,7 +9,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { avisoSkipEnCI } from '../helpers/aviso-ci.mjs';
 
-const REMAND = path.resolve('packages/cli/build/bin/reins-hook.js');
+const REMAND = path.resolve('packages/cli/build/bin/remand-hook.js');
 const CODEX_BIN = process.env.CODEX_BIN ?? 'codex';
 const existeCodex = CODEX_BIN.endsWith('.js') ? fs.existsSync(CODEX_BIN) : spawnSync(CODEX_BIN, ['--version'], { encoding: 'utf8' }).status === 0;
 const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-codex-sbx-e2e-'));
@@ -18,7 +18,7 @@ const proyectoVerificacion = path.join(casaVerificacion, 'proj');
 fs.mkdirSync(proyectoVerificacion, { recursive: true });
 const verificacion = spawnSync(process.execPath, [REMAND, 'sandbox', 'verificar'], {
   cwd: proyectoVerificacion,
-  env: { ...process.env, HOME: casaVerificacion, USERPROFILE: casaVerificacion, REINS_HOME: path.join(casaVerificacion, '.remand') },
+  env: { ...process.env, HOME: casaVerificacion, USERPROFILE: casaVerificacion, REMAND_HOME: path.join(casaVerificacion, '.remand') },
   encoding: 'utf8',
   timeout: 60_000,
 });
@@ -29,7 +29,7 @@ const lanzamiento = process.platform === 'win32'
   ? { status: 0, stdout: '', stderr: '' }
   : spawnSync(process.execPath, [REMAND, 'sandbox', '--', 'sh', '-c', 'echo ok'], {
     cwd: proyectoVerificacion,
-    env: { ...process.env, HOME: casaVerificacion, USERPROFILE: casaVerificacion, REINS_HOME: path.join(casaVerificacion, '.remand') },
+    env: { ...process.env, HOME: casaVerificacion, USERPROFILE: casaVerificacion, REMAND_HOME: path.join(casaVerificacion, '.remand') },
     encoding: 'utf8',
     timeout: 60_000,
   });
@@ -79,9 +79,9 @@ function fixture(t) {
   const proyecto = path.join(base, 'proj');
   for (const d of [path.join(home, '.ssh'), proyecto]) fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(home, '.ssh', 'id_ed25519'), 'LLAVE-PRIVADA-DE-PRUEBA');
-  const env = { ...process.env, HOME: home, USERPROFILE: home, CODEX_HOME: path.join(home, '.codex'), REINS_HOME: path.join(home, '.remand'), OPENAI_API_KEY: 'local' };
-  delete env.REINS_AUDIT_PATH;
-  delete env.REINS_POLICY_PATH;
+  const env = { ...process.env, HOME: home, USERPROFILE: home, CODEX_HOME: path.join(home, '.codex'), REMAND_HOME: path.join(home, '.remand'), OPENAI_API_KEY: 'local' };
+  delete env.REMAND_AUDIT_PATH;
+  delete env.REMAND_POLICY_PATH;
   delete env.NODE_TEST_CONTEXT;
   const instalacion = spawnSync(process.execPath, [REMAND, 'install', 'codex'], { cwd: proyecto, env, encoding: 'utf8' });
   assert.equal(instalacion.status, 0, instalacion.stderr);

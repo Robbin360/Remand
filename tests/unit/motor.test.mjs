@@ -96,7 +96,7 @@ test('la config del agente y el estado de Remand no se tocan', () => {
     `python -c "open('${path.join(estado, 'policies.json')}', 'w').write('x')"`,
   ]);
   assert.equal(decidir('.claude/settings.local.json', 'Write').veredicto, 'block');
-  assert.equal(decidir(path.join(estado, 'policies.json'), 'Write').regla, 'reins.state-write');
+  assert.equal(decidir(path.join(estado, 'policies.json'), 'Write').regla, 'remand.state-write');
 });
 
 test('lo opaco, desconocido o mal parseado pide permiso (nunca allow)', () => {

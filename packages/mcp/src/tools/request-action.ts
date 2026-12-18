@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ReinsClient } from '../client/governance-client.js';
+import { RemandClient } from '../client/governance-client.js';
 
 export const requestActionSchema = {
   agent_id: z.string().describe('Agent identifier'),
@@ -22,9 +22,9 @@ export async function handleRequestAction(args: {
   reason?: string;
   actor_identity?: string;
 }) {
-  const client = new ReinsClient({
-    apiUrl: process.env.REINS_API_URL,
-    apiKey: process.env.REINS_API_KEY,
+  const client = new RemandClient({
+    apiUrl: process.env.REMAND_API_URL,
+    apiKey: process.env.REMAND_API_KEY,
   });
 
   const result = await client.requestAction(args);

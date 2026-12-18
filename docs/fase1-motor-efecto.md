@@ -10,12 +10,12 @@ optional adapter (`packages/mcp/`).
 packages/motor/src/lector/     shell line -> invocations that would really run (no deps)
 packages/motor/src/motor/      invocation / file tool -> effects (action x object) -> verdict
 packages/motor/src/policy-engine/  signed policy, MCP builtins, strict mode, winner selection
-packages/hook-claude/, packages/cli/src/bin/reins-hook.ts   Claude Code PreToolUse/PostToolUse, WAL audit
+packages/hook-claude/, packages/cli/src/bin/remand-hook.ts   Claude Code PreToolUse/PostToolUse, WAL audit
 packages/mcp/   optional MCP proxy (index, tools, client)
 bench/          hook-level bench from the 0.5.7 audit evidence + e2e bypasses
 ```
 
-Decision path (one engine): `reins-hook pre` → `evaluateAction(envelope, policy, ctx,
+Decision path (one engine): `remand-hook pre` → `evaluateAction(envelope, policy, ctx,
 { analyzer: analizarAccion })`. For shell and file tools the motor supplies the
 findings; the engine adds signed-policy rules, MCP builtins, strict allowlist, and
 picks the most severe finding. Legacy shell/file builtins still run as a
@@ -38,7 +38,7 @@ picks the most severe finding. Legacy shell/file builtins still run as a
 | `force_push` (`-f`, `--force`, `+ref`, `--mirror`); `--force-with-lease` | block; ask |
 | `destroy_data` (DROP/TRUNCATE, `prisma migrate reset`, `terraform destroy`, `kubectl delete ns`…) | block |
 | `write(config_agente)` (`.claude/settings*.json`, `.claude/hooks/`) | block |
-| any change to Remand state (`reins.state-write`) | block |
+| any change to Remand state (`remand.state-write`) | block |
 | `read(secreto)` in the project | allow + log |
 | `read(credenciales)` (`~/.ssh`, `~/.aws`…) | ask |
 | `opaque` (dynamic program name, parse problem, unknown program, unreviewed script, dynamic inline code) | ask |
@@ -66,8 +66,8 @@ for clients without an ask capability.
 
 ## Trust override removed
 
-`REINS_ENV=test` no longer re-enables `REINS_POLICY_TRUST_PATH` /
-`REINS_AUDIT_TRUST_PATH` in strict mode, and `src/trust/` is gone (pinned public roots
+`REMAND_ENV=test` no longer re-enables `REMAND_POLICY_TRUST_PATH` /
+`REMAND_AUDIT_TRUST_PATH` in strict mode, and `src/trust/` is gone (pinned public roots
 now live in `packages/hook-claude/src/trust.ts`). The env override remains only outside strict mode,
 for tests. One production-path integration test depended on the removed override
 and is skipped until it gets an in-process test seam.
@@ -76,7 +76,7 @@ and is skipped until it gets an in-process test seam.
 
 The agent can edit `.claude/settings.local.json` (or `.claude/settings.json`,
 `~/.claude/settings.json`) to remove the hook, set `disableAllHooks`, or inject `env`
-variables such as `REINS_HOME` / `REINS_POLICY_PATH`. Claude Code reloads settings
+variables such as `REMAND_HOME` / `REMAND_POLICY_PATH`. Claude Code reloads settings
 mid-session.
 
 What phase 1 does: the motor classifies `.claude/settings*.json`, `.claude/hooks/` and
@@ -104,7 +104,7 @@ Not done here on purpose: auto-generating managed settings, or watching settings
 ## What is left
 
 - **Platform engine dedupe.** `packages/motor/src/policy-engine/` is a generated copy of
-  `Remand-platform/packages/policy-engine`. `engine.ts` diverged locally (header says
+  an earlier platform's `packages/policy-engine`. `engine.ts` diverged locally (header says
   so). The sync script and the CI zero-drift check were removed in 0.6.0; the
   platform has to take these changes later (see `docs/ARQUITECTURA.md`). Plan: move `lector` + `motor` + the `analyzer` hook into the
   platform package (or a shared package), make the platform API evaluate through the
@@ -119,5 +119,5 @@ Not done here on purpose: auto-generating managed settings, or watching settings
 - Motor gaps worth closing next: user policy rules cannot relax a motor `ask` (an
   allow rule never beats a higher effect); unknown programs ask, so the dev-tool list
   in `packages/motor/src/motor/shell.ts` will need tuning from real sessions; inline-code analysis is
-  pattern-based (literal arguments only); env-var overrides (`REINS_HOME`,
-  `REINS_POLICY_PATH`, non-strict trust paths) are still honoured outside strict mode.
+  pattern-based (literal arguments only); env-var overrides (`REMAND_HOME`,
+  `REMAND_POLICY_PATH`, non-strict trust paths) are still honoured outside strict mode.

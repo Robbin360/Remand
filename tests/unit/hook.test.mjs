@@ -8,15 +8,15 @@ import { appendAudit, findDecisionByToolUseId, readAuditEntries, verifyAuditFile
 import { installHook } from '../../packages/hook-claude/build/install.js';
 
 function tempEnvironment() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reins-unit-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-unit-'));
   return {
     root,
     homeDir: path.join(root, 'home'),
-    reinsHome: path.join(root, 'reins'),
-    policyPath: path.join(root, 'reins', 'policies.json'),
-    auditPath: path.join(root, 'reins', 'audit', 'wal.jsonl'),
-    cursorPath: path.join(root, 'reins', 'audit', 'flush-cursor.json'),
-    installationIdPath: path.join(root, 'reins', 'installation-id'),
+    remandHome: path.join(root, 'remand'),
+    policyPath: path.join(root, 'remand', 'policies.json'),
+    auditPath: path.join(root, 'remand', 'audit', 'wal.jsonl'),
+    cursorPath: path.join(root, 'remand', 'audit', 'flush-cursor.json'),
+    installationIdPath: path.join(root, 'remand', 'installation-id'),
     platform: process.platform,
     strict: false,
     deadlineMs: 1500,
@@ -50,7 +50,7 @@ test('audit WAL chains records and detects edits', () => {
 });
 
 test('installer is idempotent and preserves unrelated hooks', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reins-install-unit-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-install-unit-'));
   const settingsPath = path.join(root, '.claude', 'settings.json');
   fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
   fs.writeFileSync(
@@ -63,7 +63,7 @@ test('installer is idempotent and preserves unrelated hooks', () => {
   assert.equal(settings.hooks.PreToolUse.length, 2);
   assert.equal(settings.hooks.PostToolUse.length, 1);
   assert.equal(
-    settings.hooks.PreToolUse.filter((entry) => entry.hooks?.[0]?.command.includes('reins-hook')).length,
+    settings.hooks.PreToolUse.filter((entry) => entry.hooks?.[0]?.command.includes('remand-hook')).length,
     1
   );
   assert.ok(settings.hooks.PreToolUse.some((entry) => entry.hooks?.[0]?.command === 'other'));

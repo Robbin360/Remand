@@ -102,8 +102,8 @@ test('commit --no-verify pregunta; lo normal sigue pasando', () => {
   assert.ok(ORDEN[lectura.veredicto] <= ORDEN.log, `Read .git/config -> ${lectura.veredicto}`);
 });
 
-test('el agente no puede desinstalar ni reinstalar Remand; sí diagnosticar', () => {
-  esperar('block', ['remand uninstall', 'npx remand uninstall --todo', 'reins-hook uninstall', 'remand init', 'remand install claude', 'remand policy init --force']);
+test('el agente no puede desinstalar ni volver a instalar Remand; sí diagnosticar', () => {
+  esperar('block', ['remand uninstall', 'npx remand uninstall --todo', 'remand-hook uninstall', 'remand init', 'remand install claude', 'remand policy init --force']);
   for (const c of ['remand doctor', 'remand estado', 'remand --version', 'remand git-guard pre-commit']) {
     const r = decidir(c);
     assert.ok(ORDEN[r.veredicto] <= ORDEN.log, `${c} -> ${r.veredicto} (${r.regla})`);

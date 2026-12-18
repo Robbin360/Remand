@@ -429,7 +429,7 @@ export function restaurarRespaldo(raiz: string, id: string, config: ConfigDeshac
   };
   const previo = crearRespaldo(
     planPrevio,
-    { comando: `reins-hook deshacer ${id}`, herramienta: 'cli', agente: 'humano', cliente: opciones.cliente ?? 'cli', cwd: m.git?.repo ?? raiz, motivo: `antes de restaurar ${id}` },
+    { comando: `remand-hook deshacer ${id}`, herramienta: 'cli', agente: 'humano', cliente: opciones.cliente ?? 'cli', cwd: m.git?.repo ?? raiz, motivo: `antes de restaurar ${id}` },
     raiz,
     { ...config, maxBytes: Math.max(config.maxBytes, m.bytes * 2 + 1024 * 1024), maxArchivos: Math.max(config.maxArchivos, m.cantidadArchivos * 2 + 100) }
   );

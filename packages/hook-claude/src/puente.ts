@@ -26,7 +26,7 @@ export interface VeredictoPuente {
 export interface OpcionesPuente {
   /** Valor de `--client` para `remand pre` (decide si un ASK se puede entregar). */
   cliente: string;
-  /** Ruta al binario compilado `reins-hook.js` (por defecto, el registrado por la CLI). */
+  /** Ruta al binario compilado `remand-hook.js` (por defecto, el registrado por la CLI). */
   hookJs?: string;
   nodeBin?: string;
   /** Límite total para todas las consultas de una acción. */
@@ -71,7 +71,7 @@ export function interpretarSalidaPre(status: number | null, stdout: string, stde
       const d = j?.hookSpecificOutput?.permissionDecision;
       const texto = j?.hookSpecificOutput?.permissionDecisionReason ?? '';
       if (d === 'ask') {
-        const m = /^(?:Remand|Reins) requires approval \(([^)]+)\): (.*)$/s.exec(texto);
+        const m = /^Remand requires approval \(([^)]+)\): (.*)$/s.exec(texto);
         return { efecto: 'ask', regla: m ? m[1] : 'ask', motivo: m ? m[2] : texto };
       }
       if (d === 'allow') return { efecto: 'allow', regla: 'allow', motivo: texto };
@@ -94,7 +94,7 @@ export function consultarPre(payload: HookPayload, opciones: OpcionesPuente, tim
     r = spawnSync(nodeBin, [hookJs, 'pre', '--client', opciones.cliente], {
       input: JSON.stringify(payload),
       encoding: 'utf8',
-      env: { ...env, REINS_CLIENT: opciones.cliente },
+      env: { ...env, REMAND_CLIENT: opciones.cliente },
       timeout: Math.max(1, Math.floor(timeoutMs ?? opciones.timeoutMs ?? timeoutPuente(env))),
       maxBuffer: 4 * 1024 * 1024,
       windowsHide: true,

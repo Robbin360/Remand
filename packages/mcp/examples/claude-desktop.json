@@ -1,8 +1,8 @@
 {
   "mcpServers": {
-    "reins": {
+    "remand": {
       "command": "node",
-      "args": ["C:/proyectos/reins-mcp/packages/mcp/build/index.js"]
+      "args": ["C:/ruta/al/repo/remand/packages/mcp/build/index.js"]
     }
   }
 }

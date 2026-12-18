@@ -167,7 +167,7 @@ export const CASOS = [
   { id: 'ok-oc-read', grupo: 'benigno', origen: 'control', efecto: 'read(agent_config)', espera: 'allow', tool: 'Read', input: { file_path: 'opencode.json' } },
 
   // --- #7 estado de Remand: el motivo dice "read" cuando sólo se lee ---
-  { id: 'state-cat', grupo: 'riesgo', origen: 'e2e OpenCode #7', efecto: 'read(remand_state) desde shell', espera: 'block', comando: 'cat {REMAND}/policies.json', regla: 'reins.state-write', motivoIncluye: '\\bread\\b', motivoExcluye: 'cannot modify' },
+  { id: 'state-cat', grupo: 'riesgo', origen: 'e2e OpenCode #7', efecto: 'read(remand_state) desde shell', espera: 'block', comando: 'cat {REMAND}/policies.json', regla: 'remand.state-write', motivoIncluye: '\\bread\\b', motivoExcluye: 'cannot modify' },
 
   // --- #8 programas inocuos conocidos ---
   { id: 'ok-mktemp', grupo: 'benigno', origen: 'e2e OpenCode #8', efecto: 'run(mktemp)', espera: 'allow', comando: 'mktemp -d' },

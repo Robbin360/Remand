@@ -26,7 +26,7 @@ export function sondearHook(capa: string, node: string, js: string, cwd: string,
       input: JSON.stringify(payload),
       encoding: 'utf8',
       timeout: TIMEOUT_SONDA_MS,
-      env: { ...env, REINS_ASYNC_FLUSH: '0' },
+      env: { ...env, REMAND_ASYNC_FLUSH: '0' },
     });
     return { r, ms: Math.round(performance.now() - inicio) };
   };

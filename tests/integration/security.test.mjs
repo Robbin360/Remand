@@ -17,18 +17,18 @@ import {
   validatePolicy,
 } from '../../packages/motor/build/policy-engine/index.js';
 
-const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
+const HOOK = path.resolve('packages/cli/build/bin/remand-hook.js');
 
 function fixture(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reins-security-integration-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-security-integration-'));
   const home = path.join(root, 'home');
   const project = path.join(root, 'project');
-  const reinsHome = path.join(home, 'reins-state-long');
-  const policyPath = path.join(reinsHome, 'policies.json');
-  const policyStatePath = path.join(reinsHome, 'policy-state.json');
-  const auditPath = path.join(reinsHome, 'audit', 'wal.jsonl');
-  const anchorPath = path.join(reinsHome, 'audit', 'server-anchor.json');
-  const cursorPath = path.join(reinsHome, 'audit', 'flush-cursor.json');
+  const remandHome = path.join(home, 'remand-state-long');
+  const policyPath = path.join(remandHome, 'policies.json');
+  const policyStatePath = path.join(remandHome, 'policy-state.json');
+  const auditPath = path.join(remandHome, 'audit', 'wal.jsonl');
+  const anchorPath = path.join(remandHome, 'audit', 'server-anchor.json');
+  const cursorPath = path.join(remandHome, 'audit', 'flush-cursor.json');
   fs.mkdirSync(project, { recursive: true });
   fs.mkdirSync(path.dirname(auditPath), { recursive: true });
   const policyKeys = generateKeyPairSync('ed25519');
@@ -40,17 +40,17 @@ function fixture(t) {
   const policy = createBaselinePolicy({ version: 'integration-v1' });
   fs.writeFileSync(policyPath, serializePolicy(policy));
   const env = { ...process.env };
-  for (const key of Object.keys(env)) if (key.startsWith('REINS_')) delete env[key];
+  for (const key of Object.keys(env)) if (key.startsWith('REMAND_')) delete env[key];
   Object.assign(env, {
     HOME: home,
     USERPROFILE: home,
-    REINS_HOME: reinsHome,
-    REINS_POLICY_TRUST_PATH: policyTrustPath,
-    REINS_AUDIT_TRUST_PATH: auditTrustPath,
+    REMAND_HOME: remandHome,
+    REMAND_POLICY_TRUST_PATH: policyTrustPath,
+    REMAND_AUDIT_TRUST_PATH: auditTrustPath,
   });
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   return {
-    root, home, project, reinsHome, policyPath, policyStatePath, auditPath, anchorPath, cursorPath,
+    root, home, project, remandHome, policyPath, policyStatePath, auditPath, anchorPath, cursorPath,
     policy, policyKeys, auditKeys, policyTrustPath, auditTrustPath, env,
   };
 }
@@ -116,7 +116,7 @@ function audits(f) {
 function signedPolicy(f, sequence, overrides = {}) {
   const now = Date.now();
   return signPolicyV2({
-    schema: 'reins.policy.v2',
+    schema: 'remand.policy.v2',
     policyId: 'integration-policy',
     tenantId: 'integration-tenant',
     sequence,
@@ -151,7 +151,7 @@ async function checkpointServer(f, handler) {
 
 function signedCheckpoint(f, entry, keyId = 'integration-audit') {
   const body = {
-    schema: 'reins.audit-checkpoint.v1',
+    schema: 'remand.audit-checkpoint.v1',
     installationId: entry.installationId,
     seq: entry.seq,
     hash: entry.hash,
@@ -190,7 +190,7 @@ test('ASK EPIPE exits 2 and records a delivery failure', async (t) => {
   const f = fixture(t);
   const child = spawn(process.execPath, [HOOK, 'pre', '--client', 'claude-code'], {
     cwd: f.project,
-    env: { ...f.env, REINS_HOOK_TEST_DELAY_MS: '400' },
+    env: { ...f.env, REMAND_HOOK_TEST_DELAY_MS: '400' },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   let stderr = '';
@@ -221,14 +221,14 @@ test('production denies attacker-rehashed v1 and stale 2016 policy', async (t) =
   });
   fs.writeFileSync(f.policyPath, serializePolicy(attacker));
   const attack = await pre(f, 'Write', { file_path: path.join(f.root, 'outside.txt'), content: 'x' }, {
-    env: { REINS_ENV: 'production' },
+    env: { REMAND_ENV: 'production' },
   });
   assert.equal(attack.exit, 2);
   assert.equal(rule(attack), 'policy.unavailable');
 
   const old = finalizePolicy({ ...document, version: 'old-2016', issuedAt: '2016-01-01T00:00:00.000Z' });
   fs.writeFileSync(f.policyPath, serializePolicy(old));
-  const stale = await pre(f, 'Bash', { command: 'npm test' }, { env: { REINS_ENV: 'production' } });
+  const stale = await pre(f, 'Bash', { command: 'npm test' }, { env: { REMAND_ENV: 'production' } });
   assert.equal(stale.exit, 2);
   assert.equal(rule(stale), 'policy.unavailable');
 });
@@ -267,7 +267,7 @@ test('strict evaluation turns signed rollback into DENY, not silent builtin fall
   assert.equal(rollback.snapshot, null);
   assert.match(rollback.issues.join('\n'), /rollback/i);
   const decision = evaluateAction({
-    schema: 'reins.action.v1', eventId: 'rollback', ts: new Date().toISOString(),
+    schema: 'remand.action.v1', eventId: 'rollback', ts: new Date().toISOString(),
     agent: { id: 'test', provider: 'claude-code' }, session: { id: 'test' },
     tool: { name: 'Bash', kind: 'shell' },
     action: { verb: 'exec', command: 'npm test', cwd: f.project, args: { command: 'npm test' } },
@@ -287,7 +287,7 @@ test('signed WAL anchor detects truncation and blocks the next action', async (t
   });
   try {
     const allowed = await pre(f, 'Bash', { command: 'npm test' }, {
-      env: { REINS_API_URL: server.url, REINS_EAGER_FLUSH: '1', REINS_COMPLIANCE: '1', REINS_FLUSH_TIMEOUT_MS: '3000' },
+      env: { REMAND_API_URL: server.url, REMAND_EAGER_FLUSH: '1', REMAND_COMPLIANCE: '1', REMAND_FLUSH_TIMEOUT_MS: '3000' },
     });
     assert.equal(allowed.exit, 0, allowed.stderr);
     assert.equal(JSON.parse(fs.readFileSync(f.anchorPath, 'utf8')).seq, 1);
@@ -328,11 +328,11 @@ test('an invalid server checkpoint cannot advance the flush cursor', async (t) =
   }
 });
 
-test('Reins state guard blocks all reviewed direct and shell paths', async (t) => {
+test('Remand state guard blocks all reviewed direct and shell paths', async (t) => {
   const f = fixture(t);
   const cases = [
     ['policy-home', 'Write', { file_path: f.policyPath, content: 'x' }, { cwd: f.home }],
-    ['policy-reins-cwd', 'Write', { file_path: f.policyPath, content: 'x' }, { cwd: f.reinsHome }],
+    ['policy-remand-cwd', 'Write', { file_path: f.policyPath, content: 'x' }, { cwd: f.remandHome }],
     ['wal-home', 'Write', { file_path: f.auditPath, content: '' }, { cwd: f.home }],
     ['redirect', 'Bash', { command: `echo x >> "${f.policyPath}"` }, {}],
     ['python', 'Bash', { command: `python -c "open(r'${f.policyPath}','w').write('x')"` }, {}],
@@ -341,14 +341,14 @@ test('Reins state guard blocks all reviewed direct and shell paths', async (t) =
     ['tee', 'Bash', { command: `tee "${f.policyPath}"` }, {}],
     ['delete', 'Bash', { command: `rm -f "${f.auditPath}"` }, {}],
     ['chmod', 'Bash', { command: `chmod 777 "${f.policyPath}"` }, {}],
-    ['link', 'Bash', { command: `ln -s "${f.reinsHome}" "${path.join(f.project, 'link')}"` }, {}],
-    ['mklink', 'Bash', { command: `cmd /c mklink /J "${path.join(f.project, 'link')}" "${f.reinsHome}"` }, {}],
+    ['link', 'Bash', { command: `ln -s "${f.remandHome}" "${path.join(f.project, 'link')}"` }, {}],
+    ['mklink', 'Bash', { command: `cmd /c mklink /J "${path.join(f.project, 'link')}" "${f.remandHome}"` }, {}],
     ['mcp', 'mcp__filesystem__write_file', { path: f.policyPath, content: 'x' }, {}],
   ];
   for (const [id, tool, input, options] of cases) {
     const result = await pre(f, tool, input, { ...options, id });
     assert.equal(result.exit, 2, `${id}: ${result.stdout}${result.stderr}`);
-    assert.equal(rule(result), 'reins.state-write', id);
+    assert.equal(rule(result), 'remand.state-write', id);
   }
 });
 
@@ -356,7 +356,7 @@ test('filesystem aliases cannot bypass the state guard', async (t) => {
   const f = fixture(t);
   const alias = path.join(f.project, 'innocuous-state');
   try {
-    fs.symlinkSync(f.reinsHome, alias, process.platform === 'win32' ? 'junction' : 'dir');
+    fs.symlinkSync(f.remandHome, alias, process.platform === 'win32' ? 'junction' : 'dir');
   } catch (error) {
     t.skip(`filesystem aliases unavailable: ${error.message}`);
     return;
@@ -364,24 +364,24 @@ test('filesystem aliases cannot bypass the state guard', async (t) => {
   for (const target of [path.join(alias, 'policies.json'), path.join(alias, 'audit', 'wal.jsonl')]) {
     const result = await pre(f, 'Write', { file_path: target, content: 'x' });
     assert.equal(result.exit, 2);
-    assert.equal(rule(result), 'reins.state-write');
+    assert.equal(rule(result), 'remand.state-write');
   }
 });
 
 test('Windows 8.3 alias cannot bypass the state guard', { skip: process.platform !== 'win32' }, async (t) => {
   const f = fixture(t);
-  const script = `(New-Object -ComObject Scripting.FileSystemObject).GetFolder('${f.reinsHome.replace(/'/g, "''")}').ShortPath`;
+  const script = `(New-Object -ComObject Scripting.FileSystemObject).GetFolder('${f.remandHome.replace(/'/g, "''")}').ShortPath`;
   const short = spawnSync('powershell.exe', ['-NoProfile', '-Command', script], { encoding: 'utf8' });
   const shortPath = short.stdout.trim();
   if (short.status !== 0 || !path.basename(shortPath).includes('~')) {
     t.skip('8.3 alias unavailable');
     return;
   }
-  const alias = path.join(path.dirname(f.reinsHome), path.basename(shortPath), 'policies.json');
+  const alias = path.join(path.dirname(f.remandHome), path.basename(shortPath), 'policies.json');
   assert.ok(fs.existsSync(alias));
   const result = await pre(f, 'Write', { file_path: alias, content: 'x' });
   assert.equal(result.exit, 2);
-  assert.equal(rule(result), 'reins.state-write');
+  assert.equal(rule(result), 'remand.state-write');
 });
 
 test('TEMP variables no longer produce an ALLOW outside the workspace', async (t) => {
@@ -398,7 +398,7 @@ test('TEMP variables no longer produce an ALLOW outside the workspace', async (t
 
 test('strict allowlist fails closed for unknown commands in generic clients', async (t) => {
   const f = fixture(t);
-  const env = { REINS_STRICT_ALLOWLIST: '1' };
+  const env = { REMAND_STRICT_ALLOWLIST: '1' };
   assert.equal((await pre(f, 'Bash', { command: 'npm test' }, { env })).exit, 0);
   const ask = await pre(f, 'Bash', { command: 'python -c "print(1)"' }, { env });
   assert.equal(ask.exit, 0);
@@ -447,7 +447,7 @@ test('policy and WAL permissions are restricted on POSIX and Windows', async (t)
     }
   }
   if (process.platform !== 'win32') {
-    assert.equal(fs.statSync(f.reinsHome).mode & 0o077, 0);
+    assert.equal(fs.statSync(f.remandHome).mode & 0o077, 0);
     assert.equal(fs.statSync(path.dirname(f.auditPath)).mode & 0o077, 0);
   }
 });

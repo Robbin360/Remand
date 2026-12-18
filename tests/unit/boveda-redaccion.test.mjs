@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { abrirBoveda, iniciarBoveda, nucleosBase64, Redactor } from '../../packages/boveda/build/index.js';
 
-const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
+const HOOK = path.resolve('packages/cli/build/bin/remand-hook.js');
 const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-boveda-redaccion-'));
 test.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
 

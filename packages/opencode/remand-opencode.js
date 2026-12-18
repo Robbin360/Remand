@@ -2,7 +2,7 @@
 //
 // Intercepta cada llamada a herramienta ANTES de ejecutarse (hook
 // `tool.execute.before`) y le pide el veredicto al hook de Remand
-// (`reins-hook pre`), que es el mismo camino de decisión que usa Claude Code:
+// (`remand-hook pre`), que es el mismo camino de decisión que usa Claude Code:
 // lector -> motor de efectos -> policy-engine -> auditoría local.
 //
 //   block           -> se deniega con el motivo de Remand
@@ -53,7 +53,7 @@ function rutasDeParche(texto) {
 
 /**
  * Traduce una llamada de OpenCode a uno o más payloads PreToolUse (formato
- * Claude Code, que es el que entiende `reins-hook pre`). Devuelve [] si la
+ * Claude Code, que es el que entiende `remand-hook pre`). Devuelve [] si la
  * herramienta no se intercepta.
  */
 export function payloadsDe(tool, args, directorio) {
@@ -106,7 +106,7 @@ function campo(texto, nombre) {
 }
 
 /**
- * Pide el veredicto a `reins-hook pre`. Devuelve null (pasa) o el texto del
+ * Pide el veredicto a `remand-hook pre`. Devuelve null (pasa) o el texto del
  * error con que se deniega. Cualquier cosa que no sea un veredicto explícito
  * deniega.
  */
@@ -116,7 +116,7 @@ export function veredicto(payload) {
     r = spawnSync(nodeBin(), [hookJs(), "pre"], {
       input: JSON.stringify(payload),
       encoding: "utf8",
-      env: { ...process.env, REINS_CLIENT: "opencode" },
+      env: { ...process.env, REMAND_CLIENT: "opencode" },
       timeout: Number.parseInt(process.env.REMAND_TIMEOUT_MS || "", 10) || 10000,
     });
   } catch (e) {

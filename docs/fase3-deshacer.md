@@ -4,7 +4,7 @@ Objetivo: que una acción destructiva que Remand deja pasar (allow/log) o que un
 humano aprueba (ask) se pueda revertir con un comando, sin depender de que el
 agente se porte bien.
 
-## Flujo en `reins-hook pre`
+## Flujo en `remand-hook pre`
 
 ```
 payload -> motor (efectos -> juicios) -> decisión del engine
@@ -22,7 +22,7 @@ payload -> motor (efectos -> juicios) -> decisión del engine
 Lo bloqueado no se respalda (no va a correr). En clientes sin ASK (OpenCode) un ask
 se entrega como deny, así que tampoco se respalda.
 
-El tiempo del respaldo no cuenta para `REINS_HOOK_DEADLINE_MS` (que mide la
+El tiempo del respaldo no cuenta para `REMAND_HOOK_DEADLINE_MS` (que mide la
 evaluación), pero sí aparece en `latencyMs` de la auditoría.
 
 ## Qué se respalda
@@ -62,7 +62,7 @@ XFS, APFS; copia normal si no), nunca hardlinks.
 
 ## Restaurar
 
-`reins-hook deshacer <id>`:
+`remand-hook deshacer <id>`:
 
 1. verifica los hashes de las copias (si alguien las tocó, no restaura);
 2. respalda el estado actual de lo mismo (la restauración también se deshace);
@@ -77,7 +77,7 @@ El motor clasifica cualquier ruta con un tramo `.remand` y cualquier
 `refs/remand/...` como `estado_remand`: borrar, escribir, mover o leer desde la
 shell se bloquea. También se bloquean `git update-ref`/`filter-branch` cuando la
 línea nombra `refs/remand` (aunque los refs lleguen por tubería) y
-`reins-hook deshacer limpiar`. `reins-hook deshacer <id>` pide permiso.
+`remand-hook deshacer limpiar`. `remand-hook deshacer <id>` pide permiso.
 
 ## Límites conocidos
 

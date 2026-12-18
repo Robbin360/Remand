@@ -223,8 +223,8 @@ test('CLI con secret-tool falso: agregar por stdin, run lo inyecta, el llavero t
   fs.mkdirSync(home);
   const env = { ...process.env, HOME: home, PATH: `${bin}${path.delimiter}${process.env.PATH}`, DBUS_SESSION_BUS_ADDRESS: 'unix:path=/falso' };
   delete env.REMAND_BOVEDA_DIR;
-  delete env.REINS_HOME;
-  const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
+  delete env.REMAND_HOME;
+  const HOOK = path.resolve('packages/cli/build/bin/remand-hook.js');
   const cli = (args, input) => spawnSync(process.execPath, [HOOK, ...args], { env, input, encoding: 'utf8', cwd: home });
   assert.match(cli(['boveda', 'iniciar']).stdout, /libsecret/);
   assert.equal(cli(['boveda', 'agregar', 'TOKEN'], 'tok_abcdef123456\n').status, 0);

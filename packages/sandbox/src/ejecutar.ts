@@ -149,7 +149,7 @@ export function crearTmpSesion(): string {
 
 export interface OpcionesEjecutar {
   cwd: string;
-  /** Binario `reins-hook.js`; en Windows se usa para reenviar el entorno al sandbox. */
+  /** Binario `remand-hook.js`; en Windows se usa para reenviar el entorno al sandbox. */
   js?: string;
   /** Se llama con cada aviso o error para mostrarlo (stderr). */
   avisar?: (texto: string) => void;

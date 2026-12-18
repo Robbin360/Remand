@@ -121,8 +121,8 @@ function verificar(ctx: Contexto, opciones: { ejecutar: boolean }): Chequeo[] {
     const iPre = partes.indexOf('pre');
     const [node, js] = iPre >= 2 ? [partes[iPre - 2], partes[iPre - 1]] : [undefined, partes[iPre - 1]];
     const donde = legible(e.archivo, ctx);
-    if (process.env.REINS_HOOK_COMMAND && e.command.startsWith(process.env.REINS_HOOK_COMMAND)) {
-      chequeos.push({ capa, nombre: 'hook instalado', estado: 'aviso', detalle: `${donde}: comando personalizado (REINS_HOOK_COMMAND), no se puede verificar la ruta` });
+    if (process.env.REMAND_HOOK_COMMAND && e.command.startsWith(process.env.REMAND_HOOK_COMMAND)) {
+      chequeos.push({ capa, nombre: 'hook instalado', estado: 'aviso', detalle: `${donde}: comando personalizado (REMAND_HOOK_COMMAND), no se puede verificar la ruta` });
       continue;
     }
     const faltan = [node, js].filter((p): p is string => Boolean(p) && path.isAbsolute(p as string) && !fs.existsSync(p as string));

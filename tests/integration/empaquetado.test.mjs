@@ -61,6 +61,7 @@ test('npm pack del CLI -> npm install -g en un prefijo temporal -> remand funcio
   ]);
   const pkg = JSON.parse(spawnSync('tar', ['-xzOf', nombreTgz, 'package/package.json'], { cwd: base, encoding: 'utf8' }).stdout);
   assert.equal(pkg.private, true, 'no se puede publicar por accidente');
+  assert.deepEqual(pkg.bin, { remand: 'dist/remand.js' }, 'un solo binario publicado: remand');
   assert.deepEqual(Object.keys(pkg.dependencies ?? {}), [], 'sin dependencias de runtime: sandbox-runtime va en el bundle');
   assert.equal(pkg.engines.node, '>=22.12.0', 'sandbox-runtime exige Node 22.12+');
   // El bundle incluye sandbox-runtime y zod 4.6.7 (no el zod 3 vulnerable).
@@ -82,7 +83,7 @@ test('npm pack del CLI -> npm install -g en un prefijo temporal -> remand funcio
   };
   for (const key of Object.keys(env)) if (key.toLowerCase() === 'path') delete env[key];
   env.PATH = [path.dirname(process.execPath), ...systemDirs].join(path.delimiter);
-  for (const m of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'OPENCODE', 'REINS_HOME', 'REINS_POLICY_PATH', 'REINS_AUDIT_PATH']) delete env[m];
+  for (const m of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'OPENCODE', 'REMAND_HOME', 'REMAND_POLICY_PATH', 'REMAND_AUDIT_PATH']) delete env[m];
   const inst = spawnSync(npm, npmArgs(['install', '-g', '--prefix', prefijo, '--prefer-offline', '--no-audit', '--no-fund', tgz]), { env, encoding: 'utf8', timeout: 90_000, shell: npm.endsWith('.cmd') });
   assert.equal(inst.status, 0, inst.stderr);
 
@@ -92,10 +93,6 @@ test('npm pack del CLI -> npm install -g en un prefijo temporal -> remand funcio
   const remand = (args) => spawnSync(bin, args, { cwd: proyecto, env: { ...env, PATH: `${path.dirname(bin)}${path.delimiter}${pathActual}` }, encoding: 'utf8', timeout: 60_000, shell: process.platform === 'win32' });
   const version = remand(['--version']);
   assert.equal(version.stdout.trim(), `remand ${VERSION}`, version.stderr || version.error?.message);
-  const aliasBin = path.join(path.dirname(bin), process.platform === 'win32' ? 'reins-hook.cmd' : 'reins-hook');
-  const alias = spawnSync(aliasBin, ['--version'], { env, encoding: 'utf8', shell: process.platform === 'win32' });
-  assert.equal(alias.stdout.trim(), `remand ${VERSION}`, alias.stderr || alias.error?.message);
-
   const antes = remand(['doctor']);
   assert.equal(antes.status, 1, 'sin instalar, doctor avisa con exit 1');
   assert.match(antes.stdout, /remand doctor/);

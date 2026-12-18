@@ -1,4 +1,4 @@
-// GENERATED from reins-platform/packages/policy-engine/src/policy.ts
+// Origen: policy-engine/src/policy.ts
 // Copia vendorizada (commit de origen en SOURCE.json). Ya no hay sync automático:
 // los cambios se llevan a la plataforma a mano (ver docs/ARQUITECTURA.md).
 
@@ -20,9 +20,9 @@ const SEVERITIES = new Set<Severity>(['low', 'medium', 'high', 'critical']);
 const MAX_POLICY_TTL_MS = 24 * 60 * 60 * 1000;
 const POLICY_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
-export const POLICY_SCHEMA_V1 = 'reins.policy.v1';
+export const POLICY_SCHEMA_V1 = 'remand.policy.v1';
 export const POLICY_SCHEMA = POLICY_SCHEMA_V1;
-export const POLICY_SCHEMA_V2 = 'reins.policy.v2';
+export const POLICY_SCHEMA_V2 = 'remand.policy.v2';
 
 export interface BaselineOptions {
   version?: string;
@@ -153,7 +153,7 @@ export function validatePolicy(
   else if (isV2 && issuedAtMs > nowMs + POLICY_CLOCK_SKEW_MS) issues.push('issuedAt is more than 5 minutes in the future');
 
   const expiresAtMs = parseTimestamp(record.expiresAt);
-  if (isV2 && record.expiresAt === undefined) issues.push('expiresAt is required for reins.policy.v2');
+  if (isV2 && record.expiresAt === undefined) issues.push('expiresAt is required for remand.policy.v2');
   if (record.expiresAt !== undefined) {
     if (expiresAtMs === null) {
       issues.push('expiresAt must be an ISO timestamp');
@@ -261,7 +261,7 @@ export function validatePolicy(
     if (typeof record.signature !== 'string' || record.signature.length === 0) {
       issues.push('signature must be a base64 Ed25519 signature');
     } else if (!options.trustStore) {
-      issues.push('a caller-supplied trustStore is required to validate reins.policy.v2');
+      issues.push('a caller-supplied trustStore is required to validate remand.policy.v2');
     } else if (!options.trustStore.has(keyId)) {
       issues.push(`unknown policy signing key: ${keyId}`);
     } else if (!options.trustStore.verify(policyV2SigningPayload(record), keyId, record.signature)) {

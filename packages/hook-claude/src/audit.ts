@@ -7,7 +7,7 @@ import { sleepSync, type HookEnvironment } from './env.js';
 import { loadTrustStore, verifySignedDocument } from './trust.js';
 import { hardenWindowsAcl } from './acl.js';
 
-export const AUDIT_SCHEMA = 'reins.audit.v1';
+export const AUDIT_SCHEMA = 'remand.audit.v1';
 export const GENESIS_HASH = 'GENESIS';
 
 export class NonRetryableAuditError extends Error {
@@ -20,7 +20,7 @@ export class NonRetryableAuditError extends Error {
 export type AuditEvent = 'decision' | 'tool.completed' | 'delivery' | 'hook.failed';
 
 export interface AuditCheckpoint {
-  schema: 'reins.audit-checkpoint.v1';
+  schema: 'remand.audit-checkpoint.v1';
   installationId: string;
   seq: number;
   hash: string;
@@ -56,7 +56,7 @@ export interface AuditInput {
   timestamp?: string;
   agent_pid?: number;
   failureContext?: Record<string, unknown>;
-  /** Respaldo de deshacer tomado antes de la acción (`reins-hook deshacer <id>`). */
+  /** Respaldo de deshacer tomado antes de la acción (`remand-hook deshacer <id>`). */
   snapshotId?: string;
 }
 
@@ -81,7 +81,7 @@ export interface AuditVerification {
 }
 
 export interface LocalAuditHead {
-  schema: 'reins.audit-local-head.v1';
+  schema: 'remand.audit-local-head.v1';
   installationId: string;
   seq: number;
   hash: string;
@@ -161,7 +161,7 @@ export function appendAudit(input: AuditInput, environment: HookEnvironment): Au
       if (!acl.ok) throw new Error(`could not harden audit WAL ACL: ${acl.errors.join('; ')}`);
     }
     writeLocalHead(environment, {
-      schema: 'reins.audit-local-head.v1',
+      schema: 'remand.audit-local-head.v1',
       installationId,
       seq,
       hash,
@@ -292,7 +292,7 @@ export function verifyAuditFile(
 }
 
 export function readAuditAnchor(environment: HookEnvironment): AuditCheckpoint | null {
-  const filePath = environment.auditAnchorPath ?? path.join(environment.reinsHome, 'audit', 'server-anchor.json');
+  const filePath = environment.auditAnchorPath ?? path.join(environment.remandHome, 'audit', 'server-anchor.json');
   if (!fs.existsSync(filePath)) return null;
   let parsed: AuditCheckpoint;
   try {
@@ -301,7 +301,7 @@ export function readAuditAnchor(environment: HookEnvironment): AuditCheckpoint |
     throw new Error('audit server checkpoint is not valid JSON');
   }
   if (
-    parsed?.schema !== 'reins.audit-checkpoint.v1' ||
+    parsed?.schema !== 'remand.audit-checkpoint.v1' ||
     typeof parsed.installationId !== 'string' ||
     !Number.isSafeInteger(parsed.seq) || parsed.seq < 1 ||
     typeof parsed.hash !== 'string' ||
@@ -330,7 +330,7 @@ export function auditAnchorProblem(environment: HookEnvironment): string | null 
 }
 
 function writeAuditAnchor(environment: HookEnvironment, checkpoint: AuditCheckpoint): void {
-  const filePath = environment.auditAnchorPath ?? path.join(environment.reinsHome, 'audit', 'server-anchor.json');
+  const filePath = environment.auditAnchorPath ?? path.join(environment.remandHome, 'audit', 'server-anchor.json');
   fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
   try { fs.chmodSync(path.dirname(filePath), 0o700); } catch { /* Windows ACLs are separate. */ }
   const temporary = `${filePath}.${process.pid}.tmp`;
@@ -362,7 +362,7 @@ export function prepareAuditLayout(environment: HookEnvironment): void {
   const acl = hardenWindowsAcl([environment.auditPath]);
   if (!acl.ok) throw new Error(`could not harden audit WAL ACL: ${acl.errors.join('; ')}`);
   writeLocalHead(environment, {
-    schema: 'reins.audit-local-head.v1',
+    schema: 'remand.audit-local-head.v1',
     installationId: getInstallationId(environment),
     seq: 0,
     hash: GENESIS_HASH,
@@ -371,7 +371,7 @@ export function prepareAuditLayout(environment: HookEnvironment): void {
 }
 
 export function readLocalHead(environment: HookEnvironment): LocalAuditHead | null {
-  const filePath = environment.localHeadPath ?? path.join(environment.reinsHome, 'audit', 'local-head.json');
+  const filePath = environment.localHeadPath ?? path.join(environment.remandHome, 'audit', 'local-head.json');
   if (!fs.existsSync(filePath)) return null;
   let parsed: LocalAuditHead;
   try {
@@ -380,7 +380,7 @@ export function readLocalHead(environment: HookEnvironment): LocalAuditHead | nu
     throw new Error('audit.local-head-mismatch: local high-water mark is not valid JSON');
   }
   if (
-    parsed?.schema !== 'reins.audit-local-head.v1' ||
+    parsed?.schema !== 'remand.audit-local-head.v1' ||
     typeof parsed.installationId !== 'string' ||
     !Number.isSafeInteger(parsed.seq) || parsed.seq < 0 ||
     typeof parsed.hash !== 'string' ||
@@ -392,7 +392,7 @@ export function readLocalHead(environment: HookEnvironment): LocalAuditHead | nu
 }
 
 function writeLocalHead(environment: HookEnvironment, head: LocalAuditHead): void {
-  const filePath = environment.localHeadPath ?? path.join(environment.reinsHome, 'audit', 'local-head.json');
+  const filePath = environment.localHeadPath ?? path.join(environment.remandHome, 'audit', 'local-head.json');
   fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
   const existed = fs.existsSync(filePath);
   const temporary = `${filePath}.${process.pid}.tmp`;
@@ -493,7 +493,7 @@ export async function flushAudit(
       headers: {
         'content-type': 'application/json',
         ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
-        ...(environment.installationToken ? { 'x-reins-installation-token': environment.installationToken } : {}),
+        ...(environment.installationToken ? { 'x-remand-installation-token': environment.installationToken } : {}),
       },
       body: JSON.stringify({ entries: batch }),
       signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
@@ -523,7 +523,7 @@ export async function flushAudit(
     if (
       !acknowledged ||
       !checkpoint ||
-      checkpoint.schema !== 'reins.audit-checkpoint.v1' ||
+      checkpoint.schema !== 'remand.audit-checkpoint.v1' ||
       checkpoint.seq !== acceptedSeq ||
       checkpoint.hash !== acknowledged.hash ||
       checkpoint.installationId !== acknowledged.installationId ||
@@ -566,7 +566,7 @@ function writeCursor(filePath: string, cursor: FlushCursor): void {
   if (!acl.ok) throw new Error(`could not harden flush cursor ACL: ${acl.errors.join('; ')}`);
 }
 
-export const HOOK_FAILURE_FALLBACK_SCHEMA = 'reins.hook-fallback.v1';
+export const HOOK_FAILURE_FALLBACK_SCHEMA = 'remand.hook-fallback.v1';
 const HOOK_FALLBACK_MAX_BYTES = 1024 * 1024;
 
 /**
@@ -584,8 +584,8 @@ export function recordHookFailure(
     appendAudit(
       {
         event: 'hook.failed',
-        tool: 'reins-hook',
-        agent: 'reins-hook',
+        tool: 'remand-hook',
+        agent: 'remand-hook',
         cwd: environment.cwd,
         actionDigest: 'sha256:hook-failure',
         actionPreview: '',
@@ -646,7 +646,7 @@ function writeHookFailureFallback(
     try { fs.chmodSync(environment.hookFallbackLogPath, 0o600); } catch {}
   } catch (error) {
     // Last resort when both the WAL and the fallback sink are unavailable.
-    console.error(`reins-hook fallback write failed: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`remand-hook fallback write failed: ${error instanceof Error ? error.message : String(error)}`);
     console.error(`${line.trimEnd()}`);
   }
 }
@@ -673,7 +673,7 @@ export function getInstallationId(environment: HookEnvironment): string {
     if (/^[a-f0-9-]{16,64}$/i.test(existing)) return existing;
     throw new Error('installation id is corrupt; refusing to rotate it silently');
   }
-  fs.mkdirSync(environment.reinsHome, { recursive: true, mode: 0o700 });
+  fs.mkdirSync(environment.remandHome, { recursive: true, mode: 0o700 });
   const id = randomUUID();
   const temporary = `${environment.installationIdPath}.${process.pid}.tmp`;
   fs.writeFileSync(temporary, `${id}\n`, { encoding: 'utf8', mode: 0o600 });
@@ -684,10 +684,10 @@ export function getInstallationId(environment: HookEnvironment): string {
 }
 
 function ensureAuditDirectory(environment: HookEnvironment, harden: boolean): void {
-  const directories = [environment.reinsHome, path.dirname(environment.auditPath)];
+  const directories = [environment.remandHome, path.dirname(environment.auditPath)];
   const missing = directories.filter((directory) => !fs.existsSync(directory));
   fs.mkdirSync(path.dirname(environment.auditPath), { recursive: true, mode: 0o700 });
-  fs.mkdirSync(environment.reinsHome, { recursive: true, mode: 0o700 });
+  fs.mkdirSync(environment.remandHome, { recursive: true, mode: 0o700 });
   for (const directory of directories) {
     try { fs.chmodSync(directory, 0o700); } catch { /* Windows ACLs are separate. */ }
   }

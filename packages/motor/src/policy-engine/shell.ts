@@ -1,4 +1,4 @@
-// GENERATED from reins-platform/packages/policy-engine/src/shell.ts
+// Origen: policy-engine/src/shell.ts
 // Copia vendorizada (commit de origen en SOURCE.json). Ya no hay sync automático:
 // los cambios se llevan a la plataforma a mano (ver docs/ARQUITECTURA.md).
 
@@ -57,7 +57,7 @@ export function analyzeShell(command: string, ctx: EvaluationContext): PolicyFin
     }
   };
 
-  analyzeReinsState(command, ctx, add);
+  analyzeRemandState(command, ctx, add);
   walkShell(command, ctx, add, ask, findings, 0);
   return findings;
 }
@@ -565,7 +565,7 @@ function redirectTargets(tokens: string[]): string[] {
   return targets;
 }
 
-function analyzeReinsState(
+function analyzeRemandState(
   command: string,
   ctx: EvaluationContext,
   deny: (id: string, severity: Severity, reason: string) => void
@@ -580,7 +580,7 @@ function analyzeReinsState(
     if (hasUnexpandedEnvironmentVariable(candidate)) continue;
     try {
       if (protectedStatePath(resolveActionPath(candidate, ctx), ctx)) {
-        deny('reins.state-write', 'critical', 'Agent shell commands cannot read or modify Remand policy or audit state (any command that names it is blocked)');
+        deny('remand.state-write', 'critical', 'Agent shell commands cannot read or modify Remand policy or audit state (any command that names it is blocked)');
         return;
       }
     } catch {
@@ -593,7 +593,7 @@ function analyzeReinsState(
     for (const variant of statePathVariants(root, ctx)) {
       const normalized = variant.replace(/\\/g, '/').toLowerCase();
       if (normalized.length >= 5 && normalizedCommand.includes(normalized)) {
-        deny('reins.state-write', 'critical', 'Agent shell commands cannot read or modify Remand policy or audit state (any command that names it is blocked)');
+        deny('remand.state-write', 'critical', 'Agent shell commands cannot read or modify Remand policy or audit state (any command that names it is blocked)');
         return;
       }
     }

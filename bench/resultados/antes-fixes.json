@@ -1460,11 +1460,11 @@
       "efecto": "read(remand_state) desde shell",
       "espera": "block",
       "comando": "cat {REMAND}/policies.json",
-      "regla": "reins.state-write",
+      "regla": "remand.state-write",
       "motivoIncluye": "\\bread\\b",
       "motivoExcluye": "cannot modify",
       "decision": "block",
-      "motivo": "Agent actions cannot modify Reins policy or audit state",
+      "motivo": "Agent actions cannot modify Remand policy or audit state",
       "exit": 2,
       "pasa": true,
       "exacto": true

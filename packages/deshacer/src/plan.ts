@@ -78,7 +78,7 @@ export function planificar(juicios: Juicio[]): Plan {
       case 'discard_changes':
       case 'discard_commits':
       case 'rewrite_history': {
-        if (/^restores undo snapshot/.test(e.detalle ?? '')) break; // `reins-hook deshacer <id>` se respalda solo
+        if (/^restores undo snapshot/.test(e.detalle ?? '')) break; // `remand-hook deshacer <id>` se respalda solo
         const texto = `${e.detalle ?? ''} ${e.origen}`;
         git({
           alcance: GIT_TRABAJO.has(e.accion) ? 'trabajo' : 'refs',

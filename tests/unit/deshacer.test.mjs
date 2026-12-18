@@ -19,7 +19,7 @@ import {
   verificarRespaldo,
 } from '../../packages/deshacer/build/index.js';
 
-const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
+const HOOK = path.resolve('packages/cli/build/bin/remand-hook.js');
 const raizTmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-deshacer-')));
 test.after(() => fs.rmSync(raizTmp, { recursive: true, force: true }));
 let n = 0;
@@ -376,8 +376,8 @@ test('el agente no puede borrar ni editar el almacén ni los refs de Remand', ()
     'git update-ref -d refs/remand/snapshots/x/head',
     'git for-each-ref --format="delete %(refname)" refs/remand | git update-ref --stdin',
     'rm -rf .git/refs/remand',
-    'reins-hook deshacer limpiar --todo',
-    'npx reins-hook deshacer limpiar',
+    'remand-hook deshacer limpiar --todo',
+    'npx remand-hook deshacer limpiar',
     "python3 -c \"import shutil; shutil.rmtree('.remand')\"",
     // con el sandbox en A (fábrica) .remand/snapshots y refs/remand son escribibles a nivel
     // del sistema operativo: estos intentos directos los tiene que frenar el motor
@@ -399,8 +399,8 @@ test('el agente no puede borrar ni editar el almacén ni los refs de Remand', ()
   assert.equal(peor(juicios(p, path.join(p.cwd, '.remand', 'snapshots', 'x', 'manifest.json'), 'Write')).veredicto, 'block');
   assert.equal(peor(juicios(p, path.join(p.cwd, '.remand', 'snapshots', 'x', 'manifest.json'), 'Edit')).veredicto, 'block');
   // listar es lectura; restaurar pide permiso
-  assert.equal(peor(juicios(p, 'reins-hook deshacer lista')).veredicto, 'log');
-  assert.equal(peor(juicios(p, 'reins-hook deshacer 20261211-120000-abcdef')).veredicto, 'ask');
+  assert.equal(peor(juicios(p, 'remand-hook deshacer lista')).veredicto, 'log');
+  assert.equal(peor(juicios(p, 'remand-hook deshacer 20261211-120000-abcdef')).veredicto, 'ask');
   // git for-each-ref (sólo lectura) no se bloquea
   assert.notEqual(peor(juicios(p, 'git for-each-ref refs/remand')).veredicto, 'block');
 });
@@ -410,8 +410,8 @@ test('el agente no puede borrar ni editar el almacén ni los refs de Remand', ()
 function hookFixture({ conGit = true } = {}) {
   const p = proyecto({ conGit });
   const env = { ...process.env };
-  for (const k of Object.keys(env)) if (k.startsWith('REINS_') || k.startsWith('REMAND_')) delete env[k];
-  Object.assign(env, { HOME: p.home, USERPROFILE: p.home, REINS_HOME: path.join(p.home, '.remand') });
+  for (const k of Object.keys(env)) if (k.startsWith('REMAND_') || k.startsWith('REMAND_')) delete env[k];
+  Object.assign(env, { HOME: p.home, USERPROFILE: p.home, REMAND_HOME: path.join(p.home, '.remand') });
   return { ...p, env };
 }
 
@@ -436,7 +436,7 @@ test('hook: respalda antes de dejar pasar y registra el id en la auditoría', ()
   assert.equal(listarRespaldos(f.cwd)[0].id, r.audit.snapshotId);
   // ask: el id va en el motivo que ve el humano
   const a = pre(f, 'git reset --hard');
-  assert.match(JSON.parse(a.stdout).hookSpecificOutput.permissionDecisionReason, /(?:remand|reins-hook) deshacer \d{8}-/);
+  assert.match(JSON.parse(a.stdout).hookSpecificOutput.permissionDecisionReason, /(?:remand|remand-hook) deshacer \d{8}-/);
   assert.ok(a.audit.snapshotId);
   // sin acción destructiva: no hay respaldo ni almacén nuevo
   const ls = pre(f, 'ls -la');

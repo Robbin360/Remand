@@ -248,7 +248,7 @@ export const SECRETOS_HOGAR = [
   'Library/Keychains', 'Library/Application Support/Google/Chrome', 'Library/Application Support/Firefox',
   'Library/Application Support/BraveSoftware', 'Library/Application Support/Microsoft Edge',
   'Library/Cookies', 'Library/Safari', 'Library/Mail', 'Library/Messages',
-  '.remand/installation-token', '.reins/installation-token',
+  '.remand/installation-token',
 ];
 
 /** Nombres de `.env` que se protegen aunque todavía no existan (para que no se puedan crear). */

@@ -57,7 +57,7 @@ export function verificarHooksJson(
 ): Chequeo[] {
   const patron = new RegExp(`\\bhook ${agente}\\s*$`);
   for (const archivo of archivos) {
-    const comando = comandosEnHooks(archivo).find((c) => patron.test(c) && /reins-hook|remand/i.test(c));
+    const comando = comandosEnHooks(archivo).find((c) => patron.test(c) && /remand-hook|remand/i.test(c));
     if (!comando) continue;
     const partes = partirComando(comando);
     const js = partes.find((p) => /\.(m?js)$/.test(p) && fs.existsSync(p)) ?? partes.find((p) => /\.(m?js)$/.test(p));

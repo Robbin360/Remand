@@ -9,7 +9,7 @@ import { boveda as reglas } from '../../packages/motor/build/motor/index.js';
 import { abrirBoveda, importarEnv, iniciarBoveda, resolverEntorno } from '../../packages/boveda/build/index.js';
 import { configDeshacer, listarRespaldos, restaurarRespaldo } from '../../packages/deshacer/build/index.js';
 
-const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
+const HOOK = path.resolve('packages/cli/build/bin/remand-hook.js');
 const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-boveda-env-'));
 test.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
 let n = 0;

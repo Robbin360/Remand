@@ -8,16 +8,16 @@ verify idempotent deduplication, and submits a conflicting hash to require HTTP
 Prerequisites on the real API:
 
 1. Apply `schema.sql` so `idx_audit_hook_installation_seq` exists.
-2. Set `REINS_AUDIT_SIGNING_PRIVATE_KEY` to the Ed25519 private key matching the
-   pinned `reins-audit-root-2026-12` public key.
-3. Keep `REINS_AUDIT_CHECKPOINT_KEY_ID=reins-audit-root-2026-12`.
+2. Set `REMAND_AUDIT_SIGNING_PRIVATE_KEY` to the Ed25519 private key matching the
+   pinned `remand-audit-root-2026-12` public key.
+3. Keep `REMAND_AUDIT_CHECKPOINT_KEY_ID=remand-audit-root-2026-12`.
 4. Use a tenant API key. The public dry-run demo key is intentionally rejected.
 
 Run:
 
 ```bash
-REINS_API_URL=https://reins-api.onrender.com \
-REINS_API_KEY=<tenant-key> \
+REMAND_API_URL=https://<tu-host> \
+REMAND_API_KEY=<tenant-key> \
 node tests/real-api/backlog.mjs
 ```
 

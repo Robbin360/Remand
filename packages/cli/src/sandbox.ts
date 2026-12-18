@@ -178,7 +178,7 @@ function armar(op: Opciones, tmpSesion: string, preparadas?: CarpetasPreparadas,
     agente,
     config,
     tmpSesion,
-    remandHome: environment.reinsHome,
+    remandHome: environment.remandHome,
     rutasProtegidas: protegidas,
     rutasInstalacion: rutasInstalacion(),
     binarioAgente: op.comando[0] ? binarioDe(op.comando[0], process.env) : undefined,
@@ -435,7 +435,7 @@ function guardarConfig(args: string[]): number {
   const cargada = loadHookPolicy(environment);
   let base: PolicySnapshotV1;
   if (cargada.snapshot) {
-    if (cargada.snapshot.schema !== 'reins.policy.v1') throw new Error('la política es v2 (firmada); la sección sandbox se cambia en la plataforma');
+    if (cargada.snapshot.schema !== 'remand.policy.v1') throw new Error('la política es v2 (firmada); la sección sandbox se cambia en la plataforma');
     base = cargada.snapshot;
   } else if (cargada.reason === 'policy snapshot not found') {
     base = createPolicy() as PolicySnapshotV1;

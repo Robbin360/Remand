@@ -16,7 +16,7 @@ import { analizar, clasificarRuta } from '../../packages/motor/build/motor/index
 import { rutasDeParche } from '../../packages/hook-claude/build/puente.js';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const BIN = path.join(repo, 'packages/cli/build/bin/reins-hook.js');
+const BIN = path.join(repo, 'packages/cli/build/bin/remand-hook.js');
 const FIX = path.join(repo, 'tests/fixtures');
 const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-cc-'));
 const home = path.join(raiz, 'home');
@@ -42,7 +42,7 @@ function correr(agente, entrada, env = {}) {
   const r = spawnSync(process.execPath, [BIN, 'hook', agente], {
     input: entrada,
     encoding: 'utf8',
-    env: { ...process.env, HOME: home, USERPROFILE: home, REINS_ENV: '', CODEX_HOME: '', ...env },
+    env: { ...process.env, HOME: home, USERPROFILE: home, REMAND_ENV: '', CODEX_HOME: '', ...env },
     timeout: 30000,
   });
   let json;
@@ -219,9 +219,9 @@ test('cursor e2e: Terminal UI (formato camelCase) — exit 0 deja pasar, exit 2 
 // ---------------------------------------------------------------- fail-closed
 
 const FALLOS = [
-  ['fallo interno de remand pre', { REINS_HOOK_FAULT: 'throw' }],
+  ['fallo interno de remand pre', { REMAND_HOOK_FAULT: 'throw' }],
   ['binario del hook inexistente', { REMAND_HOOK_JS: path.join(raiz, 'no-existe.js') }],
-  ['timeout', { REINS_HOOK_TEST_DELAY_MS: '3000', REMAND_TIMEOUT_MS: '400' }],
+  ['timeout', { REMAND_HOOK_TEST_DELAY_MS: '3000', REMAND_TIMEOUT_MS: '400' }],
   ['fallo del adaptador', { REMAND_HOOK_FAULT: 'adaptador' }],
 ];
 
@@ -382,13 +382,13 @@ test('install codex: usuario por defecto en $CODEX_HOME, idempotente, conserva h
 
 test('Codex en Windows usa rutas con / (comillas sólo si hay espacios), para que PreToolUse no muera al arrancar', () => {
   assert.equal(citarParteCodex('C:\\Users\\felix\\node.exe', 'win32'), 'C:/Users/felix/node.exe');
-  assert.equal(citarParteCodex('C:\\Program Files\\remand\\reins-hook.js', 'win32'), '"C:/Program Files/remand/reins-hook.js"');
+  assert.equal(citarParteCodex('C:\\Program Files\\remand\\remand-hook.js', 'win32'), '"C:/Program Files/remand/remand-hook.js"');
   assert.equal(citarParteCodex('/usr/bin/node', 'linux'), "'/usr/bin/node'");
 });
 
 test('CLI: remand install/uninstall cursor|codex con --archivo', () => {
   const dir = fs.mkdtempSync(path.join(raiz, 'cli-'));
-  const env = { ...process.env, HOME: home, CODEX_HOME: '' };
+  const env = { ...process.env, HOME: home, USERPROFILE: home, CODEX_HOME: '' };
   const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { encoding: 'utf8', env });
   const fc = path.join(dir, 'cursor-hooks.json');
   const i1 = run('install', 'cursor', '--archivo', fc);
@@ -397,7 +397,7 @@ test('CLI: remand install/uninstall cursor|codex con --archivo', () => {
   const i2 = run('install', 'cursor', '--archivo', fc);
   assert.match(i2.stdout, /sin cambios/);
   const cmd = JSON.parse(fs.readFileSync(fc, 'utf8')).hooks.beforeShellExecution[0].command;
-  assert.match(cmd, /reins-hook\.js['"]? hook cursor$/);
+  assert.match(cmd, /remand-hook\.js['"]? hook cursor$/);
   assert.equal(run('uninstall', 'cursor', '--archivo', fc).status, 0);
   const fx = path.join(dir, 'codex-hooks.json');
   const c1 = run('install', 'codex', '--archivo', fx);

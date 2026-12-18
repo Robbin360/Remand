@@ -31,10 +31,10 @@ export function loadHookPolicy(environment: HookEnvironment): PolicyLoadResult {
       trustStore: loadTrustStore('policy', environment),
       previous,
     });
-    if (loaded.snapshot?.schema === 'reins.policy.v1' && previous) {
+    if (loaded.snapshot?.schema === 'remand.policy.v1' && previous) {
       return invalidPolicy('cannot downgrade a signed v2 policy to unsigned v1');
     }
-    if (loaded.snapshot?.schema === 'reins.policy.v2') {
+    if (loaded.snapshot?.schema === 'remand.policy.v2') {
       const snapshot = loaded.snapshot;
       if (!previous || snapshot.sequence > previous.sequence) {
         writePolicyState(environment.policyStatePath, {
@@ -92,7 +92,7 @@ export function createPolicy(options: InitPolicyOptions = {}): PolicySnapshot {
 
 export function initPolicy(environment: HookEnvironment, options: InitPolicyOptions = {}): { created: boolean; path: string; policy: PolicySnapshot } {
   if (environment.strict) {
-    throw new Error('production requires a control-plane-signed reins.policy.v2 snapshot; local policy init creates non-strict v1 only');
+    throw new Error('production requires a control-plane-signed remand.policy.v2 snapshot; local policy init creates non-strict v1 only');
   }
   if (fs.existsSync(environment.policyPath) && !options.force) {
     const existing = loadHookPolicy(environment);

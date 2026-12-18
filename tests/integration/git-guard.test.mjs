@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { buscarSecretos, evaluarPrePush, evaluarPreReceive, leerRefs, leerRefsServidor, globARegex } from '../../packages/git-guard/build/index.js';
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
-const BIN = path.resolve(aqui, '..', '..', 'packages', 'cli', 'build', 'bin', 'reins-hook.js');
+const BIN = path.resolve(aqui, '..', '..', 'packages', 'cli', 'build', 'bin', 'remand-hook.js');
 const MARCAS = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'OPENCODE', 'CURSOR_AGENT', 'CODEX_SANDBOX', 'CODEX_THREAD_ID', 'REMAND_AGENTE', 'REMAND_GIT_CONFIRMAR'];
 
 /** Directorios de Git en Windows: hooks y `sh` necesitan estar en PATH. */

@@ -1,7 +1,7 @@
 /**
  * Deshacer: antes de dejar pasar una acción que destruye o pisa datos
  * locales, el hook guarda un respaldo barato que un humano puede restaurar
- * con un comando (`reins-hook deshacer <id>`).
+ * con un comando (`remand-hook deshacer <id>`).
  *
  * Fail-closed: si el respaldo no se puede hacer (o pasa el límite de tamaño),
  * la acción no pasa sola: se pide permiso (o se bloquea, según config).

@@ -8,18 +8,18 @@ import path from 'node:path';
 import test from 'node:test';
 import { createBaselinePolicy, serializePolicy } from '../../packages/motor/build/policy-engine/index.js';
 
-const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
+const HOOK = path.resolve('packages/cli/build/bin/remand-hook.js');
 
 function fixture(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reins-hook-fail-closed-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-hook-fail-closed-'));
   const home = path.join(root, 'home');
   const project = path.join(root, 'project');
-  const reinsHome = path.join(home, '.remand');
-  const policyPath = path.join(reinsHome, 'policies.json');
-  const policyStatePath = path.join(reinsHome, 'policy-state.json');
-  const auditPath = path.join(reinsHome, 'audit', 'wal.jsonl');
-  const anchorPath = path.join(reinsHome, 'audit', 'server-anchor.json');
-  const cursorPath = path.join(reinsHome, 'audit', 'flush-cursor.json');
+  const remandHome = path.join(home, '.remand');
+  const policyPath = path.join(remandHome, 'policies.json');
+  const policyStatePath = path.join(remandHome, 'policy-state.json');
+  const auditPath = path.join(remandHome, 'audit', 'wal.jsonl');
+  const anchorPath = path.join(remandHome, 'audit', 'server-anchor.json');
+  const cursorPath = path.join(remandHome, 'audit', 'flush-cursor.json');
   const fallbackLogPath = path.join(home, '.remand', 'hook-fallback.log');
   fs.mkdirSync(project, { recursive: true });
   fs.mkdirSync(path.dirname(auditPath), { recursive: true });
@@ -30,15 +30,15 @@ function fixture(t) {
   }));
   fs.writeFileSync(policyPath, serializePolicy(createBaselinePolicy({ version: 'hook-failure-v1' })));
   const env = { ...process.env };
-  for (const key of Object.keys(env)) if (key.startsWith('REINS_')) delete env[key];
+  for (const key of Object.keys(env)) if (key.startsWith('REMAND_')) delete env[key];
   Object.assign(env, {
     HOME: home,
     USERPROFILE: home,
-    REINS_HOME: reinsHome,
-    REINS_POLICY_TRUST_PATH: trustPath,
+    REMAND_HOME: remandHome,
+    REMAND_POLICY_TRUST_PATH: trustPath,
   });
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  return { root, home, project, reinsHome, policyPath, policyStatePath, auditPath, anchorPath, cursorPath, fallbackLogPath, env };
+  return { root, home, project, remandHome, policyPath, policyStatePath, auditPath, anchorPath, cursorPath, fallbackLogPath, env };
 }
 
 function run(f, args, input, extraEnv) {
@@ -99,7 +99,7 @@ test('malformed stdin payload denies and records hook.failed in the WAL', async 
 
 test('injected evaluation exception denies and records hook.failed in the WAL', async (t) => {
   const f = fixture(t);
-  const result = await pre(f, { env: { REINS_HOOK_FAULT: 'throw' } });
+  const result = await pre(f, { env: { REMAND_HOOK_FAULT: 'throw' } });
   assert.equal(result.exit, 2);
   const failures = hookFailures(f);
   assert.equal(failures.length, 1);
@@ -109,7 +109,7 @@ test('injected evaluation exception denies and records hook.failed in the WAL', 
 
 test('evaluation deadline exceeded denies and records hook.failed in the WAL', async (t) => {
   const f = fixture(t);
-  const result = await pre(f, { env: { REINS_HOOK_TEST_DELAY_MS: '250', REINS_HOOK_DEADLINE_MS: '50' } });
+  const result = await pre(f, { env: { REMAND_HOOK_TEST_DELAY_MS: '250', REMAND_HOOK_DEADLINE_MS: '50' } });
   assert.equal(result.exit, 2);
   const failures = hookFailures(f);
   assert.equal(failures.length, 1);
@@ -148,11 +148,11 @@ test('blocking/eager delivery timeout denies and records hook.failed in the WAL'
   try {
     const result = await pre(f, {
       env: {
-        REINS_EAGER_FLUSH: '1',
-        REINS_API_URL: `http://127.0.0.1:${server.address().port}`,
-        REINS_FLUSH_TIMEOUT_MS: '100',
-        REINS_FLUSH_BACKOFF_MS: '10',
-        REINS_FLUSH_ATTEMPTS: '1',
+        REMAND_EAGER_FLUSH: '1',
+        REMAND_API_URL: `http://127.0.0.1:${server.address().port}`,
+        REMAND_FLUSH_TIMEOUT_MS: '100',
+        REMAND_FLUSH_BACKOFF_MS: '10',
+        REMAND_FLUSH_ATTEMPTS: '1',
       },
     });
     assert.equal(result.exit, 2);

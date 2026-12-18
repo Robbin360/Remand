@@ -1,4 +1,4 @@
-// Latencia añadida por deshacer en `reins-hook pre`.
+// Latencia añadida por deshacer en `remand-hook pre`.
 //
 //   npm run build && node bench/deshacer-latencia.mjs [repeticiones]
 //
@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 
-const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
+const HOOK = path.resolve('packages/cli/build/bin/remand-hook.js');
 const N = Number.parseInt(process.argv[2] ?? '30', 10);
 const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-lat-'));
 const home = path.join(raiz, 'home');
@@ -29,8 +29,8 @@ g('commit', '-qm', 'i');
 fs.appendFileSync(path.join(proj, 'src', 'app.ts'), '// cambio\n');
 
 const env = { ...process.env };
-for (const k of Object.keys(env)) if (k.startsWith('REINS_') || k.startsWith('REMAND_')) delete env[k];
-Object.assign(env, { HOME: home, USERPROFILE: home, REINS_HOME: path.join(home, '.remand'), REMAND_DESHACER_MAX: '1000' });
+for (const k of Object.keys(env)) if (k.startsWith('REMAND_') || k.startsWith('REMAND_')) delete env[k];
+Object.assign(env, { HOME: home, USERPROFILE: home, REMAND_HOME: path.join(home, '.remand'), REMAND_DESHACER_MAX: '1000' });
 const wal = path.join(home, '.remand', 'audit', 'wal.jsonl');
 
 function una(caso, deshacer) {
@@ -59,7 +59,7 @@ const casos = [
 ];
 
 una(casos[0], true); // calentar
-console.log(`reins-hook pre, ${N} repeticiones por caso, node ${process.version}, ${os.platform()} ${os.arch()}`);
+console.log(`remand-hook pre, ${N} repeticiones por caso, node ${process.version}, ${os.platform()} ${os.arch()}`);
 console.log('caso                               deshacer   hook p50  hook p95  total p50  total p95  respaldo');
 const filas = [];
 for (const caso of casos) {

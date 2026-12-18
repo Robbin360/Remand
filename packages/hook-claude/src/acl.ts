@@ -29,7 +29,7 @@ export function hardenWindowsAcl(paths: string[], options: WindowsAclOptions = {
 
   for (const target of paths) {
     // Removing inherited ACEs prevents broad parent-directory grants from
-    // silently applying to Reins state. Existing explicit ACEs are retained.
+    // silently applying to Remand state. Existing explicit ACEs are retained.
     const inheritanceError = invokeIcacls(runner, [target, '/inheritance:r']);
     if (inheritanceError) {
       errors.push(`${target}: ${inheritanceError}`);

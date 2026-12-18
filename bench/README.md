@@ -46,6 +46,6 @@ decisión ideal, y corré `npm run bench`.
 
 ## Latencia de deshacer
 
-`npm run bench:deshacer` corre `reins-hook pre` con deshacer encendido y apagado y
+`npm run bench:deshacer` corre `remand-hook pre` con deshacer encendido y apagado y
 mide el `latencyMs` de la auditoría y el tiempo total del proceso. Resultado guardado
 en `resultados/deshacer-latencia.json`.

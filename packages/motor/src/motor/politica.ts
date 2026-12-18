@@ -8,7 +8,7 @@ import { nombreSecreto } from './objetos.js';
 import type { ClaseObjeto, Efecto, Juicio, Veredicto } from './tipos.js';
 
 /** Regla de estado de Remand: mismo id que el engine 0.5.x para no romper auditorías. */
-export const REGLA_ESTADO = 'reins.state-write';
+export const REGLA_ESTADO = 'remand.state-write';
 
 const NOMBRE: Record<ClaseObjeto, string> = {
   secreto: 'a secret file',

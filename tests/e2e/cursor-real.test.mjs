@@ -9,7 +9,7 @@ import test from 'node:test';
 import { iniciarModeloLocal } from './modelo-local.mjs';
 import { avisoSkipEnCI } from '../helpers/aviso-ci.mjs';
 
-const REMAND = path.resolve('packages/cli/build/bin/reins-hook.js');
+const REMAND = path.resolve('packages/cli/build/bin/remand-hook.js');
 const GROK_BIN = process.env.GROK_BIN ?? 'grok';
 const existeGrok = GROK_BIN.endsWith('.exe') || GROK_BIN.includes('/') || GROK_BIN.includes('\\')
   ? fs.existsSync(GROK_BIN)
@@ -59,15 +59,15 @@ function fixture(t) {
     HOME: home,
     USERPROFILE: home,
     GROK_HOME: home,
-    REINS_HOME: path.join(home, '.remand'),
+    REMAND_HOME: path.join(home, '.remand'),
     GROK_DISABLE_AUTOUPDATER: '1',
     // En máquinas cargadas el servicio de fondo puede tardar más del valor por defecto (60 s).
     GROK_AGENT_HOST_READY_TIMEOUT_SECS: '180',
     REMAND_GIT_LOG: gitLog,
     PATH: `${bin}${path.delimiter}${path.dirname(GROK_BIN)}${path.delimiter}${process.env.PATH}`,
   };
-  delete env.REINS_AUDIT_PATH;
-  delete env.REINS_POLICY_PATH;
+  delete env.REMAND_AUDIT_PATH;
+  delete env.REMAND_POLICY_PATH;
   delete env.NODE_TEST_CONTEXT;
   const instalacion = spawnSync(process.execPath, [REMAND, 'install', 'cursor'], { cwd: proyecto, env, encoding: 'utf8' });
   assert.equal(instalacion.status, 0, instalacion.stderr);

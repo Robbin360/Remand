@@ -10,7 +10,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { avisoSkipEnCI } from '../helpers/aviso-ci.mjs';
 
-const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
+const HOOK = path.resolve('packages/cli/build/bin/remand-hook.js');
 const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-sbx-int-')));
 test.after(() => {
   try {
@@ -48,13 +48,13 @@ git(proyecto, 'commit', '-qm', 'inicial');
 const ENV = {
   ...process.env,
   HOME: home,
-  REINS_HOME: path.join(home, '.remand'),
+  REMAND_HOME: path.join(home, '.remand'),
   FALSO_SECRET_TOKEN: 'no-deberia-verse',
   ANTHROPIC_API_KEY: 'sk-ant-prueba',
 };
-delete ENV.REINS_POLICY_PATH;
+delete ENV.REMAND_POLICY_PATH;
 delete ENV.NODE_TEST_CONTEXT; // si no, el `node --test` de adentro le habla al runner de afuera
-delete ENV.REINS_AUDIT_PATH;
+delete ENV.REMAND_AUDIT_PATH;
 
 function sandbox(args, script, { cwd = proyecto, env = {} } = {}) {
   return spawnSync(process.execPath, [HOOK, 'sandbox', ...args, '--', 'sh', '-c', script], {
@@ -112,7 +112,7 @@ test('sandbox: ~/.ssh tampoco se lee con hogar "lista-negra"', opciones, () => {
   fs.writeFileSync(path.join(h2, 'visible.txt'), 'visible');
   const cfg = path.join(raiz, 'lista-negra.json');
   fs.writeFileSync(cfg, JSON.stringify({ hogar: 'lista-negra' }));
-  const env = { HOME: h2, REINS_HOME: path.join(h2, '.remand') };
+  const env = { HOME: h2, REMAND_HOME: path.join(h2, '.remand') };
   const c = spawnSync(process.execPath, [HOOK, 'sandbox', 'config', cfg], { cwd: p2, env: { ...ENV, ...env }, encoding: 'utf8' });
   assert.equal(c.status, 0, c.stderr);
   const r = sandbox([], 'cat ~/.ssh/id_rsa || echo SSH_NEGADO; cat ~/visible.txt', { cwd: p2, env });

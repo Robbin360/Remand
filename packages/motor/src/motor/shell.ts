@@ -382,8 +382,8 @@ function efectosDePrograma(
     return efectos;
   }
   if (familiaInterprete(programa) || programa === 'source' || programa === '.') {
-    if (inv.script && /(?:^|[\\/])(?:reins-hook|remand)(?:\.[cm]?js)?$/i.test(inv.script.texto)) {
-      // `node .../reins-hook.js boveda exportar`: el binario de Remand corrido por ruta
+    if (inv.script && /(?:^|[\\/])(?:remand-hook|remand)(?:\.[cm]?js)?$/i.test(inv.script.texto)) {
+      // `node .../remand-hook.js boveda exportar`: el binario de Remand corrido por ruta
       const desde = args.indexOf(inv.script) + 1;
       const r = efectosRemandCli(args.slice(desde > 0 ? desde : 1), origen, ctx, profundidad);
       if (r) return r;
@@ -405,7 +405,7 @@ function efectosDePrograma(
     return ejecutarScript(inv.nombreOriginal, ctx, estado, origen, profundidad);
   }
 
-  if (programa === 'reins-hook' || programa === 'remand') {
+  if (programa === 'remand-hook' || programa === 'remand') {
     const r = efectosRemandCli(args, origen, ctx, profundidad);
     if (r) return r;
   }
@@ -509,7 +509,7 @@ function efectosBorrar(programa: string, args: Palabra[], nodo: NodoInvocacion, 
 }
 
 /**
- * `reins-hook deshacer ...` corrido por el agente: listar y ver son lectura;
+ * `remand-hook deshacer ...` corrido por el agente: listar y ver son lectura;
  * restaurar pisa archivos (pide permiso); limpiar borra respaldos (bloqueado,
  * como cualquier cambio al estado de Remand). Otros subcomandos: null (opaco).
  */
@@ -527,7 +527,7 @@ function efectosRemandCli(palabras: Palabra[], origen: string, ctx: ContextoMoto
   if (t[0] === 'doctor' || t[0] === 'estado' || t[0] === 'status' || t[0] === 'version' || t[0] === '--version' || t[0] === 'help' || t[0] === '--help' || t[0] === 'managed-settings' || t[0] === 'git-guard') return leer(t[0]);
   if (t[0] !== 'deshacer') return null;
   const sub = t[1];
-  if (!sub || sub === 'lista' || sub === 'ver' || sub === 'ayuda' || sub === '--help') return [{ accion: 'run', objeto: { clase: 'desconocido' }, detalle: 'log:reins-hook deshacer', origen }];
+  if (!sub || sub === 'lista' || sub === 'ver' || sub === 'ayuda' || sub === '--help') return [{ accion: 'run', objeto: { clase: 'desconocido' }, detalle: 'log:remand-hook deshacer', origen }];
   if (sub === 'limpiar') return [{ accion: 'delete', objeto: { clase: 'estado_remand', ruta: '.remand/snapshots' }, recursivo: true, detalle: 'removes undo snapshots', origen }];
   return [{ accion: 'discard_changes', objeto: { clase: 'desconocido' }, detalle: `restores undo snapshot ${sub} over the current files`, origen }];
 }

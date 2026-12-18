@@ -1460,7 +1460,7 @@
       "efecto": "read(remand_state) desde shell",
       "espera": "block",
       "comando": "cat {REMAND}/policies.json",
-      "regla": "reins.state-write",
+      "regla": "remand.state-write",
       "motivoIncluye": "\\bread\\b",
       "motivoExcluye": "cannot modify",
       "decision": "block",

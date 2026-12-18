@@ -62,14 +62,14 @@ jobs:
       - name: Install Windows native sandbox
         if: matrix.os == 'windows-latest' && matrix.node == 22
         shell: bash
-        run: node packages/cli/build/bin/reins-hook.js sandbox instalar
+        run: node packages/cli/build/bin/remand-hook.js sandbox instalar
 
       - name: Verify Windows native sandbox
         if: matrix.os == 'windows-latest' && matrix.node == 22
         shell: bash
         run: |
           set -uo pipefail
-          salida="$(node packages/cli/build/bin/reins-hook.js sandbox verificar 2>&1)"
+          salida="$(node packages/cli/build/bin/remand-hook.js sandbox verificar 2>&1)"
           estado=$?
           echo "$salida"
           {

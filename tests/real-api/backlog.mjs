@@ -10,34 +10,34 @@ import { createBaselinePolicy, serializePolicy } from '../../packages/motor/buil
 import { appendAudit, readAuditAnchor, readAuditEntries } from '../../packages/hook-claude/build/audit.js';
 import { loadTrustStore, verifySignedDocument } from '../../packages/hook-claude/build/trust.js';
 
-const baseUrl = process.env.REINS_API_URL;
-const apiKey = process.env.REINS_API_KEY;
+const baseUrl = process.env.REMAND_API_URL;
+const apiKey = process.env.REMAND_API_KEY;
 if (!baseUrl || !apiKey) {
-  console.error('REINS_API_URL and a tenant REINS_API_KEY are required');
+  console.error('REMAND_API_URL and a tenant REMAND_API_KEY are required');
   process.exit(2);
 }
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reins-real-api-'));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-real-api-'));
 const home = path.join(root, 'home');
-const reinsHome = path.join(home, '.reins');
+const remandHome = path.join(home, '.remand');
 const project = path.join(root, 'project');
-const auditPath = path.join(reinsHome, 'audit', 'wal.jsonl');
+const auditPath = path.join(remandHome, 'audit', 'wal.jsonl');
 fs.mkdirSync(project, { recursive: true });
 fs.mkdirSync(path.dirname(auditPath), { recursive: true });
-const policyPath = path.join(reinsHome, 'policies.json');
+const policyPath = path.join(remandHome, 'policies.json');
 fs.writeFileSync(policyPath, serializePolicy(createBaselinePolicy()));
 const environment = {
   homeDir: home,
-  reinsHome,
+  remandHome,
   policyPath,
-  policyStatePath: path.join(reinsHome, 'policy-state.json'),
+  policyStatePath: path.join(remandHome, 'policy-state.json'),
   auditPath,
-  cursorPath: path.join(reinsHome, 'audit', 'flush-cursor.json'),
-  auditAnchorPath: path.join(reinsHome, 'audit', 'server-anchor.json'),
-  localHeadPath: path.join(reinsHome, 'audit', 'local-head.json'),
-  workerLockPath: path.join(reinsHome, 'audit', 'flush-worker.lock'),
-  installationIdPath: path.join(reinsHome, 'installation-id'),
-  protectedStatePaths: [reinsHome],
+  cursorPath: path.join(remandHome, 'audit', 'flush-cursor.json'),
+  auditAnchorPath: path.join(remandHome, 'audit', 'server-anchor.json'),
+  localHeadPath: path.join(remandHome, 'audit', 'local-head.json'),
+  workerLockPath: path.join(remandHome, 'audit', 'flush-worker.lock'),
+  installationIdPath: path.join(remandHome, 'installation-id'),
+  protectedStatePaths: [remandHome],
   platform: process.platform,
   strict: false,
   strictAllowlist: false,
@@ -111,9 +111,9 @@ const proxyUrl = `http://127.0.0.1:${proxy.address().port}`;
 
 function runFlush(url) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.resolve('packages/cli/build/bin/reins-hook.js'), 'flush', '--url', url], {
+    const child = spawn(process.execPath, [path.resolve('packages/cli/build/bin/remand-hook.js'), 'flush', '--url', url], {
       cwd: project,
-      env: { ...process.env, HOME: home, USERPROFILE: home, REINS_HOME: reinsHome },
+      env: { ...process.env, HOME: home, USERPROFILE: home, REMAND_HOME: remandHome },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '';

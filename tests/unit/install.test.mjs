@@ -14,7 +14,7 @@ function commandEntry(command, matcher) {
 }
 
 function tempSettings(t, initial) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reins-install-test-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-install-test-'));
   const settingsPath = path.join(root, '.claude', 'settings.json');
   if (initial !== undefined) {
     fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
@@ -28,17 +28,17 @@ function readSettings(settingsPath) {
   return JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
 }
 
-function isReinsEntry(entry) {
-  return Boolean(entry?._reins) || entry?.hooks?.some((hook) => hook.command?.includes('reins-hook'));
+function isRemandEntry(entry) {
+  return Boolean(entry?.hooks?.some((hook) => hook.command?.includes('remand-hook')));
 }
 
 test('installed commands explicitly select claude-code and respect the command override', (t) => {
-  const previousOverride = process.env.REINS_HOOK_COMMAND;
+  const previousOverride = process.env.REMAND_HOOK_COMMAND;
   t.after(() => {
-    if (previousOverride === undefined) delete process.env.REINS_HOOK_COMMAND;
-    else process.env.REINS_HOOK_COMMAND = previousOverride;
+    if (previousOverride === undefined) delete process.env.REMAND_HOOK_COMMAND;
+    else process.env.REMAND_HOOK_COMMAND = previousOverride;
   });
-  delete process.env.REINS_HOOK_COMMAND;
+  delete process.env.REMAND_HOOK_COMMAND;
 
   const { settingsPath } = tempSettings(t);
   const result = installHook({ settingsPath });
@@ -51,12 +51,12 @@ test('installed commands explicitly select claude-code and respect the command o
     assert.equal(settings.hooks[event][0].hooks[0].command, command);
   }
 
-  process.env.REINS_HOOK_COMMAND = 'custom dispatcher --verbose';
+  process.env.REMAND_HOOK_COMMAND = 'custom dispatcher --verbose';
   assert.equal(hookCommand('pre'), 'custom dispatcher --verbose pre --client claude-code');
   assert.equal(hookCommand('post'), 'custom dispatcher --verbose post --client claude-code');
 });
 
-test('installing twice preserves unrelated entries and leaves one Reins entry per event', (t) => {
+test('installing twice preserves unrelated entries and leaves one Remand entry per event', (t) => {
   const keepPreBefore = commandEntry('pre-before', 'Bash');
   const keepPreAfter = commandEntry('pre-after', 'Read');
   const keepPost = commandEntry('post-other', 'Bash');
@@ -66,9 +66,9 @@ test('installing twice preserves unrelated entries and leaves one Reins entry pe
     hooks: {
       PreToolUse: [
         keepPreBefore,
-        commandEntry('old-reins-hook pre'),
+        commandEntry('node /opt/remand-hook.js pre --client claude-code'),
         keepPreAfter,
-        { _reins: true, hooks: [{ type: 'command', command: 'custom-old-command' }] },
+        commandEntry('remand pre --client claude-code'),
       ],
       PostToolUse: [keepPost],
       SessionStart: [keepSession],
@@ -84,11 +84,11 @@ test('installing twice preserves unrelated entries and leaves one Reins entry pe
   assert.deepEqual(settings.hooks.SessionStart, [keepSession]);
   assert.deepEqual(settings.hooks.PreToolUse.slice(1), [keepPreBefore, keepPreAfter]);
   assert.deepEqual(settings.hooks.PostToolUse.slice(1), [keepPost]);
-  assert.equal(settings.hooks.PreToolUse.filter(isReinsEntry).length, 1);
-  assert.equal(settings.hooks.PostToolUse.filter(isReinsEntry).length, 1);
+  assert.equal(settings.hooks.PreToolUse.filter(isRemandEntry).length, 1);
+  assert.equal(settings.hooks.PostToolUse.filter(isRemandEntry).length, 1);
 });
 
-test('uninstall removes only Reins entries and preserves unrelated settings and ordering', (t) => {
+test('uninstall removes only Remand entries and preserves unrelated settings and ordering', (t) => {
   const keepPreBefore = commandEntry('pre-before', 'Bash');
   const keepPreAfter = commandEntry('pre-after', 'Read');
   const keepPost = commandEntry('post-other', 'Bash');
@@ -98,11 +98,11 @@ test('uninstall removes only Reins entries and preserves unrelated settings and 
     hooks: {
       PreToolUse: [
         keepPreBefore,
-        commandEntry('legacy-reins-hook pre'),
+        commandEntry('node /opt/remand-hook.js pre --client claude-code'),
         keepPreAfter,
-        { _reins: true, hooks: [{ type: 'command', command: 'custom-command pre --client claude-code' }] },
+        commandEntry('remand pre --client claude-code'),
       ],
-      PostToolUse: [commandEntry('another-reins-hook post'), keepPost],
+      PostToolUse: [commandEntry('node /opt/remand-hook.js post --client claude-code'), keepPost],
       SessionStart: [keepSession],
     },
   };
@@ -151,7 +151,7 @@ test('uninstall refuses to overwrite invalid JSON', (t) => {
 });
 
 test('Windows ACL hardening uses icacls argument arrays without a shell command string', () => {
-  const target = 'C:\\reins test\\policies.json';
+  const target = 'C:\\remand test\\policies.json';
   const calls = [];
   const result = hardenWindowsAcl([target], {
     platform: 'win32',

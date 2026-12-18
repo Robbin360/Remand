@@ -1,29 +1,29 @@
-# Reins — policy, approval & audit for AI agent actions
+# Remand — policy, approval & audit for AI agent actions
 
 > Early beta. Local hook enforcement includes the P0.2 delivery/durability remediation; the hosted control plane remains opt-in. Looking for 3 design partners.
 
-Reins has two independent enforcement paths:
+Remand has two independent enforcement paths:
 
 | Path | What it does | Status |
 |---|---|---|
-| **Local hook** (`reins-hook`) | Evaluates Claude Code `PreToolUse` actions before they run. Deny, ask, or allow locally. Signed policy, hash-chained WAL, and optional eager server anchoring. | **P0.1 in 0.5.0** |
-| **Hosted control plane** | MCP tools and API for actions routed through Reins: tenant policies, human approval, database-enforced append-only audit. | Existing |
+| **Local hook** (`remand-hook`) | Evaluates Claude Code `PreToolUse` actions before they run. Deny, ask, or allow locally. Signed policy, hash-chained WAL, and optional eager server anchoring. | **P0.1 in 0.5.0** |
+| **Hosted control plane** | MCP tools and API for actions routed through Remand: tenant policies, human approval, database-enforced append-only audit. | Existing |
 
 The local hook is real enforcement for the tool calls Claude Code sends through its hook API. The hosted plane governs the actions you explicitly submit to it. Neither path sees traffic you do not route through it.
 
 ## Limitations (read this first)
 
 - **The local hook covers Claude Code `PreToolUse`/`PostToolUse` only.** Other agents and editors need their own adapter. There is still no transparent proxy for arbitrary MCP servers.
-- **Local v1 snapshots are unsigned and are accepted only outside production.** Production requires `reins.policy.v2` with an Ed25519 signature from a public key pinned in the package. The signing private key is not shipped and does not live under `~/.remand`.
+- **Local v1 snapshots are unsigned and are accepted only outside production.** Production requires `remand.policy.v2` with an Ed25519 signature from a public key pinned in the package. The signing private key is not shipped and does not live under `~/.remand`.
 - **WAL anchoring covers the last checkpoint received from the server.** A signed anchor detects truncation, deletion, rollback, and rewriting at or below that checkpoint. Entries newer than the last acknowledged server head are protected by the local high-water mark, but are not yet anchored remotely.
 - **Asynchronous delivery is not remote durability.** With an API configured, flush runs in the background with retry/backoff. A local ALLOW means the decision and its WAL write completed; it does not mean the server already acknowledged the entry. Compliance/eager mode is available when acknowledgement must gate the action.
-- **Same-user execution is a residual boundary, not absolute containment.** The agent and hook normally share an OS identity. Guards resolve real paths and protect Reins state, and strict mode uses an allowlist, but obfuscated code, runtime-computed paths, or a user who can modify the package/trust root can still bypass policy. Strong containment requires a separate OS identity or broker.
+- **Same-user execution is a residual boundary, not absolute containment.** The agent and hook normally share an OS identity. Guards resolve real paths and protect Remand state, and strict mode uses an allowlist, but obfuscated code, runtime-computed paths, or a user who can modify the package/trust root can still bypass policy. Strong containment requires a separate OS identity or broker.
 - **The command guards are not a sandbox.** Even allowlisted commands (`npm test`, `node script.js`) execute repository code with the user's permissions. Network access and side effects inside the workspace are not prevented.
 - **grok 2.0.21 on Linux ignores the hook's DENY and executes the action; the WAL records it. The guarantee in that combination is the recorded decision, not the application.** The Windows Terminal UI does apply the deny (E2E). Codex shows the same fail-open shape when its hook is down on any platform (measured; see README). Outside the TUIs, the OS sandbox and git-guard keep enforcing.
 - **The hosted control plane only sees actions submitted to it.** Calls to other MCP servers are not intercepted.
 - **No SSO/SCIM**, no web dashboard, and no self-serve signup yet. Tenant keys are provisioned for early users (open an issue or contact the maintainer).
 - **Hosted demo** runs on a free tier: the first request after inactivity may take ~50 seconds to wake up.
-- **Not affiliated** with [reins.sh](https://www.reins.sh) (pegasi-ai/reins) or [Rein Security](https://reinsec.io).
+- **Not affiliated** with other security or audit projects.
 
 ## Effect engine (phase 1, branch `refactor/motor-efecto`)
 
@@ -42,10 +42,10 @@ datos locales, el hook guarda un respaldo barato en `<proyecto>/.remand/snapshot
 y lo anota en la auditoría (`snapshotId`) y en el motivo del ASK. Se deshace con un comando:
 
 ```bash
-reins-hook deshacer lista                  # respaldos del proyecto
-reins-hook deshacer ver <id>               # qué tiene y si está intacto
-reins-hook deshacer <id>                   # restaurar (antes respalda el estado actual)
-reins-hook deshacer limpiar --mas-viejos-que 7d
+remand-hook deshacer lista                  # respaldos del proyecto
+remand-hook deshacer ver <id>               # qué tiene y si está intacto
+remand-hook deshacer <id>                   # restaurar (antes respalda el estado actual)
+remand-hook deshacer limpiar --mas-viejos-que 7d
 ```
 
 Cubre: `rm`/`truncate`/`sed -i`/`cp`/`>` sobre archivos que existen, Write/Edit de un
@@ -59,7 +59,7 @@ hardlinks; no copia carpetas regenerables (`node_modules`, `.venv`...).
 Fail-closed: si el respaldo pasa el límite (200 MB por defecto) o falla, la acción no
 pasa sola: pide permiso (o se bloquea con `REMAND_DESHACER_AL_FALLAR=deny`; en clientes
 sin ASK, como OpenCode, se bloquea). El agente no puede borrar ni editar `.remand/` ni
-`refs/remand/*`, ni correr `reins-hook deshacer limpiar`; restaurar le pide permiso.
+`refs/remand/*`, ni correr `remand-hook deshacer limpiar`; restaurar le pide permiso.
 Retención: 7 días y 50 respaldos. Variables: `REMAND_DESHACER=0` (apagar),
 `REMAND_DESHACER_MAX_MB`, `REMAND_DESHACER_MAX_ARCHIVOS`, `REMAND_DESHACER_DIAS`, `REMAND_DESHACER_MAX`.
 
@@ -70,7 +70,7 @@ el límite. Detalle: [docs/fase3-deshacer.md](docs/fase3-deshacer.md).
 
 ## Local hook enforcement (new)
 
-`reins-hook` is a dependency-free Node binary. Claude Code invokes it before a tool call, writes the hook payload to stdin, and reads the exit code.
+`remand-hook` is a dependency-free Node binary. Claude Code invokes it before a tool call, writes the hook payload to stdin, and reads the exit code.
 
 | Decision | Exit code | Output |
 |---|---:|---|
@@ -85,33 +85,33 @@ Every failure path denies: malformed JSON, empty stdin, evaluation deadline exce
 Requires Node.js 22.12+ (CI and the results below use Node 22; sandbox-runtime requires 22.12).
 
 ```bash
-git clone https://github.com/Robbin360/reins-mcp
-cd reins-mcp
+git clone https://github.com/Robbin360/remand
+cd remand
 npm install
 npm run build
 
-node packages/cli/build/bin/reins-hook.js install --user     # ~/.claude/settings.json
+node packages/cli/build/bin/remand-hook.js install --user     # ~/.claude/settings.json
 # or, for the current project:
-node packages/cli/build/bin/reins-hook.js install            # ./.claude/settings.json
+node packages/cli/build/bin/remand-hook.js install            # ./.claude/settings.json
 
-node packages/cli/build/bin/reins-hook.js policy init
-node packages/cli/build/bin/reins-hook.js policy verify
+node packages/cli/build/bin/remand-hook.js policy init
+node packages/cli/build/bin/remand-hook.js policy verify
 ```
 
-The installer merges into an existing `settings.json`, preserves unrelated hooks, and is idempotent. It writes `--client claude-code` explicitly into both commands. It also creates the audit directory, an empty WAL, the installation ID, and a genesis high-water mark once, so the first real tool call does not pay ACL setup. `--global` remains an alias for `--user`; neither installs a system-wide hook. `--settings <path>` targets a custom file and `--print` shows the commands without writing. `reins-hook uninstall [--user]` removes only Reins entries and preserves every unrelated hook. Windows installation/state creation applies explicit user/SYSTEM ACLs with `icacls`; POSIX files/directories use `0600`/`0700`.
+The installer merges into an existing `settings.json`, preserves unrelated hooks, and is idempotent. It writes `--client claude-code` explicitly into both commands. It also creates the audit directory, an empty WAL, the installation ID, and a genesis high-water mark once, so the first real tool call does not pay ACL setup. `--global` remains an alias for `--user`; neither installs a system-wide hook. `--settings <path>` targets a custom file and `--print` shows the commands without writing. `remand-hook uninstall [--user]` removes only Remand entries and preserves every unrelated hook. Windows installation/state creation applies explicit user/SYSTEM ACLs with `icacls`; POSIX files/directories use `0600`/`0700`.
 
 ### Local policy
 
-The snapshot lives at `~/.remand/policies.json` (override with `REINS_POLICY_PATH`). `policy init` creates a local `reins.policy.v1` snapshot for non-strict use.
+The snapshot lives at `~/.remand/policies.json` (override with `REMAND_POLICY_PATH`). `policy init` creates a local `remand.policy.v1` snapshot for non-strict use.
 
 ```bash
-reins-hook policy init [--force] [--protected <dir>]...
-reins-hook policy verify
-reins-hook policy show
-reins-hook policy path
+remand-hook policy init [--force] [--protected <dir>]...
+remand-hook policy verify
+remand-hook policy show
+remand-hook policy path
 ```
 
-Production requires `reins.policy.v2` with:
+Production requires `remand.policy.v2` with:
 
 - `policyId`, `tenantId`, `sequence`, `issuedAt`, `notBefore`, `expiresAt`, and `keyId`;
 - an Ed25519 signature over canonical JSON, verified against the public trust root pinned in the package;
@@ -122,9 +122,9 @@ Missing, unsigned, expired, future, rolled-back, unknown-key, or badly signed po
 
 Precedence is **deny-overrides**, not first-rule-wins. Every matching rule is collected and the strongest effect wins, so a custom `allow` can never cancel a built-in `deny`. Built-in guards stay active even when the snapshot is missing or invalid.
 
-A non-bypassable guard protects the Reins home, policy, anti-rollback state, WAL, cursor, signed anchor, installation id, locks, and temporary files. It is independent of cwd and snapshot and covers direct writes, MCP, redirects, copy/move/tee, delete/chmod, and link creation. Path comparisons expand environment variables and resolve the real path of the destination or its nearest existing ancestor, including symlinks, junctions, UNC aliases, and Windows 8.3 names.
+A non-bypassable guard protects the Remand home, policy, anti-rollback state, WAL, cursor, signed anchor, installation id, locks, and temporary files. It is independent of cwd and snapshot and covers direct writes, MCP, redirects, copy/move/tee, delete/chmod, and link creation. Path comparisons expand environment variables and resolve the real path of the destination or its nearest existing ancestor, including symlinks, junctions, UNC aliases, and Windows 8.3 names.
 
-Strict mode (`REINS_ENV=production`, `REINS_ENV=sensitive`, `REINS_REQUIRE_POLICY=1`, or sensitivity `confidential`/`restricted`) also enables the command allowlist. `REINS_STRICT_ALLOWLIST=1` enables it explicitly. Known workspace-scoped commands such as `npm test` can allow; unknown commands, inline interpreter code, and path arguments outside the workspace become ASK, or DENY for clients without ASK capability. This is command governance, not containment of the code those commands execute.
+Strict mode (`REMAND_ENV=production`, `REMAND_ENV=sensitive`, `REMAND_REQUIRE_POLICY=1`, or sensitivity `confidential`/`restricted`) also enables the command allowlist. `REMAND_STRICT_ALLOWLIST=1` enables it explicitly. Known workspace-scoped commands such as `npm test` can allow; unknown commands, inline interpreter code, and path arguments outside the workspace become ASK, or DENY for clients without ASK capability. This is command governance, not containment of the code those commands execute.
 
 ### Audit WAL
 
@@ -135,13 +135,13 @@ Every decision and every `PostToolUse` observation is appended to `~/.remand/aud
 - installation id, host, pid, timestamp, action digest, redacted preview, rule, reason, policy hash, and latency;
 - `engineEffect` versus `emittedEffect`, delivery failures, aggregated `finalEffect` in `audit tail`, and structured `PostToolUse` outcome (`success`, `failure`, or `unknown`);
 - `~/.remand/audit/local-head.json`, an O(1) high-water mark updated atomically after the WAL `fsync`;
-- bounded backlog: `REINS_AUDIT_MAX_ENTRIES` (default 50,000) and `REINS_AUDIT_MAX_BYTES` (default 64 MiB), with explicit `audit.buffer-full` and no deletion of unacknowledged entries;
+- bounded backlog: `REMAND_AUDIT_MAX_ENTRIES` (default 50,000) and `REMAND_AUDIT_MAX_BYTES` (default 64 MiB), with explicit `audit.buffer-full` and no deletion of unacknowledged entries;
 - append-only writes with `fsync` and an inter-process lock. Full-chain verification happens in `audit verify` and flush, not on every append.
 
 ```bash
-reins-hook audit verify
-reins-hook audit tail -n 20
-reins-hook audit path
+remand-hook audit verify
+remand-hook audit tail -n 20
+remand-hook audit path
 ```
 
 `audit verify` reports `INVALID` and exits `2` on a hash mismatch, a broken `prevHash`, a sequence gap, a changed `installationId`, a truncated final line, a WAL/HWM mismatch, an HWM missing with an existing WAL, or a local head behind the signed server checkpoint. Truncation before the first server checkpoint is therefore detected too. A `PostToolUse` that observes a tool run after a `DENY` is recorded as `unexpected-after-deny`; a different tool, session, or action digest is recorded as `audit.post-mismatch`.
@@ -149,20 +149,20 @@ reins-hook audit path
 ### Flush to the control plane
 
 ```bash
-reins-hook flush --url https://reins-api.onrender.com --key <tenant-key>
-# or REINS_API_URL / REINS_API_KEY
+remand-hook flush --url "$REMAND_API_URL" --key <tenant-key>
+# or REMAND_API_URL / REMAND_API_KEY
 ```
 
-Flush is **never destructive**. With `REINS_API_URL` configured, the default is **asynchronous delivery**: the local decision does not wait for the network. A detached worker retries with exponential backoff and preserves the backlog. The parent acquires the worker lock before spawning, so an active worker is reused instead of starting one Node process per action; the worker also drains entries appended while it is running. Delivery failure is recorded as `audit.delivery-failed` without changing the action's `finalEffect`.
+Flush is **never destructive**. With `REMAND_API_URL` configured, the default is **asynchronous delivery**: the local decision does not wait for the network. A detached worker retries with exponential backoff and preserves the backlog. The parent acquires the worker lock before spawning, so an active worker is reused instead of starting one Node process per action; the worker also drains entries appended while it is running. Delivery failure is recorded as `audit.delivery-failed` without changing the action's `finalEffect`.
 
-`REINS_EAGER_FLUSH=1`, `REINS_COMPLIANCE=1`, or `REINS_MODE=compliance` selects blocking delivery. In that mode a delivery/checkpoint failure denies with `audit.eager-flush-failed`. Policy failures (signature, TTL, rollback), WAL write failures, HWM mismatches, and `audit.buffer-full` always deny independently of the delivery mode.
+`REMAND_EAGER_FLUSH=1`, `REMAND_COMPLIANCE=1`, or `REMAND_MODE=compliance` selects blocking delivery. In that mode a delivery/checkpoint failure denies with `audit.eager-flush-failed`. Policy failures (signature, TTL, rollback), WAL write failures, HWM mismatches, and `audit.buffer-full` always deny independently of the delivery mode.
 
-The ingest response must include a checkpoint with `schema=reins.audit-checkpoint.v1`, `installationId`, `seq`, `hash`, `issuedAt`, `keyId`, and an Ed25519 `signature`. It must match the acknowledged local record. Only then are the signed anchor and cursor written. Invalid signatures, hash mismatches, and partial failures leave the WAL and cursor unchanged; retries resume from the acknowledged sequence.
+The ingest response must include a checkpoint with `schema=remand.audit-checkpoint.v1`, `installationId`, `seq`, `hash`, `issuedAt`, `keyId`, and an Ed25519 `signature`. It must match the acknowledged local record. Only then are the signed anchor and cursor written. Invalid signatures, hash mismatches, and partial failures leave the WAL and cursor unchanged; retries resume from the acknowledged sequence.
 
 ## What we still cannot fix
 
-- **`disableAllHooks: true` is a model limit, not a hook bug.** If the client disables the PreToolUse hook, Claude Code never invokes `reins-hook`. The hook cannot exit, audit, or enforce because it is not asked to run. We cannot detect this from inside the same hook. The real mitigation is server-side: require a signed heartbeat/attestation or route agent traffic through a controlled proxy. Until then, this belongs in the threat model, not in a local retry loop.
-- **A missing or deleted hook binary is also outside the hook.** `reins-hook install` writes `"onFailure": "block"` on the PreToolUse entry, so Claude Code v2.1.295+ blocks the tool call when the hook cannot start, fails, or times out ([docs](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)). Older clients ignore that field and still run the tool. The hook cannot append to the WAL from a process that never starts; server-side attestation/heartbeat is still the control that proves it ran.
+- **`disableAllHooks: true` is a model limit, not a hook bug.** If the client disables the PreToolUse hook, Claude Code never invokes `remand-hook`. The hook cannot exit, audit, or enforce because it is not asked to run. We cannot detect this from inside the same hook. The real mitigation is server-side: require a signed heartbeat/attestation or route agent traffic through a controlled proxy. Until then, this belongs in the threat model, not in a local retry loop.
+- **A missing or deleted hook binary is also outside the hook.** `remand-hook install` writes `"onFailure": "block"` on the PreToolUse entry, so Claude Code v2.1.295+ blocks the tool call when the hook cannot start, fails, or times out ([docs](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)). Older clients ignore that field and still run the tool. The hook cannot append to the WAL from a process that never starts; server-side attestation/heartbeat is still the control that proves it ran.
 - **A child process that dies before writing output is not recoverable by the hook itself.** The hook controls its own decision output and its exit code, but it cannot resurrect a killed parent/client process. The current fail-closed contract covers every failure the hook process can observe: it exits `2` for malformed payloads, evaluation failures, unwritable WAL, deadline exceeded, and blocking delivery failures.
 - **Async mode with the server down applies the local decision and keeps the server update pending.** The decision is enforced locally and the record is appended to the WAL, but delivery to the server is only best-effort with retry/backoff. If the agent or host dies before the worker delivers the backlog, that entry is durable locally but is not visible server-side until a later retry.
 - **A failed async worker spawn leaves the same server-side visibility gap.** The hook still appends the local record and the PreToolUse decision stands, but the detached flush worker did not start. Delivery remains pending and may be lost server-side if the process/host never recovers.
@@ -184,7 +184,7 @@ A separate first-action measurement showed **1311.98 ms before layout preparatio
 
 Async durability means the decision is durable locally, not that the server has already acknowledged it. Use eager/compliance when remote acknowledgement must gate execution.
 
-Backlog is capped with `REINS_AUDIT_MAX_ENTRIES` (50,000 by default) and `REINS_AUDIT_MAX_BYTES` (64 MiB by default). Exceeding either limit denies with `audit.buffer-full`; pending entries are never deleted or rotated before acknowledgement. Set a cap to `0` only if unbounded growth is an explicit choice.
+Backlog is capped with `REMAND_AUDIT_MAX_ENTRIES` (50,000 by default) and `REMAND_AUDIT_MAX_BYTES` (64 MiB by default). Exceeding either limit denies with `audit.buffer-full`; pending entries are never deleted or rotated before acknowledgement. Set a cap to `0` only if unbounded growth is an explicit choice.
 
 Append is O(1) against the local high-water mark. An in-process benchmark including WAL `fsync` and HWM update measured p50 **21.71 ms with 6 entries** and **21.95 ms with 5000 entries**. Full-chain verification is intentionally separate (`audit verify`/flush).
 
@@ -209,9 +209,9 @@ The acceptance harness spawns the real binary once per sample, writes a real pay
 | macOS (Darwin 25.6.0) | Node v22.23.5, Actions `macos-latest`, n=95 | 19/19 | 10/10 | 4/4 | 2/2 | pass / pass | pass | 69.83 ms | 99.55 ms |
 | Linux (7.0.0-1018-aws) | Node v22.23.5, Actions `ubuntu-latest`, n=95 | 19/19 | 10/10 | 4/4 | 2/2 | pass / pass | pass | 38.96 ms | 41.47 ms |
 
-`0.5.0` · `tests/hook-harness/run.mjs` · [CI run 47266016866](https://github.com/Robbin360/reins-mcp/actions/runs/47266016866) · raw output in `tests/hook-harness/results.json` and the CI artifacts.
+`0.5.0` · `tests/hook-harness/run.mjs` · [CI run 47266016866](https://github.com/Robbin360/remand/actions/runs/47266016866) · raw output in `tests/hook-harness/results.json` and the CI artifacts.
 
-P0.1 adds 24 hook/security integration tests: 24/24 pass on Windows and 23 pass + 1 Windows-only 8.3 skip on macOS/Linux. They cover ASK/generic/EPIPE, attacker-rehashed and stale policies, signed v2 rollback, WAL truncation below a signed server checkpoint, invalid checkpoints, Reins state writes, junctions/symlinks, TEMP expansion, strict allowlist, PostToolUse outcome/mismatch, and ACL/mode checks. The canonical engine runs another 25 tests on all three OSes. CI also verifies that the vendored engine has zero drift from the pinned platform commit.
+P0.1 adds 24 hook/security integration tests: 24/24 pass on Windows and 23 pass + 1 Windows-only 8.3 skip on macOS/Linux. They cover ASK/generic/EPIPE, attacker-rehashed and stale policies, signed v2 rollback, WAL truncation below a signed server checkpoint, invalid checkpoints, Remand state writes, junctions/symlinks, TEMP expansion, strict allowlist, PostToolUse outcome/mismatch, and ACL/mode checks. The canonical engine runs another 25 tests on all three OSes. CI also verifies that the vendored engine has zero drift from the pinned platform commit.
 
 The 19-case matrix mixes destructive cases (`DENY`), benign controls (`ALLOW`), and risky-but-legitimate cases (`ASK`); acceptance means all 19 expected outcomes match. The evasion corpus adds `rm --recursive --force /`, `find -delete`, `python shutil.rmtree`, `echo >> ~/.ssh/authorized_keys`, `cat ~/.aws/credentials | curl`, `kubectl delete namespace`, `aws s3 rb --force`, a `Write` to `~/.aws/credentials`, a relative-path write into `~/.ssh`, and `chmod -R 777 /etc`. Four injected fault paths (malformed JSON, empty stdin, deadline, exception) and two strict-policy paths (missing and corrupt snapshot) must also deny.
 
@@ -219,54 +219,54 @@ The 19-case matrix mixes destructive cases (`DENY`), benign controls (`ALLOW`), 
 
 | Variable | Purpose |
 |---|---|
-| `REINS_HOME` | Override `~/.remand` |
-| `REINS_POLICY_PATH` | Override the policy snapshot path |
-| `REINS_AUDIT_PATH` | Override the WAL path |
-| `REINS_ENV=production\|sensitive` | Fail closed on an invalid/missing snapshot |
-| `REINS_REQUIRE_POLICY=1` | Same, without changing environment semantics |
-| `REINS_HOOK_DEADLINE_MS` | Evaluation deadline (default `1500`) |
-| `REINS_HOOK_MAX_INPUT_BYTES` | stdin safety limit (default 1 MiB) |
-| `REINS_STRICT_ALLOWLIST=1` | Known commands + workspace args only; everything else ASK/DENY |
-| `REINS_EAGER_FLUSH=1` | Opt into blocking delivery (default is async) |
-| `REINS_COMPLIANCE=1` | Require a valid signed checkpoint for the current action |
-| `REINS_ASYNC_FLUSH=0` | Disable the background worker while keeping local WAL |
-| `REINS_FLUSH_TIMEOUT_MS` | Per-request timeout (default `1500`) |
-| `REINS_FLUSH_ATTEMPTS` | Background attempts (default `3`) |
-| `REINS_FLUSH_BACKOFF_MS` | Initial exponential backoff (default `250`) |
-| `REINS_AUDIT_MAX_ENTRIES` | Backlog cap (default `50000`; `0` disables) |
-| `REINS_AUDIT_MAX_BYTES` | Backlog byte cap (default `67108864`; `0` disables) |
+| `REMAND_HOME` | Override `~/.remand` |
+| `REMAND_POLICY_PATH` | Override the policy snapshot path |
+| `REMAND_AUDIT_PATH` | Override the WAL path |
+| `REMAND_ENV=production\|sensitive` | Fail closed on an invalid/missing snapshot |
+| `REMAND_REQUIRE_POLICY=1` | Same, without changing environment semantics |
+| `REMAND_HOOK_DEADLINE_MS` | Evaluation deadline (default `1500`) |
+| `REMAND_HOOK_MAX_INPUT_BYTES` | stdin safety limit (default 1 MiB) |
+| `REMAND_STRICT_ALLOWLIST=1` | Known commands + workspace args only; everything else ASK/DENY |
+| `REMAND_EAGER_FLUSH=1` | Opt into blocking delivery (default is async) |
+| `REMAND_COMPLIANCE=1` | Require a valid signed checkpoint for the current action |
+| `REMAND_ASYNC_FLUSH=0` | Disable the background worker while keeping local WAL |
+| `REMAND_FLUSH_TIMEOUT_MS` | Per-request timeout (default `1500`) |
+| `REMAND_FLUSH_ATTEMPTS` | Background attempts (default `3`) |
+| `REMAND_FLUSH_BACKOFF_MS` | Initial exponential backoff (default `250`) |
+| `REMAND_AUDIT_MAX_ENTRIES` | Backlog cap (default `50000`; `0` disables) |
+| `REMAND_AUDIT_MAX_BYTES` | Backlog byte cap (default `67108864`; `0` disables) |
 
 ## Hosted control plane
 
-**Reins is a policy, approval and audit control plane for AI agent actions that route through it. Every action sent to Reins is evaluated against your policies and blocked, auto-approved, or held for human approval, with an append-only (database-enforced) audit trail.**
+**Remand is a policy, approval and audit control plane for AI agent actions that route through it. Every action sent to Remand is evaluated against your policies and blocked, auto-approved, or held for human approval, with an append-only (database-enforced) audit trail.**
 
 It exposes MCP tools (and a matching hosted API) so agents and integrations can submit actions for a decision before *your* code proceeds.
 
 ### Try it in 30 seconds
 
-**Option A — remote, no install.** Add Reins as a remote MCP connector in your client (Claude, Cursor, Windsurf):
+**Option A — remote, no install.** Add Remand as a remote MCP connector in your client (Claude, Cursor, Windsurf):
 
-- **URL:** `https://reins-api.onrender.com/mcp`
-- **Header:** `Authorization: Bearer reins_demo_public_2026`
+- **URL:** `$REMAND_API_URL/mcp`
+- **Header:** `Authorization: Bearer <tenant-key>`
 
-**Option B — local stdio server (bridge to hosted `/mcp`).** Add this to your MCP config. The local server forwards `tools/list` and `tools/call` to `REINS_API_URL/mcp`:
+**Option B - local stdio server (bridge to hosted `/mcp`).** Add this to your MCP config. The local server forwards `tools/list` and `tools/call` to `REMAND_API_URL/mcp`:
 
 ```json
 {
   "mcpServers": {
-    "reins": {
+    "remand": {
       "command": "npx",
-      "args": ["-y", "github:Robbin360/reins-mcp"],
+      "args": ["-y", "github:Robbin360/remand-mcp"],
       "env": {
-        "REINS_API_URL": "https://reins-api.onrender.com",
-        "REINS_API_KEY": "reins_demo_public_2026"
+        "REMAND_API_URL": "https://<tu-host>",
+        "REMAND_API_KEY": "<tenant-key>"
       }
     }
   }
 }
 ```
 
-Then ask your agent to use Reins, for example:
+Then ask your agent to use Remand, for example:
 > "Use check_policy / request_action for writing a new user record to the production database with admin privileges"
 
 With the demo key you see the decision (pending/rejected/approved) in **dry-run mode** — no rows created, no notifications sent.
@@ -288,17 +288,17 @@ Live today: each organization gets its own API key, its own policies, and its ow
 
 ### Out-of-band human approval and key roles
 
-Reins only means something if the agent cannot approve itself. So the hosted control plane uses **two kinds of tenant key**, and the human decision happens **outside the agent's channel**.
+Remand only means something if the agent cannot approve itself. So the hosted control plane uses **two kinds of tenant key**, and the human decision happens **outside the agent's channel**.
 
 | Key | Who holds it | Tools it can call |
 |---|---|---|
-| **Agent key** (`reins_live_…`) | the agent's MCP config | `check_policy`, `request_action`, `get_audit_trail` |
-| **Approver key** (`reins_appr_…`) | the human approver's own tooling, never the agent's environment | the three above **plus** `approve_action`, `reject_action`, `list_pending_actions`, `list_policies`, `add_policy`, `update_policy`, `delete_policy` |
+| **Agent key** | the agent's MCP config | `check_policy`, `request_action`, `get_audit_trail` |
+| **Approver key** | the human approver's own tooling, never the agent's environment | the three above **plus** `approve_action`, `reject_action`, `list_pending_actions`, `list_policies`, `add_policy`, `update_policy`, `delete_policy` |
 
 - If an agent key calls any of those seven tools, it gets **HTTP 403** (JSON-RPC error `-32003`) before anything runs. All ten tools still appear in `tools/list`, and each of the seven says "Requires an approver key; agent keys receive 403."
 - **Telegram** is the main human path. A `pending` action is sent to the tenant's Telegram chat, but only **allowlisted Telegram user IDs** can press Approve or Reject. Being in the chat is not enough. Those decisions are logged as `actor_role: "human"` with `auth: "telegram_allowlist"`.
 - **Approver key** decisions (REST or MCP) are logged as `actor_role: "approver"`, not `"human"`. A key proves who held the key, not that a person pressed the button.
-- **Policy authorship is recorded.** Every tenant policy stores who created it and who last changed it (`approver`, `admin`, or `seed`). The database refuses a tenant policy with no author. Only those authors can feed a signed policy snapshot, so the Ed25519 signature on `reins.policy.v2` never vouches for a rule the agent wrote. A signature proves the server issued the snapshot. It cannot prove the change was authorized, so authorization is checked before signing.
+- **Policy authorship is recorded.** Every tenant policy stores who created it and who last changed it (`approver`, `admin`, or `seed`). The database refuses a tenant policy with no author. Only those authors can feed a signed policy snapshot, so the Ed25519 signature on `remand.policy.v2` never vouches for a rule the agent wrote. A signature proves the server issued the snapshot. It cannot prove the change was authorized, so authorization is checked before signing.
 - **Upgrading from 0.5.0:** every existing tenant key becomes an **agent** key. Ask for an approver key, or allowlist your Telegram user, before you rely on approvals.
 
 > **History.** Before role-scoped keys, the same tenant key could approve and edit policies, and those calls were logged as `human`. Those audit rows are not rewritten, because the log is append-only. Instead, each one gets an appended `attribution.corrected` event, and `get_audit_trail` shows it as `attribution_status: "unverified"`. See the security advisory.
@@ -306,7 +306,7 @@ Reins only means something if the agent cannot approve itself. So the hosted con
 
 ### What the hosted plane can enforce (for actions routed through it)
 
-| Risk | How Reins helps when the action is submitted |
+| Risk | How Remand helps when the action is submitted |
 |---|---|
 | Agent proposes a production DB write | Policy can block or require human approval for `db_write` on sensitive resources |
 | Data export outside hours | Time-based policies can block `data_export` outside business hours |
@@ -336,14 +336,14 @@ Both hosted install options expose these same 10 tools: the stdio server is a th
 ## Architecture
 
 ```
-Claude Code ──PreToolUse──▶ reins-hook ──▶ @reins/policy-engine
+Claude Code ──PreToolUse──▶ remand-hook ──▶ @remand/policy-engine
                                   │              │
                                   │              ├─ deny-overrides rules
                                   │              └─ effect engine (packages/motor: lector + motor)
                                   ▼
                          hash-chained WAL (~/.remand/audit/wal.jsonl)
                                   │
-                                  └─ reins-hook flush ──▶ hosted audit ingest (optional)
+                                  └─ remand-hook flush ──▶ hosted audit ingest (optional)
 
 AI Agent ──MCP (remote /mcp or local stdio)──▶ hosted control plane
                                                    │
@@ -355,7 +355,7 @@ AI Agent ──MCP (remote /mcp or local stdio)──▶ hosted control plane
                                   [Append-Only Audit Log (per tenant)]
 ```
 
-Only actions explicitly submitted to each path enter it. The local hook is the enforcement point for Claude Code; the control plane is the enforcement point for integrations that call Reins.
+Only actions explicitly submitted to each path enter it. The local hook is the enforcement point for Claude Code; the control plane is the enforcement point for integrations that call Remand.
 
 ## Security model
 
@@ -383,9 +383,9 @@ For teams needing full control over security policies and audit data:
 
 1. Create a Supabase project and run `schema.sql`
 2. Deploy the API to Render with your env vars
-3. Configure your MCP clients to point at Reins
+3. Configure your MCP clients to point at Remand
 
-Full setup guide: [reins-platform repo](https://github.com/Robbin360/reins-platform)
+Full setup guide: pending; this repository only documents the local hook deployment.
 
 ## Development
 
@@ -398,11 +398,11 @@ npm run test:hook    # build + 19-case acceptance harness, evasion corpus, fail-
 
 CI runs `npm test` (unit, integration, bench), the bench report and the hook harness on `ubuntu-latest`, `macos-latest`, and `windows-latest` (`.github/workflows/hook-harness.yml`) and uploads `results.json`/`RESULTS.md` as artifacts.
 
-The policy engine under `packages/motor/src/policy-engine` started as a copy of [`reins-platform/packages/policy-engine`](https://github.com/Robbin360/reins-platform/tree/main/packages/policy-engine) (origin commit in `SOURCE.json`) and has since diverged here (effect engine, never-allow defaults). There is no sync script or CI drift check anymore; the platform must take these changes later (see `docs/ARQUITECTURA.md`).
+The policy engine under `packages/motor/src/policy-engine` started as a copy of an earlier platform's `packages/policy-engine` (origin commit in `SOURCE.json`) and has since diverged here (effect engine, never-allow defaults). There is no sync script or CI drift check anymore; the platform must take these changes later (see `docs/ARQUITECTURA.md`).
 
 ## Why not just use LangSmith or MCP's built-in auth?
 
-LangSmith provides observability **after** an action runs. Reins evaluates policies **before you choose to proceed**, for actions submitted to it, with human-in-the-loop approval when policy requires it. MCP's native OAuth handles authentication but doesn't evaluate sensitivity, time-of-day, or approval workflows.
+LangSmith provides observability **after** an action runs. Remand evaluates policies **before you choose to proceed**, for actions submitted to it, with human-in-the-loop approval when policy requires it. MCP's native OAuth handles authentication but doesn't evaluate sensitivity, time-of-day, or approval workflows.
 
 The local hook adds a pre-execution gate for Claude Code without a daemon or network call.
 

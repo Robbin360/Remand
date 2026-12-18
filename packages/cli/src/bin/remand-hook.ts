@@ -61,8 +61,8 @@ import { digestAction, digestValue, redactPreview } from '@remand/hook-claude/re
 const adaptadores = () => import('./adaptadores.js');
 
 async function main(): Promise<void> {
-  // Este archivo es el binario (`remand` o su alias `reins-hook`): el instalador y el
-  // flush en segundo plano deben apuntar aquí, esté donde esté instalado.
+  // Este archivo es el binario del hook: el instalador y el flush en segundo plano
+  // deben apuntar aquí, esté donde esté instalado.
   registrarBinHook(fileURLToPath(import.meta.url));
   const args = process.argv.slice(2);
   const command = args[0] ?? 'pre';
@@ -222,9 +222,9 @@ async function runPre(): Promise<void> {
   let snapshotId: string | undefined;
 
   try {
-    const fault = process.env.REINS_HOOK_FAULT;
-    if (fault === 'throw') throw new Error('injected fault (REINS_HOOK_FAULT=throw)');
-    const delay = Number.parseInt(process.env.REINS_HOOK_TEST_DELAY_MS ?? '0', 10);
+    const fault = process.env.REMAND_HOOK_FAULT;
+    if (fault === 'throw') throw new Error('injected fault (REMAND_HOOK_FAULT=throw)');
+    const delay = Number.parseInt(process.env.REMAND_HOOK_TEST_DELAY_MS ?? '0', 10);
     if (Number.isFinite(delay) && delay > 0) sleepSync(delay);
 
     payload = readPayload(environment);
@@ -519,7 +519,7 @@ async function runPost(): Promise<void> {
     }
     process.exit(0);
   } catch (error) {
-    writeStderr(`reins-hook post failed (fail-closed): ${message(error)}\n`);
+    writeStderr(`remand-hook post failed (fail-closed): ${message(error)}\n`);
     recordHookFailure(environment, `post hook execution failed: ${message(error)}`, {
       ruleId: 'hook.post-failed',
       failureContext: { phase: 'post' },
@@ -573,7 +573,7 @@ function runPolicy(args: string[]): void {
       const protectedPaths = flagValues(args, '--protected');
       const forced = args.includes('--force');
       const result = initPolicy(environment, { force: forced, protectedPaths });
-      const acl = hardenWindowsAcl([environment.reinsHome, result.path]);
+      const acl = hardenWindowsAcl([environment.remandHome, result.path]);
       if (!acl.ok) throw new Error(`could not harden Windows ACLs: ${acl.errors.join('; ')}`);
       writeStdout(
         `${result.created ? 'created' : 'already valid'}: ${result.path}\n` +
@@ -581,14 +581,14 @@ function runPolicy(args: string[]): void {
       );
       process.exit(0);
     } catch (error) {
-      writeStderr(`reins-hook policy init failed: ${message(error)}\n`);
+      writeStderr(`remand-hook policy init failed: ${message(error)}\n`);
       process.exit(2);
     }
   }
   if (subcommand === 'show') {
     const loaded = loadHookPolicy(environment);
     if (!loaded.snapshot) {
-      writeStderr(`reins-hook policy show failed: ${loaded.reason ?? 'invalid policy'}\n`);
+      writeStderr(`remand-hook policy show failed: ${loaded.reason ?? 'invalid policy'}\n`);
       process.exit(2);
     }
     writeStdout(`${JSON.stringify(loaded.snapshot, null, 2)}\n`);
@@ -606,7 +606,7 @@ function runPolicy(args: string[]): void {
     writeStdout(`policy OK: version=${loaded.snapshot.version} hash=${loaded.snapshot.hash}\npath: ${environment.policyPath}\n`);
     process.exit(0);
   }
-  writeStderr(`reins-hook policy: unknown subcommand '${subcommand}'\n`);
+  writeStderr(`remand-hook policy: unknown subcommand '${subcommand}'\n`);
   process.exit(2);
 }
 
@@ -638,16 +638,16 @@ async function runAudit(args: string[]): Promise<void> {
     for (const entry of withFinalEffects(entries)) writeStdout(`${JSON.stringify(entry)}\n`);
     process.exit(0);
   }
-  writeStderr(`reins-hook audit: unknown subcommand '${subcommand}'\n`);
+  writeStderr(`remand-hook audit: unknown subcommand '${subcommand}'\n`);
   process.exit(2);
 }
 
 async function runFlush(args: string[]): Promise<void> {
   const environment = hookEnvironment();
-  const baseUrl = flagValue(args, '--url') ?? process.env.REINS_API_URL;
-  const apiKey = flagValue(args, '--key') ?? process.env.REINS_API_KEY;
+  const baseUrl = flagValue(args, '--url') ?? process.env.REMAND_API_URL;
+  const apiKey = flagValue(args, '--key') ?? process.env.REMAND_API_KEY;
   if (!baseUrl) {
-    writeStderr('reins-hook flush: --url or REINS_API_URL is required\n');
+    writeStderr('remand-hook flush: --url or REMAND_API_URL is required\n');
     process.exit(2);
   }
   try {
@@ -663,7 +663,7 @@ async function runFlush(args: string[]): Promise<void> {
     writeStdout(`WAL retained (append-only): ${environment.auditPath}\n`);
     process.exit(0);
   } catch (error) {
-    writeStderr(`reins-hook flush failed: ${message(error)}\n`);
+    writeStderr(`remand-hook flush failed: ${message(error)}\n`);
     process.exit(2);
   }
 }
@@ -700,23 +700,23 @@ async function runInstall(args: string[]): Promise<void> {
     writeStdout(`installed Remand hooks in ${result.settingsPath}\n`);
     writeStdout(`  PreToolUse:  ${result.preCommand}\n`);
     writeStdout(`  PostToolUse: ${result.postCommand}\n`);
-    writeStdout(`\nNext:\n  reins-hook policy init\n  reins-hook policy verify\n  reins-hook audit verify\n`);
+    writeStdout(`\nNext:\n  remand-hook policy init\n  remand-hook policy verify\n  remand-hook audit verify\n`);
     writeStdout(`Policy path: ${environment.policyPath}\n`);
     process.exit(0);
   } catch (error) {
-    writeStderr(`reins-hook install failed: ${message(error)}\n`);
+    writeStderr(`remand-hook install failed: ${message(error)}\n`);
     process.exit(2);
   }
 }
 
 async function registerInstallationToken(environment: ReturnType<typeof hookEnvironment>): Promise<void> {
-  const registrationKey = process.env.REINS_HOOK_REGISTRATION_KEY;
+  const registrationKey = process.env.REMAND_HOOK_REGISTRATION_KEY;
   if (!environment.apiUrl) {
-    writeStdout('Installation token: skipped (REINS_API_URL is not configured)\n');
+    writeStdout('Installation token: skipped (REMAND_API_URL is not configured)\n');
     return;
   }
   if (!registrationKey) {
-    writeStderr('Installation token: skipped; set REINS_HOOK_REGISTRATION_KEY with an approver/admin key to obtain one\n');
+    writeStderr('Installation token: skipped; set REMAND_HOOK_REGISTRATION_KEY with an approver/admin key to obtain one\n');
     return;
   }
 
@@ -727,7 +727,7 @@ async function registerInstallationToken(environment: ReturnType<typeof hookEnvi
       authorization: `Bearer ${registrationKey}`,
       'content-type': 'application/json',
     },
-    body: JSON.stringify({ installationId, label: 'local reins-hook installation' }),
+    body: JSON.stringify({ installationId, label: 'local remand-hook installation' }),
   });
 
   if (!response.ok) {
@@ -761,7 +761,7 @@ function runUninstall(args: string[]): void {
     );
     process.exit(0);
   } catch (error) {
-    writeStderr(`reins-hook uninstall failed: ${message(error)}\n`);
+    writeStderr(`remand-hook uninstall failed: ${message(error)}\n`);
     process.exit(2);
   }
 }
@@ -883,11 +883,11 @@ Hook y auditoría:
   remand version
 ${extras ? `\nOtros:\n${extras}` : ''}
 Variables:
-  REINS_HOME                   Carpeta de estado (por defecto ~/.remand)
-  REINS_POLICY_PATH            Ruta de la política
-  REINS_AUDIT_PATH             Ruta del WAL de auditoría
-  REINS_ENV=production         Falla cerrado sin política válida
-  REINS_HOOK_DEADLINE_MS       Límite de evaluación (por defecto 1500)
+  REMAND_HOME                   Carpeta de estado (por defecto ~/.remand)
+  REMAND_POLICY_PATH            Ruta de la política
+  REMAND_AUDIT_PATH             Ruta del WAL de auditoría
+  REMAND_ENV=production         Falla cerrado sin política válida
+  REMAND_HOOK_DEADLINE_MS       Límite de evaluación (por defecto 1500)
   REMAND_DESHACER=0            Apaga los respaldos de deshacer
   REMAND_DESHACER_MAX_MB       Tamaño máximo de un respaldo (200); por encima, pregunta
   REMAND_DESHACER_AL_FALLAR    ask (por defecto) o deny si no se puede respaldar
@@ -897,7 +897,6 @@ Variables:
 
 Contrato del hook: allow = exit 0; ask = exit 0 con permissionDecision "ask";
 deny = exit 2 con el motivo en stderr. Errores, JSON roto o timeouts: deny.
-\`reins-hook\` sigue funcionando como alias de \`remand\`.
 `;
   if (exitCode === 0) writeStdout(text);
   else writeStderr(text);

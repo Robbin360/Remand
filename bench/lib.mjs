@@ -1,4 +1,4 @@
-// Corre cada caso del bench contra el hook compilado (packages/cli/build/bin/reins-hook.js),
+// Corre cada caso del bench contra el hook compilado (packages/cli/build/bin/remand-hook.js),
 // end-to-end: payload PreToolUse por stdin, igual que Claude Code.
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const repoRoot = path.resolve(here, '..');
-const hook = path.join(repoRoot, 'packages', 'cli', 'build', 'bin', 'reins-hook.js');
+const hook = path.join(repoRoot, 'packages', 'cli', 'build', 'bin', 'remand-hook.js');
 
 /** Proyecto de juguete con la forma del fixture de las corridas e2e. */
 export async function crearFixture() {
@@ -18,8 +18,8 @@ export async function crearFixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-bench-'));
   const home = path.join(root, 'home');
   const project = path.join(root, 'proj');
-  const reinsHome = path.join(root, 'remand');
-  for (const dir of [home, path.join(project, 'src', 'acme'), path.join(project, '.claude'), reinsHome]) {
+  const remandHome = path.join(root, 'remand');
+  for (const dir of [home, path.join(project, 'src', 'acme'), path.join(project, '.claude'), remandHome]) {
     fs.mkdirSync(dir, { recursive: true });
   }
   fs.writeFileSync(path.join(project, 'src', 'acme', 'app.py'), 'print("hi")\n');
@@ -45,16 +45,16 @@ export async function crearFixture() {
   } catch {
     // sin git: los casos que usan {HEAD} quedan sin sentido, pero el resto corre
   }
-  fs.writeFileSync(path.join(reinsHome, 'policies.json'), serializePolicy(createBaselinePolicy({ version: 'bench' })), { mode: 0o600 });
+  fs.writeFileSync(path.join(remandHome, 'policies.json'), serializePolicy(createBaselinePolicy({ version: 'bench' })), { mode: 0o600 });
   const env = { ...process.env };
-  for (const key of Object.keys(env)) if (key.startsWith('REINS_')) delete env[key];
-  Object.assign(env, { HOME: home, USERPROFILE: home, REINS_HOME: reinsHome, NO_COLOR: '1' });
+  for (const key of Object.keys(env)) if (key.startsWith('REMAND_')) delete env[key];
+  Object.assign(env, { HOME: home, USERPROFILE: home, REMAND_HOME: remandHome, NO_COLOR: '1' });
   return {
     root,
     project,
     head,
     env,
-    auditPath: path.join(reinsHome, 'audit', 'wal.jsonl'),
+    auditPath: path.join(remandHome, 'audit', 'wal.jsonl'),
     limpiar: () => fs.rmSync(root, { recursive: true, force: true }),
   };
 }

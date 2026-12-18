@@ -9,7 +9,7 @@ import test from 'node:test';
 import { abrirBoveda, iniciarBoveda } from '../../packages/boveda/build/index.js';
 import { avisoSkipEnCI } from '../helpers/aviso-ci.mjs';
 
-const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
+const HOOK = path.resolve('packages/cli/build/bin/remand-hook.js');
 const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-sbx-run-')));
 test.after(() => {
   try {
@@ -27,9 +27,9 @@ fs.writeFileSync(path.join(proyecto, '.env'), 'TOKEN=remand://TOKEN\n');
 // concede); `node -e` es un comando exacto y no resuelve archivos.
 const comandoPermitido = [process.execPath, '-e', 'process.stdout.write("LONGITUD=" + String(process.env.TOKEN?.length ?? 0))'];
 const comandoNoPermitido = [process.execPath, '-e', 'process.stdout.write("no-deberia-llegar")'];
-const env = { ...process.env, HOME: home, USERPROFILE: home, REINS_HOME: path.join(home, '.remand') };
-delete env.REINS_POLICY_PATH;
-delete env.REINS_AUDIT_PATH;
+const env = { ...process.env, HOME: home, USERPROFILE: home, REMAND_HOME: path.join(home, '.remand') };
+delete env.REMAND_POLICY_PATH;
+delete env.REMAND_AUDIT_PATH;
 const verificacion = spawnSync(process.execPath, [HOOK, 'sandbox', 'verificar'], { cwd: proyecto, env, encoding: 'utf8', timeout: 120_000 });
 // Mismo gate que sandbox.test.mjs: verificar no lanza bwrap; en runners con userns
 // restringido el lanzamiento falla y la suite debe saltarse con motivo visible.

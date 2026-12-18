@@ -3,10 +3,10 @@
 Plugin delgado que conecta OpenCode con el motor de efectos de Remand (fase 1).
 No decide nada por sí mismo: por cada llamada a herramienta, **antes** de que se
 ejecute (hook `tool.execute.before`), arma un payload PreToolUse y se lo pasa a
-`reins-hook pre`, el mismo camino de decisión que usa Claude Code:
+`remand-hook pre`, el mismo camino de decisión que usa Claude Code:
 
 ```
-OpenCode -> remand-opencode.js -> reins-hook pre -> lector -> motor -> policy-engine -> auditoría local
+OpenCode -> remand-opencode.js -> remand-hook pre -> lector -> motor -> policy-engine -> auditoría local
 ```
 
 ## Qué hace con cada veredicto
@@ -18,7 +18,7 @@ OpenCode -> remand-opencode.js -> reins-hook pre -> lector -> motor -> policy-en
 | `allow`, `log` | pasa (el `log` queda en la auditoría local)                              |
 | error, timeout, salida rara, hook ausente | deniega (fail-closed)                         |
 
-El hook se corre con `REINS_CLIENT=opencode`; como ese cliente no tiene ASK, el
+El hook se corre con `REMAND_CLIENT=opencode`; como ese cliente no tiene ASK, el
 hook mismo emite deny con la regla `hook.ask-unsupported` y deja en la auditoría
 `engineEffect=ask`, `emittedEffect=deny`. El adaptador solo reescribe el mensaje.
 
@@ -40,10 +40,10 @@ hook mismo emite deny con la regla `hook.ask-unsupported` y deja en la auditorí
 ```bash
 npm run build
 node packages/opencode/instalar.mjs          # -> ~/.config/opencode/plugins/remand.js
-node packages/cli/build/bin/reins-hook.js policy init             # política local (opcional fuera de producción)
+node packages/cli/build/bin/remand-hook.js policy init             # política local (opcional fuera de producción)
 ```
 
-`instalar.mjs` copia el plugin con rutas absolutas a `packages/cli/build/bin/reins-hook.js`
+`instalar.mjs` copia el plugin con rutas absolutas a `packages/cli/build/bin/remand-hook.js`
 y a `node`. Opciones: `--dir`, `--hook`, `--node`. En tiempo de ejecución
 `REMAND_HOOK_JS` y `REMAND_NODE_BIN` tienen prioridad; `REMAND_TIMEOUT_MS`
 (por defecto 10000) limita cada consulta; `REMAND_OPENCODE_DISABLE=1` apaga el

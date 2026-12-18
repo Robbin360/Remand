@@ -131,8 +131,8 @@ function recordAsyncFailure(environment: HookEnvironment, error: unknown): void 
     appendAudit(
       {
         event: 'delivery',
-        tool: 'reins-hook',
-        agent: 'reins-hook',
+        tool: 'remand-hook',
+        agent: 'remand-hook',
         cwd: environment.cwd,
         actionDigest: 'sha256:async-delivery',
         decision: 'DELIVERY_FAILED',
@@ -154,7 +154,7 @@ function writeDeliveryConflict(environment: HookEnvironment, error: NonRetryable
   fs.mkdirSync(path.dirname(environment.auditConflictPath), { recursive: true, mode: 0o700 });
   const temporary = `${environment.auditConflictPath}.${process.pid}.tmp`;
   fs.writeFileSync(temporary, `${JSON.stringify({
-    schema: 'reins.audit-delivery-conflict.v1',
+    schema: 'remand.audit-delivery-conflict.v1',
     ruleId: 'audit.delivery-conflict',
     reason: error.message,
     updatedAt: new Date().toISOString(),

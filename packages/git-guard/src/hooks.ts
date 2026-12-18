@@ -99,7 +99,7 @@ export function scriptPropio(hook: HookGitGuard, node: string, js: string): stri
     `REMAND_JS=${comillas(js)}`,
     'if [ ! -x "$REMAND_NODE" ] || [ ! -f "$REMAND_JS" ]; then',
     `  echo "remand git-guard: no encuentro $REMAND_JS (¿se movió o se desinstaló Remand?). ${hook} bloqueado." >&2`,
-    `  echo "  Reinstala con 'remand init' o quita el hook con 'remand uninstall'." >&2`,
+    `  echo "  Vuelve a instalar con 'remand init' o quita el hook con 'remand uninstall'." >&2`,
     '  exit 1',
     'fi',
     `remand_previo="$(dirname "$0")/${hook}${SUFIJO_PREVIO}"`,

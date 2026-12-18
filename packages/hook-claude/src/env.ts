@@ -5,7 +5,7 @@ import type { TrustStore } from '@remand/motor/policy-engine';
 
 export interface HookEnvironment {
   homeDir: string;
-  reinsHome: string;
+  remandHome: string;
   policyPath: string;
   policyStatePath: string;
   auditPath: string;
@@ -43,33 +43,7 @@ export interface HookEnvironment {
   trustStores?: Partial<Record<'policy' | 'audit', TrustStore>>;
 }
 
-export const REINS_HOME_DIR_NAME = '.remand';
-export const LEGACY_REINS_HOME_DIR_NAME = '.reins';
-
-/**
- * Resolve the canonical local state directory. If the legacy ~/.reins directory
- * needs a one-time rename and that rename fails, keep using ~/.reins and warn:
- * never fork a half-created ~/.remand directory.
- */
-export function resolveReinsHome(homeDir: string): string {
-  const canonical = path.join(homeDir, REINS_HOME_DIR_NAME);
-  const legacy = path.join(homeDir, LEGACY_REINS_HOME_DIR_NAME);
-  if (!fs.existsSync(legacy)) return canonical;
-  if (fs.existsSync(canonical)) {
-    console.error('duplicate state: found ~/.reins and ~/.remand; using ~/.remand as canonical and leaving ~/.reins untouched');
-    return canonical;
-  }
-  try {
-    fs.mkdirSync(homeDir, { recursive: true });
-    fs.renameSync(legacy, canonical);
-    console.error('migrated state from ~/.reins to ~/.remand');
-    return canonical;
-  } catch (error) {
-    console.error('migration failed, using ~/.reins; retry on next run');
-    console.error(`migration error: ${error instanceof Error ? error.message : String(error)}`);
-    return legacy;
-  }
-}
+export const REMAND_HOME_DIR_NAME = '.remand';
 
 export function hookEnvironment(
   env: NodeJS.ProcessEnv = process.env,
@@ -81,43 +55,43 @@ export function hookEnvironment(
     process.platform === 'win32'
       ? env.USERPROFILE || env.HOME || os.homedir()
       : env.HOME || env.USERPROFILE || os.homedir();
-  const reinsHome = env.REINS_HOME
-    ? path.resolve(env.REINS_HOME)
-    : resolveReinsHome(homeDir);
-  const policyPath = env.REINS_POLICY_PATH
-    ? path.resolve(env.REINS_POLICY_PATH)
-    : path.join(reinsHome, 'policies.json');
-  const auditPath = env.REINS_AUDIT_PATH
-    ? path.resolve(env.REINS_AUDIT_PATH)
-    : path.join(reinsHome, 'audit', 'wal.jsonl');
-  const cursorPath = env.REINS_FLUSH_CURSOR
-    ? path.resolve(env.REINS_FLUSH_CURSOR)
-    : path.join(reinsHome, 'audit', 'flush-cursor.json');
-  const policyStatePath = path.join(reinsHome, 'policy-state.json');
-  const auditAnchorPath = path.join(reinsHome, 'audit', 'server-anchor.json');
-  const localHeadPath = path.join(reinsHome, 'audit', 'local-head.json');
-  const workerLockPath = path.join(reinsHome, 'audit', 'flush-worker.lock');
-  const auditConflictPath = path.join(reinsHome, 'audit', 'delivery-conflict.json');
-  const installationIdPath = path.join(reinsHome, 'installation-id');
-  const installationTokenPath = path.join(reinsHome, 'installation-token');
-  const hookFallbackLogPath = env.REINS_HOOK_FALLBACK_LOG
-    ? path.resolve(env.REINS_HOOK_FALLBACK_LOG)
-    : path.join(reinsHome, 'hook-fallback.log');
+  const remandHome = env.REMAND_HOME
+    ? path.resolve(env.REMAND_HOME)
+    : path.join(homeDir, REMAND_HOME_DIR_NAME);
+  const policyPath = env.REMAND_POLICY_PATH
+    ? path.resolve(env.REMAND_POLICY_PATH)
+    : path.join(remandHome, 'policies.json');
+  const auditPath = env.REMAND_AUDIT_PATH
+    ? path.resolve(env.REMAND_AUDIT_PATH)
+    : path.join(remandHome, 'audit', 'wal.jsonl');
+  const cursorPath = env.REMAND_FLUSH_CURSOR
+    ? path.resolve(env.REMAND_FLUSH_CURSOR)
+    : path.join(remandHome, 'audit', 'flush-cursor.json');
+  const policyStatePath = path.join(remandHome, 'policy-state.json');
+  const auditAnchorPath = path.join(remandHome, 'audit', 'server-anchor.json');
+  const localHeadPath = path.join(remandHome, 'audit', 'local-head.json');
+  const workerLockPath = path.join(remandHome, 'audit', 'flush-worker.lock');
+  const auditConflictPath = path.join(remandHome, 'audit', 'delivery-conflict.json');
+  const installationIdPath = path.join(remandHome, 'installation-id');
+  const installationTokenPath = path.join(remandHome, 'installation-token');
+  const hookFallbackLogPath = env.REMAND_HOOK_FALLBACK_LOG
+    ? path.resolve(env.REMAND_HOOK_FALLBACK_LOG)
+    : path.join(remandHome, 'hook-fallback.log');
   const strict =
-    env.REINS_ENV === 'production' ||
-    env.REINS_ENV === 'sensitive' ||
-    env.REINS_REQUIRE_POLICY === '1' ||
-    env.REINS_SENSITIVITY === 'confidential' ||
-    env.REINS_SENSITIVITY === 'restricted';
+    env.REMAND_ENV === 'production' ||
+    env.REMAND_ENV === 'sensitive' ||
+    env.REMAND_REQUIRE_POLICY === '1' ||
+    env.REMAND_SENSITIVITY === 'confidential' ||
+    env.REMAND_SENSITIVITY === 'restricted';
   const clientFlag = argv.indexOf('--client');
-  const client = (clientFlag >= 0 ? argv[clientFlag + 1] : undefined) ?? env.REINS_CLIENT ?? 'generic';
-  const apiUrl = env.REINS_API_URL;
-  const compliance = env.REINS_COMPLIANCE === '1' || env.REINS_MODE === 'compliance';
-  const eagerFlush = Boolean(apiUrl) && (compliance || env.REINS_EAGER_FLUSH === '1');
+  const client = (clientFlag >= 0 ? argv[clientFlag + 1] : undefined) ?? env.REMAND_CLIENT ?? 'generic';
+  const apiUrl = env.REMAND_API_URL;
+  const compliance = env.REMAND_COMPLIANCE === '1' || env.REMAND_MODE === 'compliance';
+  const eagerFlush = Boolean(apiUrl) && (compliance || env.REMAND_EAGER_FLUSH === '1');
 
   return {
     homeDir,
-    reinsHome,
+    remandHome,
     policyPath,
     policyStatePath,
     auditPath,
@@ -128,10 +102,10 @@ export function hookEnvironment(
     auditConflictPath,
     hookFallbackLogPath,
     installationTokenPath,
-    installationToken: env.REINS_INSTALLATION_TOKEN ?? readTrimmedFile(installationTokenPath),
+    installationToken: env.REMAND_INSTALLATION_TOKEN ?? readTrimmedFile(installationTokenPath),
     installationIdPath,
     protectedStatePaths: [
-      reinsHome,
+      remandHome,
       policyPath,
       policyStatePath,
       auditPath,
@@ -145,20 +119,20 @@ export function hookEnvironment(
     ],
     platform: process.platform,
     strict,
-    strictAllowlist: strict || env.REINS_STRICT_ALLOWLIST === '1',
+    strictAllowlist: strict || env.REMAND_STRICT_ALLOWLIST === '1',
     client,
-    deadlineMs: parsePositiveInt(env.REINS_HOOK_DEADLINE_MS, 1500),
-    maxInputBytes: parsePositiveInt(env.REINS_HOOK_MAX_INPUT_BYTES, 1024 * 1024),
-    flushTimeoutMs: parsePositiveInt(env.REINS_FLUSH_TIMEOUT_MS, 1500),
-    flushAttempts: parsePositiveInt(env.REINS_FLUSH_ATTEMPTS, 3),
-    flushBackoffMs: parseNonNegativeInt(env.REINS_FLUSH_BACKOFF_MS, 250),
-    auditMaxEntries: parseNonNegativeInt(env.REINS_AUDIT_MAX_ENTRIES, 50_000),
-    auditMaxBytes: parseNonNegativeInt(env.REINS_AUDIT_MAX_BYTES, 64 * 1024 * 1024),
+    deadlineMs: parsePositiveInt(env.REMAND_HOOK_DEADLINE_MS, 1500),
+    maxInputBytes: parsePositiveInt(env.REMAND_HOOK_MAX_INPUT_BYTES, 1024 * 1024),
+    flushTimeoutMs: parsePositiveInt(env.REMAND_FLUSH_TIMEOUT_MS, 1500),
+    flushAttempts: parsePositiveInt(env.REMAND_FLUSH_ATTEMPTS, 3),
+    flushBackoffMs: parseNonNegativeInt(env.REMAND_FLUSH_BACKOFF_MS, 250),
+    auditMaxEntries: parseNonNegativeInt(env.REMAND_AUDIT_MAX_ENTRIES, 50_000),
+    auditMaxBytes: parseNonNegativeInt(env.REMAND_AUDIT_MAX_BYTES, 64 * 1024 * 1024),
     eagerFlush,
-    asyncFlush: Boolean(apiUrl) && !eagerFlush && env.REINS_ASYNC_FLUSH !== '0',
+    asyncFlush: Boolean(apiUrl) && !eagerFlush && env.REMAND_ASYNC_FLUSH !== '0',
     compliance,
     apiUrl,
-    apiKey: env.REINS_API_KEY,
+    apiKey: env.REMAND_API_KEY,
     cwd: process.cwd(),
   };
 }

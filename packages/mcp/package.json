@@ -6,7 +6,7 @@
   "private": true,
   "description": "Puerta MCP opcional (no es el núcleo): proxy que consulta la plataforma de gobierno.",
   "bin": {
-    "reins-mcp": "build/index.js"
+    "remand-mcp": "build/index.js"
   },
   "files": [
     "build"

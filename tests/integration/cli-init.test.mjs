@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const raiz = path.resolve(aqui, '..', '..');
-const BIN = path.join(raiz, 'packages', 'cli', 'build', 'bin', 'reins-hook.js');
+const BIN = path.join(raiz, 'packages', 'cli', 'build', 'bin', 'remand-hook.js');
 const VERSION = JSON.parse(fs.readFileSync(path.join(raiz, 'packages', 'cli', 'package.json'), 'utf8')).version;
 
 /** Directorio de Git en Windows: los tests de hooks necesitan git y sh en PATH. */
@@ -101,7 +101,7 @@ test('init instala Claude Code, política y git-guard; la segunda vez no cambia 
   const settings = path.join(f.proyecto, '.claude', 'settings.local.json');
   const s = JSON.parse(leer(settings));
   const pre = s.hooks.PreToolUse[0].hooks[0];
-  assert.match(pre.command, /reins-hook\.js['"]? pre --client claude-code$/);
+  assert.match(pre.command, /remand-hook\.js['"]? pre --client claude-code$/);
   assert.equal(pre.onFailure, 'block');
   assert.equal(s.hooks.PostToolUse.length, 1);
   assert.ok(fs.existsSync(path.join(f.home, '.remand', 'policies.json')));

@@ -1,4 +1,4 @@
-// GENERATED from reins-platform/packages/policy-engine/src/engine.ts, then
+// Origen: policy-engine/src/engine.ts, then
 // DIVERGED LOCALLY on branch refactor/motor-efecto (Remand phase 1):
 //   - `analyzer` option: the effect engine (src/motor) supplies shell/file findings
 //   - defaults are never `allow` when nothing matched and there is no policy
@@ -285,7 +285,7 @@ function evaluateFilePath(
   const findings: PolicyFinding[] = [];
   const resolved = resolveActionPath(rawPath, ctx);
   if (kind === 'file.write' && protectedStatePath(resolved, ctx)) {
-    findings.push(deny('reins.state-write', 'critical', 'Agent actions cannot modify Remand policy or audit state'));
+    findings.push(deny('remand.state-write', 'critical', 'Agent actions cannot modify Remand policy or audit state'));
   }
   const base = path.basename(resolved).toLowerCase();
   const outside = !isInsidePath(ctx.cwd, resolved, ctx) && !samePath(ctx.cwd, resolved, ctx);

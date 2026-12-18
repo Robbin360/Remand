@@ -65,13 +65,13 @@ export function citarParteCodex(ruta: string, plataforma: NodeJS.Platform = proc
 
 export function comandoHookCodex(o: OpcionesInstalarCodex = {}): string {
   if (o.comando) return `${o.comando} hook codex`;
-  const override = process.env.REINS_HOOK_COMMAND;
+  const override = process.env.REMAND_HOOK_COMMAND;
   if (override) return `${override} hook codex`;
   return [citarParteCodex(process.execPath, o.plataforma), citarParteCodex(rutaBinHook(), o.plataforma), 'hook', 'codex'].join(' ');
 }
 
 function esHandlerRemand(h: unknown): boolean {
-  return esObjeto(h) && typeof h.command === 'string' && /\bhook codex\s*$/.test(h.command) && /reins-hook|remand/i.test(h.command);
+  return esObjeto(h) && typeof h.command === 'string' && /\bhook codex\s*$/.test(h.command) && /remand-hook|remand/i.test(h.command);
 }
 
 /** Un grupo es de Remand si alguno de sus handlers lo es. */

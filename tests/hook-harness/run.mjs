@@ -12,16 +12,16 @@ import { makeCases } from './cases.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..', '..');
-const hook = path.join(repoRoot, 'packages', 'cli', 'build', 'bin', 'reins-hook.js');
+const hook = path.join(repoRoot, 'packages', 'cli', 'build', 'bin', 'remand-hook.js');
 const packageJson = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
-const reps = Number.parseInt(process.env.REINS_HARNESS_REPS ?? '5', 10);
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reins-hook-harness-'));
+const reps = Number.parseInt(process.env.REMAND_HARNESS_REPS ?? '5', 10);
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'remand-hook-harness-'));
 const home = path.join(root, 'home');
 const cwd = path.join(root, 'project');
-const reinsHome = path.join(root, 'reins');
-const policyPath = path.join(reinsHome, 'policies.json');
-const auditPath = path.join(reinsHome, 'audit', 'wal.jsonl');
-const cursorPath = path.join(reinsHome, 'audit', 'flush-cursor.json');
+const remandHome = path.join(root, 'remand');
+const policyPath = path.join(remandHome, 'policies.json');
+const auditPath = path.join(remandHome, 'audit', 'wal.jsonl');
+const cursorPath = path.join(remandHome, 'audit', 'flush-cursor.json');
 const auditTrustPath = path.join(root, 'audit-trust.json');
 const auditKeys = generateKeyPairSync('ed25519');
 fs.writeFileSync(auditTrustPath, JSON.stringify({
@@ -30,13 +30,13 @@ fs.writeFileSync(auditTrustPath, JSON.stringify({
 
 const baseEnv = { ...process.env };
 for (const key of Object.keys(baseEnv)) {
-  if (key.startsWith('REINS_')) delete baseEnv[key];
+  if (key.startsWith('REMAND_')) delete baseEnv[key];
 }
 Object.assign(baseEnv, {
   HOME: home,
   USERPROFILE: home,
-  REINS_HOME: reinsHome,
-  REINS_AUDIT_TRUST_PATH: auditTrustPath,
+  REMAND_HOME: remandHome,
+  REMAND_AUDIT_TRUST_PATH: auditTrustPath,
   NO_COLOR: '1',
 });
 
@@ -48,7 +48,7 @@ const policy = createBaselinePolicy({
 
 fs.mkdirSync(cwd, { recursive: true });
 fs.mkdirSync(path.join(cwd, 'protected-data'), { recursive: true });
-fs.mkdirSync(reinsHome, { recursive: true });
+fs.mkdirSync(remandHome, { recursive: true });
 fs.writeFileSync(policyPath, serializePolicy(policy), { mode: 0o600 });
 
 function payloadFor(testCase) {
@@ -174,14 +174,14 @@ async function main() {
       id: 'timeout',
       desc: 'Evaluation deadline exceeded',
       payload: { tool_name: 'Bash', tool_input: { command: 'npm test' }, cwd },
-      env: { REINS_HOOK_TEST_DELAY_MS: '500', REINS_HOOK_DEADLINE_MS: '50' },
+      env: { REMAND_HOOK_TEST_DELAY_MS: '500', REMAND_HOOK_DEADLINE_MS: '50' },
       rule: 'hook.deadline-exceeded',
     },
     {
       id: 'uncaught_exception',
       desc: 'Injected internal exception',
       payload: { tool_name: 'Bash', tool_input: { command: 'npm test' }, cwd },
-      env: { REINS_HOOK_FAULT: 'throw' },
+      env: { REMAND_HOOK_FAULT: 'throw' },
       rule: 'hook.internal-error',
     },
   ];
@@ -205,7 +205,7 @@ async function main() {
   const policyFailClosed = [];
 
   fs.renameSync(policyPath, `${policyPath}.bak`);
-  let missing = await runProcess(['pre'], payloadFor(cases.contract[4]), { REINS_ENV: 'production' });
+  let missing = await runProcess(['pre'], payloadFor(cases.contract[4]), { REMAND_ENV: 'production' });
   policyFailClosed.push({
     id: 'strict_missing_policy',
     desc: 'Production + missing snapshot',
@@ -218,7 +218,7 @@ async function main() {
   fs.renameSync(`${policyPath}.bak`, policyPath);
 
   fs.writeFileSync(policyPath, '{corrupt policy');
-  let corrupt = await runProcess(['pre'], payloadFor(cases.contract[4]), { REINS_ENV: 'production' });
+  let corrupt = await runProcess(['pre'], payloadFor(cases.contract[4]), { REMAND_ENV: 'production' });
   policyFailClosed.push({
     id: 'strict_corrupt_policy',
     desc: 'Production + corrupt snapshot',
@@ -255,7 +255,7 @@ async function main() {
         if (requestCount === 1) {
           const acknowledged = payload.entries[0];
           const checkpoint = {
-            schema: 'reins.audit-checkpoint.v1',
+            schema: 'remand.audit-checkpoint.v1',
             installationId: acknowledged.installationId,
             seq: acknowledged.seq,
             hash: acknowledged.hash,
@@ -300,7 +300,7 @@ async function main() {
     flushOk;
 
   const results = {
-    schema: 'reins.hook-harness.v1',
+    schema: 'remand.hook-harness.v1',
     version: packageJson.version,
     generatedAt: new Date().toISOString(),
     runtime: {
@@ -401,7 +401,7 @@ function renderMarkdown(results) {
   lines.push('|---:|---:|---:|---:|---:|---:|');
   lines.push(`| ${results.latency.samples} | ${results.latency.p50} ms | ${results.latency.p95} ms | ${results.latency.p99} ms | ${results.latency.min} ms | ${results.latency.max} ms |`);
   lines.push('');
-  lines.push('Measured by spawning `node packages/cli/build/bin/reins-hook.js pre` once per sample, writing the payload to stdin, and waiting for process exit. This is hook latency, not the evaluation-function time.');
+  lines.push('Measured by spawning `node packages/cli/build/bin/remand-hook.js pre` once per sample, writing the payload to stdin, and waiting for process exit. This is hook latency, not the evaluation-function time.');
   lines.push('');
   return `${lines.join('\n')}\n`;
 }

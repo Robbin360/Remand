@@ -31,7 +31,7 @@ export interface EntradaPolitica {
   config: ConfigSandbox;
   /** Directorio temporal propio de esta sesión (escribible; TMPDIR apunta acá). */
   tmpSesion: string;
-  /** `~/.remand` (o REINS_HOME): se lee (política), sólo `audit/` se escribe. */
+  /** `~/.remand` (o REMAND_HOME): se lee (política), sólo `audit/` se escribe. */
   remandHome: string;
   /** `workspace.protectedPaths` de la política del hook. */
   rutasProtegidas?: string[];
@@ -219,7 +219,7 @@ export function generarPolitica(e: EntradaPolitica): PoliticaSandbox {
   noLeer.push(...SECRETOS_HOGAR.map(enHogar).filter(existe));
   if (cfg.env === 'oculto') noLeer.push(...envs);
   noLeer.push(...cfg.archivos.noLeer.map(resolver));
-  if (!e.entorno.REINS_API_URL) noLeer.push(...['installation-token'].map((f) => path.join(remandHome, f)).filter(existe));
+  if (!e.entorno.REMAND_API_URL) noLeer.push(...['installation-token'].map((f) => path.join(remandHome, f)).filter(existe));
   // La bóveda (capa 3): ni la carpeta ni su llave se leen adentro. Con la llave y el
   // archivo cifrado el agente podría descifrar todo; `remand run` se usa fuera del sandbox.
   const [bovedaDir, ...llaves] = rutasBoveda(remandHome, e.entorno);
@@ -433,8 +433,8 @@ export function filtrarEntorno(
 function hostsDeEntorno(entorno: NodeJS.ProcessEnv, prefijos: string[], avisos: string[]): string[] {
   const hosts: string[] = [];
   for (const [nombre, valor] of Object.entries(entorno)) {
-    if (!valor || !/_BASE_URL$|^REINS_API_URL$/.test(nombre)) continue;
-    if (nombre !== 'REINS_API_URL' && !prefijos.some((p) => nombre.startsWith(p)) && !/^(OPENAI|OPENROUTER|ANTHROPIC)_/.test(nombre)) continue;
+    if (!valor || !/_BASE_URL$|^REMAND_API_URL$/.test(nombre)) continue;
+    if (nombre !== 'REMAND_API_URL' && !prefijos.some((p) => nombre.startsWith(p)) && !/^(OPENAI|OPENROUTER|ANTHROPIC)_/.test(nombre)) continue;
     try {
       const url = new URL(valor);
       if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') {

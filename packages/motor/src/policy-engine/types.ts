@@ -1,4 +1,4 @@
-// GENERATED from reins-platform/packages/policy-engine/src/types.ts
+// Origen: policy-engine/src/types.ts
 // Copia vendorizada (commit de origen en SOURCE.json). Ya no hay sync automático:
 // los cambios se llevan a la plataforma a mano (ver docs/ARQUITECTURA.md).
 
@@ -13,7 +13,7 @@ export interface AgentIdentity {
 }
 
 export interface ActionEnvelope {
-  schema: 'reins.action.v1';
+  schema: 'remand.action.v1';
   eventId: string;
   ts: string;
   agent: AgentIdentity;
@@ -75,13 +75,13 @@ export interface PolicySnapshotBase {
 
 /** Legacy local policy. Unsigned v1 snapshots are accepted only in non-strict mode. */
 export interface PolicySnapshotV1 extends PolicySnapshotBase {
-  schema: 'reins.policy.v1';
+  schema: 'remand.policy.v1';
   expiresAt?: string;
 }
 
 /** Signed control-plane policy with anti-rollback metadata. */
 export interface PolicySnapshotV2 extends PolicySnapshotBase {
-  schema: 'reins.policy.v2';
+  schema: 'remand.policy.v2';
   policyId: string;
   sequence: number;
   notBefore: string;

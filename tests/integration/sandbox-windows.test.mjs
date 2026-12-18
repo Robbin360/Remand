@@ -1,5 +1,5 @@
 // Sandbox nativo de Windows (srt-win). Requiere la instalación única de UAC:
-//   node packages/cli/build/bin/reins-hook.js sandbox instalar --sin-perfil
+//   node packages/cli/build/bin/remand-hook.js sandbox instalar --sin-perfil
 // Si no está instalada, las pruebas se saltan (en CI la instalación corre antes).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -9,7 +9,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { avisoSkipEnCI } from '../helpers/aviso-ci.mjs';
 
-const HOOK = path.resolve('packages/cli/build/bin/reins-hook.js');
+const HOOK = path.resolve('packages/cli/build/bin/remand-hook.js');
 const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-sbx-win-')));
 test.after(() => {
   try {
@@ -24,9 +24,9 @@ const afuera = path.join(raiz, 'afuera');
 for (const d of [path.join(home, '.ssh'), proyecto, afuera]) fs.mkdirSync(d, { recursive: true });
 fs.writeFileSync(path.join(home, '.ssh', 'id_ed25519'), 'LLAVE-PRIVADA-WINDOWS');
 fs.writeFileSync(path.join(proyecto, 'package.json'), '{"name":"demo","private":true}');
-const ENV = { ...process.env, HOME: home, USERPROFILE: home, REINS_HOME: path.join(home, '.remand'), FALSO_SECRET_TOKEN: 'no-deberia-verse' };
-delete ENV.REINS_POLICY_PATH;
-delete ENV.REINS_AUDIT_PATH;
+const ENV = { ...process.env, HOME: home, USERPROFILE: home, REMAND_HOME: path.join(home, '.remand'), FALSO_SECRET_TOKEN: 'no-deberia-verse' };
+delete ENV.REMAND_POLICY_PATH;
+delete ENV.REMAND_AUDIT_PATH;
 
 const verificacion = spawnSync(process.execPath, [HOOK, 'sandbox', 'verificar'], { cwd: proyecto, env: ENV, encoding: 'utf8', timeout: 120_000 });
 const opciones = {
