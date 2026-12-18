@@ -31,7 +31,7 @@ Convención:
 | 14 | tests/e2e/codex-sandbox-real.test.mjs | 36–45 | falta CODEX_BIN, `verificar` falla o el lanzamiento de bwrap falla (`apply-seccomp ... Permission denied`, medido en run 50219120298) | **sí** en ubuntu | brecha → tarea 2 (deps+sysctl ya en el job E2E; aviso adicional) |
 | 15 | tests/e2e/codex-real.test.mjs | 17 | falta CODEX_BIN | improbable: el paso de instalación del job E2E es fail-fast (`set -euo` + `codex --version`) | red de seguridad → aviso en CI |
 | 16 | tests/e2e/cursor-real.test.mjs | 16 | falta GROK_BIN | improbable (instalación fail-fast + `grok version`) | red de seguridad → aviso en CI |
-| 17 | .github/workflows/ci.yml | sysctl con `\|\| true` | si el runner no tiene el knob `kernel.apparmor_restrict_unprivileged_userns`, bwrap sigue fallando | posible | se cubre con el aviso de las filas 10 y 14 |
+| 17 | .github/workflows/ci.yml | sysctl con `\|\| true` | medido: en los runners ubuntu de GitHub Actions el job vive dentro de un user namespace restringido y bwrap falla con `apply-seccomp ... setgroups ... Permission denied` aun con el sysctl; el gate de lanzamiento (fila 10) salta con aviso | sí | brecha → aviso visible |
 
 Notas:
 

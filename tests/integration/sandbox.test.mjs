@@ -65,11 +65,20 @@ function sandbox(args, script, { cwd = proyecto, env = {} } = {}) {
 const verificacion = process.platform === 'win32'
   ? { status: 0, stdout: '', stderr: '' }
   : spawnSync(process.execPath, [HOOK, 'sandbox', 'verificar'], { cwd: proyecto, env: ENV, encoding: 'utf8', timeout: 60_000 });
+// `verificar` arma la política pero no lanza bwrap; en runners cuyo job vive dentro de
+// un userns restringido (GitHub Actions ubuntu) pasa verificar y el lanzamiento falla
+// con apply-seccomp/setgroups. El gate original de esta suite es "si la máquina no
+// puede armarlo, se salta con el motivo exacto": se prueba un lanzamiento real para
+// que ese caso tampoco se salte por verificar. En CI el salto lleva aviso visible
+// (tests/helpers/aviso-ci.mjs), así el job verde declara la capa no probada.
+const lanzamiento = process.platform === 'win32'
+  ? { status: 0, stdout: '', stderr: '' }
+  : spawnSync(process.execPath, [HOOK, 'sandbox', '--', 'sh', '-c', 'echo ok'], { cwd: proyecto, env: ENV, encoding: 'utf8', timeout: 60_000 });
 const MOTIVO = process.platform === 'win32'
   ? 'suite POSIX (sh/bwrap); el backend nativo de Windows tiene su propia prueba'
-  : verificacion.status === 0
+  : verificacion.status === 0 && lanzamiento.status === 0
     ? false
-    : `el sandbox no se puede armar en esta máquina: ${(verificacion.stdout + verificacion.stderr).trim().replace(/\s+/g, ' ')}`;
+    : `el sandbox no se puede armar o lanzar en esta máquina: ${(verificacion.stdout + verificacion.stderr + lanzamiento.stdout + lanzamiento.stderr).trim().replace(/\s+/g, ' ')}`;
 // En CI el salto por entorno no puede ser silencioso (el win32 es por diseño: la
 // suite POSIX no aplica y el backend nativo tiene su propia prueba).
 avisoSkipEnCI(process.platform === 'win32' ? false : MOTIVO);

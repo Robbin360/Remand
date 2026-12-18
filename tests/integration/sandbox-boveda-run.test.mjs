@@ -31,7 +31,14 @@ const env = { ...process.env, HOME: home, USERPROFILE: home, REINS_HOME: path.jo
 delete env.REINS_POLICY_PATH;
 delete env.REINS_AUDIT_PATH;
 const verificacion = spawnSync(process.execPath, [HOOK, 'sandbox', 'verificar'], { cwd: proyecto, env, encoding: 'utf8', timeout: 120_000 });
-const opciones = { skip: verificacion.status === 0 ? false : `sandbox no disponible: ${(verificacion.stdout + verificacion.stderr).trim().replace(/\s+/g, ' ')}` };
+// Mismo gate que sandbox.test.mjs: verificar no lanza bwrap; en runners con userns
+// restringido el lanzamiento falla y la suite debe saltarse con motivo visible.
+const lanzamiento = spawnSync(process.execPath, [HOOK, 'sandbox', '--', 'sh', '-c', 'echo ok'], { cwd: proyecto, env, encoding: 'utf8', timeout: 120_000 });
+const opciones = {
+  skip: verificacion.status === 0 && lanzamiento.status === 0
+    ? false
+    : `sandbox no disponible o no lanzable: ${(verificacion.stdout + verificacion.stderr + lanzamiento.stdout + lanzamiento.stderr).trim().replace(/\s+/g, ' ')}`,
+};
 avisoSkipEnCI(opciones.skip);
 
 const dirBoveda = path.join(home, '.remand', 'boveda');

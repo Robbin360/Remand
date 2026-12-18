@@ -42,10 +42,10 @@ jobs:
       - name: Install
         run: npm ci
 
-      # La suite POSIX de sandbox necesita bwrap/socat/rg y un runner que permita
-      # userns sin privilegio (Ubuntu 24.04 los restringe vía AppArmor: bwrap falla
-      # con "apply-seccomp ... Permission denied"). Sin esto, esa suite se salta en
-      # CI y el job queda verde sin probar la capa 2.
+      # La suite POSIX de sandbox necesita bwrap/socat/rg. Medido: en los runners
+      # ubuntu de GH Actions el job vive dentro de un userns restringido y bwrap no
+      # lanza (aun con el sysctl); las suites entonces saltan con aviso visible
+      # (tests/helpers/aviso-ci.mjs) y la capa 2 queda declarada como no probada ahí.
       - name: Linux sandbox dependencies
         if: matrix.os == 'ubuntu-latest'
         run: |
