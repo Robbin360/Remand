@@ -38,21 +38,6 @@ jobs:
       - name: Install
         run: npm ci
 
-      # Keychain real y aislado del runner: la prueba de bóveda no toca el login
-      # del usuario ni depende de una ventana de desbloqueo.
-      - name: Prepare real macOS Keychain
-        if: matrix.os == 'macos-latest'
-        shell: bash
-        run: |
-          set -euo pipefail
-          keychain="$RUNNER_TEMP/remand-ci.keychain-db"
-          security delete-keychain "$keychain" 2>/dev/null || true
-          security create-keychain -p "remand-ci" "$keychain"
-          security set-keychain-settings -lut 0 "$keychain"
-          security unlock-keychain -p "remand-ci" "$keychain"
-          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
-          security default-keychain -d user -s "$keychain"
-
       # npm test = build + tests unit/integration + bench (bench/bench.test.mjs)
       - name: Tests (unit, integration, bench)
         shell: bash
@@ -73,13 +58,17 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          salida="$(node packages/cli/build/bin/reins-hook.js sandbox verificar 2>&1)"
-          estado=$?
-          echo "$salida"
-          if [ $estado -ne 0 ]; then
-            echo "::error::remand sandbox verificar falló en Windows: $(echo "$salida" | tail -8 | tr '\n' ' ')"
-            exit $estado
-          fi
+          node packages/cli/build/bin/reins-hook.js sandbox verificar 2>&1 | tee remand-verificar.log
+          exit "${PIPESTATUS[0]}"
+
+      - name: Upload Windows sandbox diagnostic
+        if: matrix.os == 'windows-latest' && matrix.node == 22 && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: remand-verificar-windows
+          path: remand-verificar.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Test Windows native sandbox
         if: matrix.os == 'windows-latest' && matrix.node == 22
