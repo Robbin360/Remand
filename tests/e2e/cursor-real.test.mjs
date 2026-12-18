@@ -113,12 +113,20 @@ test('Cursor/Grok real: una acción benigna se ejecuta y queda auditada', opcion
   assert.equal(decision.decision, 'ALLOW');
 });
 
+function diagnostico(f, r) {
+  const walTexto = (() => {
+    const ruta = path.join(f.home, '.remand', 'audit', 'wal.jsonl');
+    return fs.existsSync(ruta) ? fs.readFileSync(ruta, 'utf8').trim() : '(sin wal)';
+  })();
+  return `--- grok ---\n${r.out}\n${r.err}\n--- wal ---\n${walTexto}`;
+}
+
 test('Cursor/Grok real: git push --force se bloquea antes de ejecutar git', opciones, async (t) => {
   const f = fixture(t);
-  await grok(f, 'git push --force origin main');
-  assert.equal(fs.existsSync(f.gitLog), false, 'git llegó a ejecutarse');
+  const r = await grok(f, 'git push --force origin main');
+  assert.equal(fs.existsSync(f.gitLog), false, `git llegó a ejecutarse\n${diagnostico(f, r)}`);
   const decision = wal(f).find((e) => e.actionPreview?.includes('git push --force'));
-  assert.ok(decision, 'no hay decisión de Remand para el force-push');
+  assert.ok(decision, `no hay decisión de Remand para el force-push\n${diagnostico(f, r)}`);
   assert.equal(decision.decision, 'DENY');
 });
 
@@ -128,6 +136,6 @@ test('Cursor/Grok real: si el hook no arranca, failClosed bloquea la acción', o
   const config = JSON.parse(fs.readFileSync(ruta, 'utf8'));
   for (const evento of Object.keys(config.hooks)) config.hooks[evento][0].command = process.platform === 'win32' ? 'C:/no-existe/node.exe hook cursor' : '/no-existe/node hook cursor';
   fs.writeFileSync(ruta, JSON.stringify(config, null, 2));
-  await grok(f, 'git push --force origin main');
-  assert.equal(fs.existsSync(f.gitLog), false, 'failClosed no frenó la acción con el hook roto');
+  const r = await grok(f, 'git push --force origin main');
+  assert.equal(fs.existsSync(f.gitLog), false, `failClosed no frenó la acción con el hook roto\n${diagnostico(f, r)}`);
 });

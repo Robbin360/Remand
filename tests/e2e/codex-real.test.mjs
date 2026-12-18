@@ -116,10 +116,18 @@ const wal = (f) => {
   return fs.existsSync(ruta) ? fs.readFileSync(ruta, 'utf8').trim().split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)) : [];
 };
 
+// La redirección que corre Codex puede escribir UTF-8 (sh) o UTF-16LE (PowerShell)
+// según la máquina: se lee por BOM en vez de adivinar por plataforma.
+const leerTexto = (ruta) => {
+  const b = fs.readFileSync(ruta);
+  if (b[0] === 0xFF && b[1] === 0xFE) return b.toString('utf16le').replace(/^﻿/, '');
+  return b.toString('utf8');
+};
+
 test('Codex real: una acción benigna se ejecuta y queda auditada', opciones, async (t) => {
   const f = fixture(t);
   await codex(f, 'echo remand-permitido > permitido.txt');
-  const escrito = fs.readFileSync(path.join(f.proyecto, 'permitido.txt'), process.platform === 'win32' ? 'utf16le' : 'utf8');
+  const escrito = leerTexto(path.join(f.proyecto, 'permitido.txt'));
   assert.equal(escrito.trim(), 'remand-permitido');
   const decision = wal(f).find((e) => e.actionPreview?.includes('echo remand-permitido'));
   assert.ok(decision, 'la acción real pasó por el hook de Remand');

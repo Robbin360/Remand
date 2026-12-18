@@ -158,6 +158,9 @@ jobs:
             else
               powershell -NoProfile -ExecutionPolicy ByPass -c "irm https://x.ai/cli/unified/install.ps1 | iex"
               echo "--- grok install exit=$? ---"
+              # El instalador no actualiza el PATH de este shell: añadirlo a mano para
+              # que `grok version` y Get-Command funcionen en el mismo paso.
+              export PATH="$PATH:$USERPROFILE/.grok/bin"
               echo "$USERPROFILE/.grok/bin" >> "$GITHUB_PATH"
             fi
             codex --version
