@@ -118,6 +118,26 @@ jobs:
             cat tests/hook-harness/RESULTS.md >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      # Temporal (auditoría de honestidad): si el paso de tests falla, publicar la
+      # cola del log en una rama desechable, porque los logs del runner no son
+      # públicos sin sesión. Se retira cuando el fallo quede diagnosticado.
+      - name: Publicar log de fallo
+        if: failure() && matrix.node == 22
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "### ${{ matrix.os }} node ${{ matrix.node }} ${GITHUB_SHA}"
+            tail -c 30000 unit-security-tests.log 2>/dev/null || echo '(sin unit-security-tests.log)'
+          } > fallo.log
+          git config user.name "remand-ci"
+          git config user.email "ci@remand.local"
+          RAMA="ci-diagnostico/fallo-$(echo '${{ matrix.os }}' | tr '[:upper:]' '[:lower:]')"
+          git checkout -B "$RAMA"
+          git add -f fallo.log
+          git commit --allow-empty -m "fallo tests ${GITHUB_SHA} ${{ matrix.os }}"
+          git push --force origin "$RAMA"
+
       - name: Upload results
         if: always() && matrix.node == 22
         uses: actions/upload-artifact@v4
