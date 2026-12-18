@@ -126,6 +126,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     needs: test
     timeout-minutes: 30
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -167,11 +169,31 @@ jobs:
       - name: Real-agent E2E (deterministic local model, no paid account)
         shell: bash
         run: |
-          set -euo pipefail
-          node --test tests/e2e/codex-real.test.mjs tests/e2e/cursor-real.test.mjs
+          set -uo pipefail
+          set +e
+          node --test tests/e2e/codex-real.test.mjs tests/e2e/cursor-real.test.mjs > e2e.log 2>&1
+          estado=$?
           if [ "$RUNNER_OS" = "Linux" ]; then
-            node --test tests/e2e/codex-sandbox-real.test.mjs
+            node --test tests/e2e/codex-sandbox-real.test.mjs >> e2e.log 2>&1
+            segundo=$?
+            if [ "$segundo" -ne 0 ]; then estado=$segundo; fi
           fi
+          echo "e2e exit=$estado"
+          exit $estado
+
+      - name: Publicar log E2E
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ -f e2e.log ] || : > e2e.log
+          git config user.name "remand-ci"
+          git config user.email "ci@remand.local"
+          RAMA="ci-diagnostico/e2e-$(echo "$RUNNER_OS" | tr '[:upper:]' '[:lower:]')"
+          git checkout -B "$RAMA"
+          git add -f e2e.log
+          git commit --allow-empty -m "e2e ${GITHUB_SHA} ${RUNNER_OS}"
+          git push --force origin "$RAMA"
 
   diagnostico-srt-win:
     name: diagnóstico srt-win (Windows)
