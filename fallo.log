@@ -1,0 +1,64 @@
+### ubuntu-latest node 22 a8ce1d19893f8e02c969f5e66cd0648ba1292eea
+(sin fallos en el log)
+### resumen
+# tests 410
+# pass 381
+# fail 0
+# skipped 29
+### vault
+discover_other_daemon: 1TAP version 13
+# Subtest: llavero real libsecret: guardar, leer, reabrir, listar y quitar
+ok 1 - llavero real libsecret: guardar, leer, reabrir, listar y quitar
+  ---
+  duration_ms: 76.513547
+  type: 'test'
+  ...
+# Subtest: auto elige libsecret tras una ida y vuelta real
+ok 2 - auto elige libsecret tras una ida y vuelta real
+  ---
+  duration_ms: 49.751175
+  type: 'test'
+  ...
+# Subtest: el agente dentro del sandbox no puede leer el secreto del llavero real
+ok 3 - el agente dentro del sandbox no puede leer el secreto del llavero real
+  ---
+  duration_ms: 356.010334
+  type: 'test'
+  ...
+# Subtest: las carpetas de llaveros del sistema tampoco se leen dentro del sandbox
+not ok 4 - las carpetas de llaveros del sistema tampoco se leen dentro del sandbox
+  ---
+  duration_ms: 318.940513
+  type: 'test'
+  location: '/home/runner/work/Remand-mcp/Remand-mcp/tests/integration/boveda-sandbox-llavero.test.mjs:95:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    remand sandbox: variables de entorno que no pasan al agente: AZURE_EXTENSION_DIR, DBUS_SESSION_BUS_ADDRESS, GITHUB_ACTION, GITHUB_ACTIONS, GITHUB_ACTION_REF, GITHUB_ACTION_REPOSITORY, GITHUB_ACTOR, GITHUB_ACTOR_ID, GITHUB_API_URL, GITHUB_ARTIFACTS, GITHUB_ARTIFACTS_LIST, GITHUB_BASE_REF, GITHUB_ENV, GITHUB_EVENT_NAME, GITHUB_EVENT_PATH, GITHUB_GRAPHQL_URL, GITHUB_HEAD_REF, GITHUB_JOB, GITHUB_OUTPUT, GITHUB_PATH, GITHUB_REF, GITHUB_REF_NAME, GITHUB_REF_PROTECTED, GITHUB_REF_TYPE, GITHUB_REPOSITORY, GITHUB_REPOSITORY_ID, GITHUB_REPOSITORY_OWNER, GITHUB_REPOSITORY_OWNER_ID, GITHUB_RETENTION_DAYS, GITHUB_RUN_ATTEMPT, GITHUB_RUN_ID, GITHUB_RUN_NUMBER, GITHUB_SERVER_URL, GITHUB_SHA, GITHUB_STATE, GITHUB_STEP_SUMMARY, GITHUB_TRIGGERING_ACTOR, GITHUB_WORKFLOW, GITHUB_WORKFLOW_REF, GITHUB_WORKFLOW_SHA, GITHUB_WORKSPACE
+    apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
+    
+    
+    1 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 1
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/runner/work/Remand-mcp/Remand-mcp/tests/integration/boveda-sandbox-llavero.test.mjs:104:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 3
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1068.18345
