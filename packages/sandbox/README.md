@@ -192,9 +192,11 @@ Lo que este sandbox **no** resuelve:
    agente SSH, D-Bus y similares no funcionan adentro. No se puede crear otro *user
    namespace* adentro (por eso no se puede correr `remand sandbox` dentro de otro). No
    hay forma de aprobar un host "para siempre" desde adentro: se agrega a la política.
-10. **La bóveda no está disponible adentro.** `remand run -- <cmd>` no funciona dentro
-    del sandbox (no puede leer la bóveda, y el llavero del sistema necesita D-Bus o
-    sockets que el sandbox corta). Los comandos que necesitan secretos se corren afuera.
+10. **La bóveda sigue sin poder leerse adentro, pero `remand run` sí funciona para los
+    comandos permitidos.** El broker del host vuelve a juzgar el comando exacto
+    `remand run -- ...` y entrega sólo las referencias que estén en los `.env` que ese
+    comando leerá. Un `remand run` que pediría aprobación sigue bloqueado: o se permite
+    el comando exacto con `remand boveda permitir`, o se corre fuera del sandbox.
 11. **Cursor no se lanza con `remand sandbox`** (es una app de escritorio; su Terminal
     UI tiene hooks propios). Codex sí tiene perfil propio y E2E dentro del sandbox; su
     fail-open ante un hook que no arranca queda contenido por el sistema operativo.

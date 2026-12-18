@@ -9,12 +9,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { boveda as reglasBoveda } from '@remand/motor';
-import { finalizePolicy, type PolicySnapshotV1 } from '@remand/motor/policy-engine';
+import { analizarAccion, boveda as reglasBoveda } from '@remand/motor';
+import { evaluateAction, finalizePolicy, type PolicySnapshotV1 } from '@remand/motor/policy-engine';
 import { raizProyecto } from '@remand/deshacer';
+import { abrirConConfig, leerConfig } from '@remand/boveda';
 import { getInstallationId, prepareAuditLayout } from '@remand/hook-claude/audit';
 import { rutaBinHook } from '@remand/hook-claude/bin';
 import { hookEnvironment, type HookEnvironment } from '@remand/hook-claude/env';
+import { buildEnvelope, type HookPayload } from '@remand/hook-claude/io';
 import { createPolicy, initPolicy, loadHookPolicy, writePolicy } from '@remand/hook-claude/policy-store';
 import {
   crearTmpSesion,
@@ -27,6 +29,8 @@ import {
   limpiarTemporales,
   prepararAlmacenRemand,
   prepararCarpetasAgente,
+  citar,
+  dentroDe,
   type CarpetasPreparadas,
   validarHost,
   type Agente,
@@ -195,6 +199,87 @@ function raizReal(ruta: string): string {
   }
 }
 
+/** Los `--env-file` de `remand run` (o `./.env` si no se pidió ninguno), como lo ve el motor. */
+function archivosEnvRun(args: string[], cwd: string): string[] {
+  const archivos: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (a === '--') break;
+    if (a === '--env-file' || a === '-e') archivos.push(path.resolve(cwd, args[++i] ?? ''));
+    else if (a.startsWith('-')) continue;
+    else break;
+  }
+  if (!archivos.length) {
+    const porDefecto = path.join(cwd, '.env');
+    if (fs.existsSync(porDefecto)) archivos.push(porDefecto);
+  }
+  return archivos;
+}
+
+/**
+ * El broker resuelve una referencia de la bóveda sólo si el comando exacto
+ * `remand run -- ...` pasa por el motor en el equipo. Así `remand run` puede correr
+ * dentro del sandbox para los comandos permitidos, sin darle al agente la bóveda.
+ */
+async function resolverValorBoveda(pedido: { nombre: string; args: string[]; cwd: string }, raizSesion: string): Promise<string | undefined> {
+  const cwd = path.resolve(pedido.cwd);
+  if (!dentroDe(raizReal(cwd), raizReal(raizSesion))) return undefined;
+  const environment = hookEnvironment();
+  environment.cwd = cwd;
+  const comando = ['remand run', ...pedido.args.map((a) => citar([a]).trim())].join(' ');
+  const payload: HookPayload = {
+    hook_event_name: 'PreToolUse',
+    session_id: 'remand-vault',
+    tool_use_id: 'remand-vault',
+    cwd,
+    tool_name: 'Bash',
+    tool_input: { command: comando },
+  };
+  const envelope = buildEnvelope(payload, environment);
+  const policy = loadHookPolicy(environment);
+  const contexto = {
+    cwd,
+    homeDir: environment.homeDir,
+    platform: environment.platform,
+    env: process.env,
+    protectedStatePaths: environment.protectedStatePaths,
+    strictPolicy: environment.strict,
+    strictAllowlist: environment.strictAllowlist,
+    now: new Date(),
+    rutasProtegidas: policy.snapshot?.workspace.protectedPaths ?? [],
+  };
+  const decision = evaluateAction(envelope, policy, contexto, {
+    strictPolicy: environment.strict,
+    strictAllowlist: environment.strictAllowlist,
+    analyzer: analizarAccion,
+  });
+  if (decision.effect !== 'allow') return undefined;
+
+  // La referencia debe existir en los .env que el comando va a leer; no se sirve un
+  // nombre arbitrario sólo porque el comando esté en la lista de permitidos.
+  const referidas = new Set<string>();
+  for (const archivo of archivosEnvRun(pedido.args, cwd)) {
+    try {
+      for (const entrada of reglasBoveda.leerEnv(fs.readFileSync(archivo, 'utf8'))) {
+        const ref = reglasBoveda.referenciaDe(entrada.valor);
+        if (ref) referidas.add(ref);
+      }
+    } catch {
+      // Un archivo ilegible no aporta referencias; el motor ya juzgó el comando.
+    }
+  }
+  if (!referidas.has(pedido.nombre)) return undefined;
+
+  const dir = reglasBoveda.dirBoveda({ homeDir: environment.homeDir, env: process.env });
+  const config = leerConfig(dir);
+  if (!config) return undefined;
+  try {
+    return abrirConConfig(dir, config, { env: process.env }).obtener(pedido.nombre);
+  } catch {
+    return undefined;
+  }
+}
+
 export async function correrSandbox(args: string[]): Promise<number> {
   const sub = args[0];
   if (sub === 'help' || sub === '--help' || sub === '-h' || args.length === 0) {
@@ -210,7 +295,24 @@ export async function correrSandbox(args: string[]): Promise<number> {
   if (op.resto.length > 0) throw new Error(`opción desconocida: ${op.resto.join(' ')}\n\n${AYUDA}`);
   if (modo === 'ejecutar' && op.comando.length === 0) throw new Error(`falta el comando después de --\n\n${AYUDA}`);
 
+  // srt-win convierte una ruta de deny que no existe en un archivo vacío del host.
+  // Creamos antes las dos carpetas de estado que el agente nunca debe crear: el
+  // proyecto `.remand/` y la bóveda. Si hay un archivo con ese nombre, fail-closed.
+  const environmentEstado = hookEnvironment();
+  const proyectoEstado = op.proyecto ?? raizProyecto(process.cwd());
+  const dirBovedaEstado = reglasBoveda.dirBoveda({ homeDir: environmentEstado.homeDir, env: process.env });
+  for (const carpeta of [path.join(proyectoEstado, '.remand'), dirBovedaEstado]) {
+    try {
+      const st = fs.lstatSync(carpeta);
+      if (!st.isDirectory()) throw new Error(`${carpeta} existe pero no es una carpeta; quitándolo o moviéndolo, 'remand sandbox' puede seguir`);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      fs.mkdirSync(carpeta, { recursive: true, mode: 0o700 });
+    }
+  }
+
   let sinRespaldos = false;
+  const raizSesion = process.cwd();
   if (modo === 'ejecutar') {
     // El hook de adentro es un cliente del broker de Remand: la auditoría y los
     // respaldos los escribe el proceso de afuera. Se prepara el layout en el host;
@@ -233,7 +335,13 @@ export async function correrSandbox(args: string[]): Promise<number> {
     }
   }
   const broker = modo === 'ejecutar'
-    ? await iniciarBrokerRemand({ js: rutaBinHook(), entorno: process.env, cwd: process.cwd(), sinRespaldos })
+    ? await iniciarBrokerRemand({
+        js: rutaBinHook(),
+        entorno: process.env,
+        cwd: raizSesion,
+        sinRespaldos,
+        resolverValor: (pedido) => resolverValorBoveda(pedido, raizSesion),
+      })
     : undefined;
   const tmpSesion = crearTmpSesion();
   const preparadas: CarpetasPreparadas = { creadas: [], temporales: [] };
@@ -256,7 +364,7 @@ export async function correrSandbox(args: string[]): Promise<number> {
     if (politica.entornoQuitado.length > 0) {
       process.stderr.write(`remand sandbox: variables de entorno que no pasan al agente: ${politica.entornoQuitado.join(', ')}\n`);
     }
-    return await ejecutarEnSandbox(op.comando, politica, { cwd: process.cwd() });
+    return await ejecutarEnSandbox(op.comando, politica, { cwd: process.cwd(), js: rutaBinHook() });
   } finally {
     limpiarTemporales(preparadas.temporales);
     fs.rmSync(tmpSesion, { recursive: true, force: true });

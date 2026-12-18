@@ -205,10 +205,12 @@ redacta su salida (`[remand:NOMBRE]`, también partido entre trozos y en base64/
 
 **Límites.** El código que corre con `remand run` tiene los secretos y puede filtrarlos (la
 bóveda los saca del texto que lee el modelo, no del código que se ejecuta); la redacción
-no es una garantía; el valor está en la memoria y el entorno del proceso; y todo descansa
-en la capa 1 porque el agente es el mismo usuario (puede leer la llave o pedir al llavero
-si se salta el hook). La capa 2 es la que lo vuelve garantía del sistema operativo. El
-respaldo que toma `importar` guarda el `.env` original en `.remand/` hasta que se limpie.
+no es una garantía; el valor está en la memoria y el entorno del proceso; fuera del
+sandbox, el agente es el mismo usuario y puede leer la llave o pedir al llavero si se
+salta el hook. Dentro de `remand sandbox` la capa 2 lo vuelve garantía del sistema
+operativo: la bóveda no se lee y `remand run` sólo resuelve comandos exactos permitidos
+con el broker del host. El respaldo que toma `importar` guarda el `.env` original en
+`.remand/` hasta que se limpie.
 
 ## Capa 4 — Protección de git y del remoto (local y servidor propio)
 

@@ -18,8 +18,8 @@ import { boveda as reglas } from '@remand/motor';
 import { configDeshacer, crearRespaldo, raizProyecto } from '@remand/deshacer';
 import { abrirConConfig, BACKENDS, carpetaBoveda, iniciarBoveda, leerConfig, type Almacen, type TipoBackend } from './almacen.js';
 import { rutaLlave, usaFrase } from './archivo.js';
-import { importarEnv } from './env.js';
-import { ejecutarConSecretos } from './run.js';
+import { importarEnv, referenciasEntorno } from './env.js';
+import { archivosPorDefecto, ejecutarConSecretos } from './run.js';
 import { ErrorBoveda, escribirPrivado, validarNombre } from './util.js';
 
 export interface IO {
@@ -230,7 +230,15 @@ export async function cliBoveda(args: string[], io: IO = ioPorDefecto()): Promis
   }
 }
 
-export async function cliRun(args: string[], io: IO = ioPorDefecto()): Promise<number> {
+export interface OpcionesCliRun {
+  /**
+   * Dentro de `remand sandbox`: resuelve una referencia en el proceso de Remand del
+   * host, que vuelve a juzgar el comando exacto. Sin esto se abre la bóveda local.
+   */
+  resolverBroker?: (nombre: string, args: string[], cwd: string) => Promise<string | undefined>;
+}
+
+export async function cliRun(args: string[], io: IO = ioPorDefecto(), opciones: OpcionesCliRun = {}): Promise<number> {
   const archivos: string[] = [];
   let sinRedaccion = false;
   let i = 0;
@@ -252,22 +260,45 @@ export async function cliRun(args: string[], io: IO = ioPorDefecto()): Promise<n
   }
   const argv = args.slice(i);
   try {
-    const dir = carpetaBoveda({ env: io.env });
-    let abierto: Almacen | undefined;
-    let frase: string | undefined;
-    const config = leerConfig(dir);
-    if (config?.backend === 'archivo' && usaFrase(dir)) frase = await pedirFrase(io);
+    let almacen: Almacen | (() => Almacen);
+    if (opciones.resolverBroker) {
+      // Dentro del sandbox: pedir cada referencia al broker, que vuelve a juzgar el
+      // comando exacto. No se abre la bóveda local (el agente no puede leerla).
+      const pedidas = referenciasEntorno(io.env, archivosPorDefecto(io.cwd, archivos.length ? archivos : undefined));
+      const valores = new Map<string, string>();
+      for (const nombre of new Set(pedidas.values())) {
+        const valor = await opciones.resolverBroker(nombre, args, io.cwd);
+        if (valor === undefined) {
+          throw new ErrorBoveda(`el broker no permitió resolver '${nombre}' para este comando exacto; permite el comando con 'remand boveda permitir' o corre 'remand run' fuera del sandbox`);
+        }
+        valores.set(nombre, valor);
+      }
+      almacen = {
+        tipo: 'archivo',
+        obtener: (nombre) => valores.get(nombre),
+        guardar: () => { throw new ErrorBoveda('la bóveda dentro del sandbox es de sólo lectura'); },
+        quitar: () => { throw new ErrorBoveda('la bóveda dentro del sandbox es de sólo lectura'); },
+        nombres: () => { throw new ErrorBoveda('la bóveda dentro del sandbox es de sólo lectura'); },
+      };
+    } else {
+      const dir = carpetaBoveda({ env: io.env });
+      let abierto: Almacen | undefined;
+      let frase: string | undefined;
+      const config = leerConfig(dir);
+      if (config?.backend === 'archivo' && usaFrase(dir)) frase = await pedirFrase(io);
+      almacen = () => {
+        if (!config) throw new ErrorBoveda(`hay referencias remand:// pero no hay bóveda en ${dir}; créala con: remand boveda iniciar`);
+        abierto ??= abrirConConfig(dir, config, { env: io.env, frase: () => frase ?? '' });
+        return abierto;
+      };
+    }
     const r = await ejecutarConSecretos({
       argv,
       cwd: io.cwd,
       archivosEnv: archivos.length ? archivos : undefined,
       sinRedaccion,
       env: io.env,
-      almacen: () => {
-        if (!config) throw new ErrorBoveda(`hay referencias remand:// pero no hay bóveda en ${dir}; créala con: remand boveda iniciar`);
-        abierto ??= abrirConConfig(dir, config, { env: io.env, frase: () => frase ?? '' });
-        return abierto;
-      },
+      almacen,
       stdout: io.stdout as never,
       stderr: io.stderr as never,
     });

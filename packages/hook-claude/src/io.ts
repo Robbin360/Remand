@@ -19,8 +19,19 @@ export interface HookPayload {
 
 const RETRYABLE = new Set(['EAGAIN', 'EWOULDBLOCK', 'EINTR']);
 
+/** ¿Este texto ya es un payload de hook completo? (srt-win no siemprepropaga el EOF). */
+function esPayloadJson(texto: string): boolean {
+  if (!texto) return false;
+  try {
+    const parsed = JSON.parse(texto);
+    return Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed) && typeof parsed.tool_name === 'string' && parsed.tool_name.trim() !== '');
+  } catch {
+    return false;
+  }
+}
+
 /** Read fd 0 directly. Never use /dev/stdin: it does not exist on Windows. */
-export function readStdinSync(maxBytes: number): string {
+export function readStdinSync(maxBytes: number, opciones: { eagerJson?: boolean } = {}): string {
   const chunks: Buffer[] = [];
   const chunk = Buffer.allocUnsafe(64 * 1024);
   let total = 0;
@@ -46,6 +57,10 @@ export function readStdinSync(maxBytes: number): string {
       throw new Error(`stdin exceeded the ${maxBytes}-byte safety limit`);
     }
     chunks.push(Buffer.from(chunk.subarray(0, read)));
+    if (opciones.eagerJson) {
+      const parcial = Buffer.concat(chunks).toString('utf8').replace(/^\uFEFF/, '').trim();
+      if (esPayloadJson(parcial)) break;
+    }
   }
 
   const raw = Buffer.concat(chunks).toString('utf8').replace(/^\uFEFF/, '').trim();
@@ -74,7 +89,10 @@ export function parsePayload(raw: string): HookPayload {
 }
 
 export function readPayload(environment: HookEnvironment): HookPayload {
-  return parsePayload(readStdinSync(environment.maxInputBytes));
+  // srt-win (Windows nativo) no siemprepropaga el EOF de stdin entre sus dos saltos.
+  // Dentro del sandbox se acepta el JSON en cuanto está completo; fuera se espera EOF.
+  const eagerJson = environment.platform === 'win32' && process.env.REMAND_SANDBOX === '1';
+  return parsePayload(readStdinSync(environment.maxInputBytes, { eagerJson }));
 }
 
 export function toolKind(toolName: string): ToolKind {

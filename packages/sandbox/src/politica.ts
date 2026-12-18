@@ -193,9 +193,17 @@ export function generarPolitica(e: EntradaPolitica): PoliticaSandbox {
   if (!e.entorno.REINS_API_URL) noLeer.push(...['installation-token'].map((f) => path.join(remandHome, f)).filter(existe));
   // La bóveda (capa 3): ni la carpeta ni su llave se leen adentro. Con la llave y el
   // archivo cifrado el agente podría descifrar todo; `remand run` se usa fuera del sandbox.
-  const bovedas = rutasBoveda(remandHome, e.entorno);
-  noLeer.push(...bovedas);
-  noEscribir.push(...bovedas);
+  const [bovedaDir, ...llaves] = rutasBoveda(remandHome, e.entorno);
+  noLeer.push(bovedaDir);
+  noEscribir.push(bovedaDir);
+  // Una llave inexistente no se pide: srt-win la crearía como archivo vacío en el
+  // host. La carpeta de la bóveda sí se crea antes de armar el sandbox (ver CLI).
+  for (const llave of llaves) {
+    if (existe(llave)) {
+      noLeer.push(llave);
+      noEscribir.push(llave);
+    }
+  }
 
   // Una lectura permitida que contiene algo negado (`~/.remand` y `~/.remand/boveda`) se
   // reemplaza por sus hijos sin lo negado: así lo negado no depende del orden de montaje.

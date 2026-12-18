@@ -149,6 +149,8 @@ export function crearTmpSesion(): string {
 
 export interface OpcionesEjecutar {
   cwd: string;
+  /** Binario `reins-hook.js`; en Windows se usa para reenviar el entorno al sandbox. */
+  js?: string;
   /** Se llama con cada aviso o error para mostrarlo (stderr). */
   avisar?: (texto: string) => void;
 }
@@ -171,6 +173,7 @@ export async function ejecutarEnSandbox(argv: string[], politica: PoliticaSandbo
   for (const w of SandboxManager.getLinuxGlobPatternWarnings()) avisar(`remand sandbox: aviso: patrón no aplicado en Linux: ${w}`);
 
   let hijo: ReturnType<typeof spawn> | undefined;
+  let archivoEntorno: string | undefined;
   const reenviar = (senal: NodeJS.Signals) => () => {
     hijo?.kill(senal);
   };
@@ -185,8 +188,19 @@ export async function ejecutarEnSandbox(argv: string[], politica: PoliticaSandbo
     let lanzar: { argv: string[]; shell: boolean; env: NodeJS.ProcessEnv };
     try {
       if (process.platform === 'win32') {
+        // srt-win sólo reenvía PATH/proxies al hijo. El entorno permitido de Remand
+        // viaja en un archivo del temporal de la sesión y lo aplica un envoltorio mínimo
+        // (`sandbox-env-wrapper`); se borra al terminar.
+        let comando = argv;
+        if (opciones.js) {
+          const tmp = politica.entorno.TMPDIR ?? os.tmpdir();
+          archivoEntorno = path.join(tmp, `remand-sandbox-env-${process.pid}.json`);
+          fs.writeFileSync(archivoEntorno, JSON.stringify(politica.entorno), { mode: 0o600 });
+          comando = [process.execPath, opciones.js, 'sandbox-env-wrapper', archivoEntorno, '--', ...argv];
+        }
         // srt-win devuelve argv y entorno explícitos; en Windows no se pasa por `shell: true`.
-        const envuelto = await SandboxManager.wrapWithSandboxArgv(citarWindows(argv), undefined, undefined, undefined, opciones.cwd);
+        // srt-win devuelve argv y entorno explícitos; en Windows no se pasa por `shell: true`.
+        const envuelto = await SandboxManager.wrapWithSandboxArgv(citarWindows(comando), undefined, undefined, undefined, opciones.cwd);
         lanzar = { argv: envuelto.argv, shell: false, env: { ...politica.entorno, ...envuelto.env } };
       } else {
         const envuelto = await SandboxManager.wrapWithSandbox(citar(argv));
@@ -209,6 +223,7 @@ export async function ejecutarEnSandbox(argv: string[], politica: PoliticaSandbo
     });
   } finally {
     for (const [s, f] of manejadores) process.off(s, f);
+    if (archivoEntorno) fs.rmSync(archivoEntorno, { force: true });
     try {
       SandboxManager.cleanupAfterCommand();
     } catch {

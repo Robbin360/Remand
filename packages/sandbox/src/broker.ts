@@ -26,6 +26,8 @@ export interface OpcionesBroker {
   cwd: string;
   /** Modo B del sandbox: el hook en el host no escribe respaldos. */
   sinRespaldos?: boolean;
+  /** Resuelve una referencia de la bóveda sólo si el comando exacto está permitido. */
+  resolverValor?: (pedido: { nombre: string; args: string[]; cwd: string }) => Promise<string | undefined>;
 }
 
 export async function iniciarBrokerRemand(op: OpcionesBroker): Promise<BrokerRemand> {
@@ -45,7 +47,8 @@ export async function iniciarBrokerRemand(op: OpcionesBroker): Promise<BrokerRem
     req.on('end', () => {
       void (async () => {
         try {
-          if (req.method !== 'POST' || (req.url !== '/pre' && req.url !== '/post')) {
+          const ruta = req.url;
+          if (req.method !== 'POST' || (ruta !== '/pre' && ruta !== '/post' && ruta !== '/vault')) {
             res.writeHead(404, { 'content-type': 'application/json' });
             res.end('{}');
             return;
@@ -59,8 +62,24 @@ export async function iniciarBrokerRemand(op: OpcionesBroker): Promise<BrokerRem
             res.end('{}');
             return;
           }
-          const body = JSON.parse(Buffer.concat(trozos).toString('utf8')) as { args?: unknown; payload?: unknown };
-          if (!Array.isArray(body.args) || !body.args.every((a) => typeof a === 'string') || typeof body.payload !== 'string') {
+          const body = JSON.parse(Buffer.concat(trozos).toString('utf8')) as { args?: unknown; payload?: unknown; nombre?: unknown; cwd?: unknown };
+          if (!Array.isArray(body.args) || !body.args.every((a) => typeof a === 'string')) {
+            res.writeHead(400, { 'content-type': 'application/json' });
+            res.end('{}');
+            return;
+          }
+          if (ruta === '/vault') {
+            if (!op.resolverValor || typeof body.nombre !== 'string' || typeof body.cwd !== 'string') {
+              res.writeHead(400, { 'content-type': 'application/json' });
+              res.end(JSON.stringify({ ok: false, error: 'petición de bóveda inválida' }));
+              return;
+            }
+            const valor = await op.resolverValor({ nombre: body.nombre, args: body.args, cwd: body.cwd });
+            res.writeHead(200, { 'content-type': 'application/json' });
+            res.end(JSON.stringify(valor === undefined ? { ok: false, error: 'el comando exacto remand run no está permitido para esta sesión; corrétalo fuera del sandbox o usa remand boveda permitir' } : { ok: true, valor }));
+            return;
+          }
+          if (typeof body.payload !== 'string') {
             res.writeHead(400, { 'content-type': 'application/json' });
             res.end('{}');
             return;
@@ -72,7 +91,7 @@ export async function iniciarBrokerRemand(op: OpcionesBroker): Promise<BrokerRem
           else delete entorno.REMAND_DESHACER_SOLO_LECTURA;
           // REMAND_SANDBOX=1 se conserva: el modo B de deshacer depende de ella,
           // y este proceso no vuelve a llamar al broker (no tiene URL ni token).
-          const args = [op.js, req.url.slice(1), ...body.args];
+          const args = [op.js, ruta.slice(1), ...body.args];
           const resultado = await new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
             const hijo = spawn(process.execPath, args, { cwd: op.cwd, env: entorno, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
             hijos.add(hijo);

@@ -101,6 +101,11 @@ permitido lo manda. Por eso: por defecto pregunta, y la lista de permitidos es *
 comodines). `--proyecto` la limita a un repo. La lista vive en la carpeta de la bóveda,
 que el agente no puede tocar.
 
+Dentro de `remand sandbox` la bóveda no se abre: el proceso de Remand del host resuelve
+cada referencia sólo si vuelve a juzgar permitido el comando exacto `remand run -- ...` y
+la referencia está en los `.env` que ese comando leerá. Así funcionan los comandos
+permitidos sin darle al agente la llave, el archivo cifrado ni el llavero.
+
 ## Dónde se guardan los valores (y trade-offs)
 
 La carpeta es `~/.remand/boveda` (o `REMAND_BOVEDA_DIR`), con permisos `0700`. Allí van

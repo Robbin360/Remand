@@ -1,8 +1,9 @@
 /**
- * Cliente fino del hook cuando corre DENTRO de `remand sandbox`: manda la misma
- * entrada al proceso de Remand que está fuera, a través del proxy HTTP de srt.
- * No hay lógica de política duplicada: se reenvían stdout/stderr/exit del binario
- * que corre en el equipo. Si el broker no responde, se bloquea (fail-closed).
+ * Cliente del proceso de Remand que corre FUERA de `remand sandbox`, a través del
+ * proxy HTTP de srt. El hook sólo reenvía `pre`/`post` y la salida del binario del
+ * host; la bóveda pide un valor por referencia y el host vuelve a juzgar el comando
+ * exacto `remand run -- ...` antes de entregarlo. Si el broker no responde, se
+ * bloquea (fail-closed).
  */
 import http from 'node:http';
 
@@ -26,7 +27,7 @@ function leerStdin(): Promise<string> {
   });
 }
 
-function pedir(url: string, cuerpo: string, env: NodeJS.ProcessEnv): Promise<SalidaHook> {
+function pedirJson(url: string, cuerpo: string, env: NodeJS.ProcessEnv, timeoutMs = 30_000): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const destino = new URL(url);
     const proxyTexto = env.HTTPS_PROXY ?? env.https_proxy ?? env.HTTP_PROXY ?? env.http_proxy;
@@ -52,7 +53,7 @@ function pedir(url: string, cuerpo: string, env: NodeJS.ProcessEnv): Promise<Sal
         // El proxy de srt reenvía esta URL absoluta al broker del equipo.
         path: destino.href,
         headers,
-        timeout: 30_000,
+        timeout: timeoutMs,
       },
       (res) => {
         let texto = '';
@@ -61,16 +62,14 @@ function pedir(url: string, cuerpo: string, env: NodeJS.ProcessEnv): Promise<Sal
         res.on('end', () => {
           try {
             if (res.statusCode !== 200) throw new Error(`broker respondió HTTP ${res.statusCode}: ${texto.slice(0, 200)}`);
-            const r = JSON.parse(texto) as Partial<SalidaHook>;
-            if (typeof r.code !== 'number' || typeof r.stdout !== 'string' || typeof r.stderr !== 'string') throw new Error('respuesta de broker incompleta');
-            resolve({ code: r.code, stdout: r.stdout, stderr: r.stderr });
+            resolve(JSON.parse(texto));
           } catch (error) {
             reject(error);
           }
         });
       }
     );
-    req.on('timeout', () => req.destroy(new Error('el broker de Remand no respondió en 30 s')));
+    req.on('timeout', () => req.destroy(new Error('el broker de Remand no respondió en tiempo')));
     req.on('error', reject);
     req.end(cuerpo);
   });
@@ -82,7 +81,9 @@ export async function ejecutarHookViaBroker(comando: 'pre' | 'post', args: strin
   const base = process.env.REMAND_BROKER_URL!.replace(/\/$/, '');
   const payload = await leerStdin();
   try {
-    return await pedir(`${base}/${comando}`, JSON.stringify({ args, payload }), process.env);
+    const r = (await pedirJson(`${base}/${comando}`, JSON.stringify({ args, payload }), process.env)) as Partial<SalidaHook>;
+    if (typeof r.code !== 'number' || typeof r.stdout !== 'string' || typeof r.stderr !== 'string') throw new Error('respuesta de broker incompleta');
+    return { code: r.code, stdout: r.stdout, stderr: r.stderr };
   } catch (error) {
     return {
       code: 2,
@@ -90,4 +91,17 @@ export async function ejecutarHookViaBroker(comando: 'pre' | 'post', args: strin
       stderr: `remand hook: no se pudo consultar al proceso de Remand fuera del sandbox (${error instanceof Error ? error.message : String(error)}); acción bloqueada por seguridad.\n`,
     };
   }
+}
+
+/**
+ * Resuelve una referencia `remand://NOMBRE` desde dentro del sandbox. El broker del
+ * host vuelve a evaluar el comando exacto `remand run -- ...`; si no está permitido,
+ * no entrega el valor.
+ */
+export async function consultarValorBoveda(nombre: string, args: string[], cwd: string): Promise<string> {
+  if (!brokerDisponible()) throw new Error('no hay broker de Remand (REMAND_BROKER_URL/TOKEN)');
+  const base = process.env.REMAND_BROKER_URL!.replace(/\/$/, '');
+  const r = (await pedirJson(`${base}/vault`, JSON.stringify({ nombre, args, cwd }), process.env)) as { ok?: boolean; valor?: unknown; error?: string };
+  if (!r.ok || typeof r.valor !== 'string') throw new Error(r.error ?? 'el broker no pudo resolver la referencia');
+  return r.valor;
 }

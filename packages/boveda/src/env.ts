@@ -129,8 +129,7 @@ export interface Inyeccion {
  * resto lo carga la app, como siempre). Una variable que ya trae un valor real
  * en el entorno gana sobre la referencia del `.env` (mismo criterio que dotenv).
  */
-export function resolverEntorno(base: NodeJS.ProcessEnv, archivosEnv: string[], almacen: Almacen | (() => Almacen)): Inyeccion {
-  const env: NodeJS.ProcessEnv = { ...base };
+export function referenciasEntorno(base: NodeJS.ProcessEnv, archivosEnv: string[]): Map<string, string> {
   const pedidas = new Map<string, string>();
   for (const [k, v] of Object.entries(base)) {
     const n = v !== undefined ? reglas.referenciaDe(v) : null;
@@ -151,6 +150,12 @@ export function resolverEntorno(base: NodeJS.ProcessEnv, archivosEnv: string[], 
       pedidas.set(e.clave, n);
     }
   }
+  return pedidas;
+}
+
+export function resolverEntorno(base: NodeJS.ProcessEnv, archivosEnv: string[], almacen: Almacen | (() => Almacen)): Inyeccion {
+  const env: NodeJS.ProcessEnv = { ...base };
+  const pedidas = referenciasEntorno(base, archivosEnv);
   const inyectadas = new Map<string, string>();
   const faltan = new Map<string, string>();
   const secretos: Array<{ nombre: string; valor: string }> = [];

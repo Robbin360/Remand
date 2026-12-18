@@ -66,6 +66,8 @@ se instala desde el repositorio con `npm run empaquetar`.
   también Windows Credential Manager tras una prueba real de ida y vuelta.
 - Pruebas reales de macOS Keychain, libsecret y Windows Credential Manager; prueba de que
   dentro del sandbox no se pueden leer ni por la herramienta del llavero ni por sus carpetas.
+- `remand run` dentro del sandbox para comandos exactos permitidos: el broker del host
+  vuelve a juzgar el comando y entrega sólo las referencias de los `.env` que leerá.
 
 ### Capa 4: git y el remoto
 

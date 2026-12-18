@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
@@ -46,7 +47,7 @@ import {
   verifyAuditFile,
   withFinalEffects,
 } from '@remand/hook-claude/audit';
-import { ejecutarHookViaBroker } from '@remand/hook-claude/broker-client';
+import { brokerDisponible, consultarValorBoveda, ejecutarHookViaBroker } from '@remand/hook-claude/broker-client';
 import { hookEnvironment, sleepSync } from '@remand/hook-claude/env';
 import { buildEnvelope, payloadCwd, readPayload, type HookPayload } from '@remand/hook-claude/io';
 import { installHook, uninstallHook } from '@remand/hook-claude/install';
@@ -126,7 +127,48 @@ async function main(): Promise<void> {
     }
     case 'run': {
       const { cliRun } = await import('@remand/boveda/cli');
-      process.exit(await cliRun(args.slice(1)));
+      const resolverBroker = brokerDisponible()
+        ? (nombre: string, runArgs: string[], cwd: string) => consultarValorBoveda(nombre, runArgs, cwd)
+        : undefined;
+      process.exit(await cliRun(args.slice(1), undefined, { resolverBroker }));
+    }
+    case 'sandbox-env-wrapper': {
+      // Sólo Windows nativo: srt-win no reenvía el entorno del proceso que lanza el
+      // sandbox. Este envoltorio lee el archivo del temporal de la sesión y aplica ese
+      // entorno al comando real. No hay shell ni comandos arbitrarios desde afuera.
+      const { spawn } = await import('node:child_process');
+      const archivo = args[1];
+      const corte = args.indexOf('--', 2);
+      const comando = args.slice(corte + 1);
+      if (!archivo || corte < 0 || comando.length === 0) {
+        writeStderr('remand sandbox: envoltorio de entorno mal formado\n');
+        process.exit(2);
+      }
+      let entorno: Record<string, string>;
+      try {
+        entorno = JSON.parse(fs.readFileSync(archivo, 'utf8')) as Record<string, string>;
+      } catch (error) {
+        writeStderr(`remand sandbox: no se pudo leer el entorno: ${message(error)}\n`);
+        process.exit(2);
+      }
+      const hijo = spawn(comando[0]!, comando.slice(1), {
+        cwd: process.cwd(),
+        env: { ...process.env, ...entorno },
+        stdio: 'inherit',
+        windowsHide: true,
+      });
+      const reenviar = (senal: NodeJS.Signals) => () => { if (!hijo.killed) hijo.kill(senal); };
+      const manejadores = (['SIGINT', 'SIGTERM', 'SIGHUP'] as NodeJS.Signals[]).map((s) => [s, reenviar(s)] as const);
+      for (const [s, f] of manejadores) process.on(s, f);
+      hijo.on('error', (error) => {
+        writeStderr(`remand sandbox: no se pudo lanzar el comando: ${message(error)}\n`);
+        process.exit(127);
+      });
+      hijo.on('exit', (code, signal) => {
+        for (const [s, f] of manejadores) process.off(s, f);
+        process.exit(signal ? 128 + (os.constants.signals[signal] ?? 1) : code ?? 1);
+      });
+      return;
     }
     case 'sandbox': {
       // import dinámico: `remand pre` no carga sandbox-runtime y su latencia no cambia

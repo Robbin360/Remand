@@ -458,9 +458,14 @@ test('política: la bóveda (carpeta y llave aparte) no se lee ni se escribe; ~/
   assert.ok(f.allowRead.includes(path.join(r, 'policies.json')));
   assert.ok(!f.allowRead.some((x) => x === path.join(r, 'boveda') || x.startsWith(path.join(r, 'boveda') + path.sep)));
   const otra = path.join(e.base, 'llave-aparte');
+  fs.writeFileSync(otra, 'LLAVE');
   const p2 = politica(e, { entorno: { PATH: '/usr/bin', HOME: e.home, REMAND_BOVEDA_DIR: path.join(e.base, 'mi-boveda'), REMAND_BOVEDA_LLAVE: otra } });
   assert.ok(p2.srt.filesystem.denyRead.includes(path.join(e.base, 'mi-boveda')));
   assert.ok(p2.srt.filesystem.denyRead.includes(otra));
+  // Una llave inexistente no se pide a srt: en Windows crearía una tapa de archivo.
+  const ausente = path.join(e.base, 'llave-inexistente');
+  const p3 = politica(e, { entorno: { PATH: '/usr/bin', HOME: e.home, REMAND_BOVEDA_DIR: path.join(e.base, 'boveda-2'), REMAND_BOVEDA_LLAVE: ausente } });
+  assert.ok(!p3.srt.filesystem.denyRead.includes(ausente));
 });
 
 test('política: hooks de Cursor y Codex en el proyecto no se escriben', () => {
