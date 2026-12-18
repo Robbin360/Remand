@@ -65,10 +65,11 @@ Por eso hay cinco, de la más cercana al agente a la más lejana:
 
 Cómo está armado por dentro: [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 
-Qué tan probado está cada adaptador de la capa 1: Claude Code y OpenCode, con agentes
-reales de punta a punta; Codex CLI y el Terminal UI de Cursor/Grok, con turnos reales del
-binario contra un modelo local determinista (sin cuenta ni modelo de pago). La suite
-también corre esos E2E en CI en Linux y Windows.
+Qué tan probado está cada adaptador de la capa 1: Claude Code y OpenCode, con el arnés
+de aceptación (payloads reales de su hook API, corpus de evasión y rutas fail-closed);
+Codex CLI y el Terminal UI de Cursor/Grok, con turnos reales del binario contra un
+modelo local determinista (sin cuenta ni modelo de pago). Los E2E con agentes reales
+corren en CI en Linux y Windows.
 
 > **Deshacer dentro del sandbox.** El hook de `remand sandbox` es un cliente de un proceso
 > de Remand que corre fuera: la decisión, la auditoría y los respaldos se producen en el
@@ -137,9 +138,10 @@ daños y ningún rodeo encontrado. El hook tarda unos 75 ms por acción en disco
   siguen protegiendo; el E2E de Linux exige el DENY registrado y declara la no
   aplicación (tests/e2e/cursor-real.test.mjs).
 - **Dónde está probado.** La suite (unitarias, integración, banco de pruebas y arnés del
-  hook) corre en CI en Linux, macOS y Windows. Claude Code y OpenCode tienen E2E real en
-  Linux; Codex CLI y Cursor/Grok tienen E2E real en Linux y Windows con un modelo local
-  determinista. El sandbox se prueba en Linux, macOS y WSL2 (Ubuntu 24.04, 18/18), y el
+  hook) corre en CI en Linux, macOS y Windows. Claude Code y OpenCode están cubiertos por
+  el arnés del hook con payloads reales de sus API; Codex CLI y Cursor/Grok tienen E2E
+  real en Linux y Windows con un modelo local determinista. El sandbox se prueba en
+  Linux, macOS y WSL2 (Ubuntu 24.04, 18/18), y el
   backend nativo de Windows tiene pruebas propias en CI. macOS Keychain, libsecret y
   Windows Credential Manager tienen pruebas reales (en CI o en esta máquina), no sólo
   simuladas.

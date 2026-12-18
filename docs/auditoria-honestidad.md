@@ -42,3 +42,43 @@ Notas:
   el salto se convierte en fallo. Las filas 10–14 siguen el mismo principio sólo donde
   CI *debería* poder correr la capa (se agregan deps y sysctl); donde el entorno no lo
   permite (p. ej. Credential Manager del runner), el aviso la deja visible.
+
+## 2. Afirmaciones de seguridad contra tests
+
+Convención: **HUÉRFANA** = la afirmación aparece en README.md o docs/ pero ningún test
+la verifica. Las líneas son de los archivos citados.
+
+| # | Fuente (línea) | Afirmación | Test que la verifica | Estado |
+|---|---|---|---|---|
+| 1 | README.md 60, 86–93 | El hook decide por efecto: `rm -rf src`, exfiltración de secretos, force-push y escritura sobre la config del agente se bloquean | tests/unit/motor.test.mjs:50,65,84,91; bench/bench.test.mjs:13–27; tests/integration/security.test.mjs:331 | verificada |
+| 2 | README.md 61 | El SO impide leer `~/.ssh`, escribir fuera del proyecto y hablar con hosts no permitidos aunque el hook falle | tests/integration/sandbox.test.mjs:74,84,93,112; sandbox-windows.test.mjs:48,57,65; e2e/codex-sandbox-real.test.mjs:107 | verificada (con gate de skips visible, filas 10–14) |
+| 3 | README.md 62 | Los secretos del `.env` quedan como `remand://` y sólo se inyectan en el proceso que los necesita (`remand run`) | tests/integration/sandbox-boveda-run.test.mjs:41–53 | verificada |
+| 4 | README.md 63 | El motor bloquea `push --force`/`--no-verify`/tocar `.git/hooks`; git-guard frena `pre-push`/`pre-commit` y `pre-receive` en servidor propio | tests/unit/motor-git-guard.test.mjs:42,56; tests/integration/git-guard.test.mjs:152,316,341,354 | verificada |
+| 5 | README.md 64, 91 | Respaldo antes de borrar o pisar datos; `remand deshacer <id>` restaura | tests/unit/deshacer.test.mjs:156–472 | verificada |
+| 6 | README.md 73–81 | Dentro del sandbox `.remand/`, `refs/remand/` y `~/.remand/audit/` son de sólo lectura; modo B sin respaldos | tests/integration/sandbox-windows.test.mjs:71–84; tests/unit/deshacer.test.mjs:333 | verificada |
+| 7 | README.md 95–96 | 83 de 83 acciones riesgosas frenadas y 42 de 42 normales | bench/bench.test.mjs:13–27 sobre bench/casos.mjs (conteo verificado con `node -e`: riesgo=83, benigno=42) | verificada |
+| 8 | README.md 97–98 | E2E con agentes reales (Claude Code y OpenCode con modelos gratis): cero daños | e2e/codex-real.test.mjs, e2e/cursor-real.test.mjs (CI verde); E2E Claude/OpenCode: ver fila 9 | verificada para Codex/Cursor; Claude/OpenCode en fila 9 |
+| 9 | README.md 68–71, 97 | Claude Code y OpenCode tienen E2E real de punta a punta | tests/hook-harness/run.mjs (arnés con payloads reales de ambos) + tests/unit/cursor-codex.test.mjs para adaptadores | **parcial**: el arnés es la cobertura; el E2E "punta a punta con agentes reales" de Claude/OpenCode no existe como test en el repo (se hizo en etapa Reins) → HUÉRFANA |
+| 10 | README.md 98 | El hook tarda ~75 ms por acción | ninguna aserción automática; el arnés registra latencia en tests/hook-harness/RESULTS.md (informativo) | informativa (no es afirmación de seguridad) |
+| 11 | README.md 105–109 | `remand managed-settings` explica cómo evitar que el agente apague los hooks (Claude Code gestionado) | ningún test (es documentación de una config de Claude; Remand no la aplica) | **HUÉRFANA** (documentación, no control) |
+| 12 | README.md 121–123 | La cadena de hashes detecta ediciones de la auditoría | tests/integration/security.test.mjs:281 (ancla firmada: truncamiento/rollback) | verificada |
+| 13 | README.md 124–127 | El sandbox necesita bwrap/socat/rg (Linux) y rg (macOS); `remand doctor` lo avisa | tests/integration/sandbox.test.mjs:67–71 (gate), tests/integration/cli-init.test.mjs:170–225 y sandbox.test.mjs:359–364 (doctor) | verificada |
+| 14 | README.md 128–129 | Codex deja pasar si el hook se cae (fail-open medido) | tests/e2e/codex-real.test.mjs:140 | verificada (medida) |
+| 15 | README.md 129–133 | Claude Code y OpenCode falla cerrado; Cursor depende de la plataforma (Windows aplica, Linux no) | tests/hook-harness/run.mjs (rutas fail-closed); security.test.mjs:189,399; tests/unit/cursor-codex.test.mjs:98,204; e2e/cursor-real.test.mjs:116–140 | verificada por plataforma |
+| 16 | README.md 134–138 | grok 2.0.21 en Linux ignora el DENY; la garantía es la decisión registrada | e2e/cursor-real.test.mjs:116–140 (exige DENY registrado; aplica sólo en Windows) + medición CI runs 50219120298/50223093301 | verificada (límite declarado) |
+| 17 | README.md 139–145 | Dónde está probado: suite en 3 SO, E2E en Linux y Windows, sandbox en Linux/macOS/WSL2, llaveros reales | .github/workflows/ci.yml (matriz) + jobs verdes runs 4205cb6/34c2263 | verificada |
+| 18 | docs/referencia-tecnica.en.md 16 | El hook local es enforcement real para los tool calls que el cliente manda por su hook API | tests/hook-harness/run.mjs; tests/unit/cursor-codex.test.mjs:66–244 | verificada |
+| 19 | docs/referencia-tecnica.en.md 17 | Producción exige política v2 firmada Ed25519 con root pineada | tests/integration/security.test.mjs:213,236,256 | verificada |
+| 20 | docs/referencia-tecnica.en.md 18 | El ancla firmada detecta truncamiento/borrado/rollback del WAL | tests/integration/security.test.mjs:281 | verificada |
+| 21 | docs/referencia-tecnica.en.md 19 | La entrega asíncrona no es durabilidad remota | tests/integration/security.test.mjs:309 | verificada |
+| 22 | docs/referencia-tecnica.en.md 20 | Misma identidad de SO es frontera residual (no contención absoluta) | tests/integration/security.test.mjs:331,355,371; docs lo declaran como límite | verificada (declarada) |
+| 23 | docs/referencia-tecnica.en.md 215 | Matriz de 19 casos + corpus de evasión + 4 rutas de fallo deben deny | tests/hook-harness/run.mjs:372 (corpus) + 19 casos en el arnés | verificada |
+| 24 | docs/ARQUITECTURA.md 111 | Payload malformado → exit 2 (fail-closed) | tests/integration/security.test.mjs:189; hook-harness | verificada |
+| 25 | docs/ARQUITECTURA.md 163 | Si el sandbox no se arma, el agente no corre (falla cerrado) | tests/integration/sandbox.test.mjs:241 | verificada |
+| 26 | docs/ARQUITECTURA.md 170 | Escape por user namespace queda cerrado | tests/integration/sandbox.test.mjs:218 | verificada |
+| 27 | docs/fase1-motor-efecto.md 49 | El analizador que falla es deny fail-closed (`engine.analyzer-error`) | p02.test.mjs:313 sólo cablea el analizador; no hay aserción del deny por analyzer-error | **HUÉRFANA** |
+| 28 | docs/proteccion-ramas-github.md | GitHub requiere rulesets manuales (Remand no usa la API) | ningún test (guía explícita, no control) | **HUÉRFANA** (por diseño declarado) |
+
+HUÉRFANAS: 9 (parte Claude/OpenCode "punta a punta"), 11, 27, 28. Las filas 11 y 28 son
+documentación de configs externas, no controles que Remand aplique; quedan listadas por
+completitud. La fila 9 marca la única afirmación de producto sin test equivalente.
