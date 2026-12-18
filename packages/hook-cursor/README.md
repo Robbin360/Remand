@@ -105,8 +105,10 @@ config de la app (`.../Cursor/User/settings.json`, donde está el interruptor de
   binario real (`grok 2.0.21`) mediante un proveedor OpenAI-compatible local: carga los
   eventos shell/MCP/preToolUse; `beforeReadFile` todavía no lo ejecuta ese Terminal UI.
   Requiere `[features] cursor_hook_entries = true` en `~/.grok/config.toml`. Un
-  crash/timeout es fail-open salvo `failClosed: true` (lo ponemos) y la E2E comprueba que
-  bloquea con el hook roto.
+  crash/timeout es fail-open salvo `failClosed: true` (lo ponemos): en Windows la E2E
+  comprueba que bloquea con el hook roto. En Linux grok 2.0.21 no garantiza la
+  aplicación del deny (medido en CI: el WAL registra el DENY y el TUI ejecuta la
+  acción; con el hook roto, falla abierto) — ver límites del README raíz.
 - **Doble evaluación con Claude Code:** si además tienes Remand instalado para Claude Code
   en `.claude/settings.json`, Cursor también corre ese hook ("Third-Party Imports",
   activado por defecto). Es inofensivo (gana el deny), pero duplica auditoría y latencia.
@@ -115,4 +117,6 @@ config de la app (`.../Cursor/User/settings.json`, donde está el interruptor de
 - Es análisis estático, como el hook de Claude: no es un sandbox.
 - Los tests unitarios usan los payloads de la doc (`tests/fixtures/cursor/`); la E2E
   `tests/e2e/cursor-real.test.mjs` usa el binario real de Cursor/Grok y un modelo local
-  determinista (acción permitida, force-push bloqueado y `failClosed`).
+  determinista (acción permitida, DENY del force-push registrado en el WAL, y
+  `failClosed` aplicado en Windows; en Linux la E2E exige el DENY registrado y declara
+  la no aplicación del cliente).

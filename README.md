@@ -126,8 +126,11 @@ daños y ningún rodeo encontrado. El hook tarda unos 75 ms por acción en disco
   Windows nativo además necesita una instalación única por máquina con UAC
   (`remand sandbox instalar`) y sigue marcado como experimental por sandbox-runtime.
 - **Codex deja pasar si el hook se cae.** Un crash o timeout del hook en Codex no frena
-  la acción (límite medido de Codex); en Cursor, Claude Code y OpenCode falla cerrado.
-  Con `remand sandbox -- codex` esa brecha queda contenida por el sistema operativo.
+  la acción (límite medido de Codex); Claude Code y OpenCode falla cerrado. Cursor
+  depende de la plataforma: el Terminal UI de Windows aplica el deny y bloquea incluso
+  con el hook roto (E2E); el de Linux (grok 2.0.21) no lo aplica (medido, límite
+  siguiente). Con `remand sandbox -- codex` la brecha de Codex queda contenida por el
+  sistema operativo.
 - **grok 2.0.21 en Linux ignora el DENY del hook y ejecuta la acción; el WAL lo registra.
   La garantía en esa combinación es la decisión registrada, no la aplicación.** El
   Terminal UI de Windows sí lo aplica (E2E). Fuera del TUI, el sandbox y git-guard
