@@ -245,6 +245,13 @@ export function generarPolitica(e: EntradaPolitica): PoliticaSandbox {
     ...expandirLecturas(expandirLecturas(unicos(leer), negadosFinos), escribir),
     ...escribir.filter((r) => noLeer.some((n) => dentroDe(r, n))),
   ]);
+  // Windows: el proyecto es el espacio de trabajo del agente. La allowWrite ya le da
+  // lectura, pero PowerShell dentro del sandbox ha rechazado el cwd apoyándose sólo en
+  // eso; la lectura explícita (con lo negado aparte, igual que el resto) lo evita. En
+  // Linux/macOS el bind rw ya expone el proyecto y no hace falta.
+  if ((e.plataforma ?? process.platform) === 'win32') {
+    lecturas.push(...expandirLecturas([proyecto], negadosFinos));
+  }
 
   // ---- red
   const hosts = unicos([

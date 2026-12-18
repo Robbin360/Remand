@@ -350,6 +350,10 @@ export async function correrSandbox(args: string[]): Promise<number> {
   try {
     const politica = armar(op, tmpSesion, modo === 'ejecutar' ? preparadas : undefined, broker);
     for (const a of politica.avisos) process.stderr.write(`remand sandbox: aviso: ${a}\n`);
+    // Diagnóstico de CI: la allowlist y los hosts exactos de la sesión, sin valores.
+    if (process.env.REMAND_SANDBOX_DEBUG) {
+      process.stderr.write(`remand sandbox: debug hosts=${JSON.stringify(politica.resumen.hosts)}\n`);
+    }
 
     if (modo === 'mostrar') {
       process.stdout.write(`${JSON.stringify({ resumen: politica.resumen, entornoQuitado: politica.entornoQuitado, srt: politica.srt }, null, 2)}\n`);

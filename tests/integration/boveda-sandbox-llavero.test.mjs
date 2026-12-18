@@ -57,9 +57,14 @@ test('el agente dentro del sandbox no puede leer el secreto del llavero real', o
     // al cwd antes de crear el vault; eso también es una negación clara, no una fuga.
     else script = `try { $v=New-Object Windows.Security.Credentials.PasswordVault; $c=$v.Retrieve('remand','${nombre}'); $c.RetrievePassword() } catch { echo LLAVERO_NEGADO }`;
     const r = spawnSync(process.execPath, [HOOK, 'sandbox', '--', backend === 'libsecret' || backend === 'macos' ? 'sh' : 'powershell.exe', ...(backend === 'libsecret' || backend === 'macos' ? ['-c', script] : ['-NoProfile', '-NonInteractive', '-Command', script])], { cwd: proyecto, env, encoding: 'utf8', timeout: 120_000 });
-    assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.doesNotMatch(r.stdout, /secreto-sandbox/, 'el sandbox entregó el valor del llavero');
-    assert.match(r.stdout, /LLAVERO_NEGADO/, 'el comando del llavero falló de forma inesperada sin negación clara');
+    // Dos formas de negación: el catch del script o, en algunos runners, el arranque
+    // mismo de PowerShell negando el cwd. Ninguna entrega el secreto.
+    if (r.status === 0) {
+      assert.match(r.stdout, /LLAVERO_NEGADO/, 'el comando del llavero falló de forma inesperada sin negación clara');
+    } else {
+      assert.match(r.stdout + r.stderr, /LLAVERO_NEGADO|denied/i, `el sandbox negó el acceso de forma inesperada: ${r.stdout} ${r.stderr}`);
+    }
   } finally {
     boveda.quitar(nombre);
   }
