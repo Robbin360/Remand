@@ -17,6 +17,10 @@ jobs:
     name: ${{ matrix.os }} · node ${{ matrix.node }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    # Temporal (auditoría de honestidad): el paso "Publicar log de fallo" necesita
+    # escribir una rama desechable; el workflow-level es contents: read.
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
