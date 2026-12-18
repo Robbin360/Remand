@@ -47,6 +47,33 @@ jobs:
       - name: Tests
         run: npm test
 
+      # npm test no incluye tests/e2e (necesita binarios reales). Publicar sin que
+      # los E2E hayan corrido no es una opción: se instalan los agentes y se corren
+      # antes de armar el tarball. Si el runner no puede lanzar bwrap, codex-sandbox-real
+      # se salta con aviso visible en el resumen (tests/helpers/aviso-ci.mjs).
+      - name: Install real agents (E2E)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ripgrep socat bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          npm install -g @openai/codex@0.178.0
+          curl -fsSL https://x.ai/cli/unified/install.sh | bash
+          export PATH="$PATH:$HOME/.grok/bin"
+          echo "$HOME/.grok/bin" >> "$GITHUB_PATH"
+          codex --version
+          grok version
+          echo "CODEX_BIN=$(npm root -g)/@openai/codex/bin/codex.js" >> "$GITHUB_ENV"
+          echo "GROK_BIN=$(command -v grok)" >> "$GITHUB_ENV"
+
+      - name: Real-agent E2E
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test tests/e2e/codex-real.test.mjs tests/e2e/cursor-real.test.mjs
+          node --test tests/e2e/codex-sandbox-real.test.mjs
+
       # npm >= 11.5.1 para trusted publishing; --provenance ya existe antes.
       - name: Update npm
         run: npm install -g npm@latest
