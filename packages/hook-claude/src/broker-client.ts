@@ -61,7 +61,11 @@ function pedirJson(url: string, cuerpo: string, env: NodeJS.ProcessEnv, timeoutM
         res.on('data', (c) => { texto += c; });
         res.on('end', () => {
           try {
-            if (res.statusCode !== 200) throw new Error(`broker respondió HTTP ${res.statusCode}: ${texto.slice(0, 200)}`);
+            if (res.statusCode !== 200) {
+              // Diagnóstico: destino real y proxy por el que se pidió; el cuerpo del 403
+              // no dice a qué host:puerto se refería la negativa.
+              throw new Error(`broker respondió HTTP ${res.statusCode}: ${texto.slice(0, 200)} (destino ${destino.href}, proxy ${proxyTexto}, host header ${headers.host})`);
+            }
             resolve(JSON.parse(texto));
           } catch (error) {
             reject(error);
