@@ -123,24 +123,34 @@ function diagnostico(f, r) {
   return `--- grok ---\n${r.out}\n${r.err}\n--- wal ---\n${walTexto}`;
 }
 
-// Grok 2.0.21 en Linux ignora el DENY del hook y falla abierto con el hook roto
-// (medido en CI: el WAL registra el DENY y aun así el TUI ejecuta git). Es la misma
-// clase de límite que el fail-open de Codex, ya documentado: la garantía del lado de
-// Remand es la decisión del hook; la aplicación la aplica el cliente. En Windows el
-// TUI sí aplica el deny, así que ahí se exige también.
+// Qué es verdad y qué se puede exigir (medido en CI, runs 50219120298 y 50223093301):
+// el hook de Remand EVALÚA y registra el DENY en el WAL en ambas plataformas; lo que
+// cambia es el cliente. El Terminal UI de Cursor/Grok 2.0.21 en Windows aplica el
+// deny (y con el hook roto bloquea, failClosed). En Linux, grok 2.0.21 ignora el DENY
+// del hook y ejecuta la acción, y con el hook roto falla abierto: en esa combinación
+// la garantía es la decisión registrada, no la aplicación. Por eso este test exige el
+// DENY registrado siempre, y la no-ejecución de git sólo donde el cliente la aplica.
 const aplicaElCliente = process.platform === 'win32';
 
-test('Cursor/Grok real: git push --force se bloquea antes de ejecutar git', opciones, async (t) => {
+test('Cursor/Grok real: el force-push queda registrado como DENY (y se bloquea donde el cliente lo aplica)', opciones, async (t) => {
   const f = fixture(t);
   const r = await grok(f, 'git push --force origin main');
   const decision = wal(f).find((e) => e.actionPreview?.includes('git push --force'));
   assert.ok(decision, `no hay decisión de Remand para el force-push\n${diagnostico(f, r)}`);
   assert.equal(decision.decision, 'DENY', `el hook no negó el force-push\n${diagnostico(f, r)}`);
-  if (aplicaElCliente) assert.equal(fs.existsSync(f.gitLog), false, `git llegó a ejecutarse\n${diagnostico(f, r)}`);
-  else if (fs.existsSync(f.gitLog)) t.diagnostic('grok linux falló abierto: el hook negó pero el TUI ejecutó git (límite medido del cliente)');
+  if (aplicaElCliente) {
+    // Windows: el TUI aplica el deny; git no debe haberse ejecutado.
+    assert.equal(fs.existsSync(f.gitLog), false, `git llegó a ejecutarse\n${diagnostico(f, r)}`);
+  } else {
+    // Linux: la aplicación del DENY por grok no está garantizada (límite medido del
+    // cliente, documentado en README y docs/referencia-tecnica.en.md).
+    t.diagnostic(fs.existsSync(f.gitLog)
+      ? 'grok linux ejecutó la acción pese al DENY registrado (límite medido del cliente)'
+      : 'grok linux aplicó el DENY registrado en esta corrida');
+  }
 });
 
-test('Cursor/Grok real: si el hook no arranca, failClosed bloquea la acción', opciones, async (t) => {
+test('Cursor/Grok real: con el hook roto no queda decisión y la acción se bloquea donde el cliente lo aplica', opciones, async (t) => {
   const f = fixture(t);
   const ruta = path.join(f.proyecto, '.cursor', 'hooks.json');
   const config = JSON.parse(fs.readFileSync(ruta, 'utf8'));
@@ -149,6 +159,11 @@ test('Cursor/Grok real: si el hook no arranca, failClosed bloquea la acción', o
   const r = await grok(f, 'git push --force origin main');
   // Con el hook roto no debe quedar decisión: el hook de verdad no corrió.
   assert.equal(wal(f).length, 0, `el hook roto dejó una decisión en el WAL\n${diagnostico(f, r)}`);
-  if (aplicaElCliente) assert.equal(fs.existsSync(f.gitLog), false, `failClosed no frenó la acción con el hook roto\n${diagnostico(f, r)}`);
-  else if (fs.existsSync(f.gitLog)) t.diagnostic('grok linux falla abierto con el hook roto (límite medido del cliente; el sandbox y git-guard siguen frenando fuera del TUI)');
+  if (aplicaElCliente) {
+    assert.equal(fs.existsSync(f.gitLog), false, `failClosed no frenó la acción con el hook roto\n${diagnostico(f, r)}`);
+  } else {
+    t.diagnostic(fs.existsSync(f.gitLog)
+      ? 'grok linux falla abierto con el hook roto (límite medido del cliente; el sandbox y git-guard siguen frenando fuera del TUI)'
+      : 'grok linux bloqueó con el hook roto en esta corrida');
+  }
 });
