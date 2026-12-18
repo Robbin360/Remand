@@ -1,0 +1,41 @@
+### windows-latest node 22 e21c32dce3f6dbfc66acd779b1a275ed79cf8585
+# Node.js v22.24.0
+# Subtest: tests\\integration\\boveda-llavero-real.test.mjs
+not ok 2 - tests\\integration\\boveda-llavero-real.test.mjs
+  ---
+  duration_ms: 71.9542
+  type: 'test'
+  location: 'D:\\a\\Remand-mcp\\Remand-mcp\\tests\\integration\\boveda-llavero-real.test.mjs:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 1
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# ⚠️ TEST SKIPPED IN CI: sandbox no disponible: sandbox NO disponible (win32/x64): - Sandbox dependencies not available: Sandbox user is not provisioned (user=false, cred=false). Windows sandbox needs a one-time install (one UAC prompt): npx @anthropic-ai/sandbox-runtime windows-install — or call installWindowsSandbox(), or run `srt-win.exe install` directly. No logout is needed: the WFP filter keys on the dedicated `srt-sandbox` user's SID, so your network is unaffected. - Windows nativo necesita una instalación única por máquina: remand sandbox instalar (pide UAC). WSL2 también funciona.
+# Subtest: el agente dentro del sandbox no puede leer el secreto del llavero real
+ok 127 - el agente dentro del sandbox no puede leer el secreto del llavero real # SKIP sandbox no disponible: sandbox NO disponible (win32/x64): - Sandbox dependencies not available: Sandbox user is not provisioned (user=false, cred=false). Windows sandbox needs a one-time install (one UAC prompt): npx @anthropic-ai/sandbox-runtime windows-install — or call installWindowsSandbox(), or run `srt-win.exe install` directly. No logout is needed: the WFP filter keys on the dedicated `srt-sandbox` user's SID, so your network is unaffected. - Windows nativo necesita una instalación única por máquina: remand sandbox instalar (pide UAC). WSL2 también funciona.
+  ---
+  duration_ms: 1.145
+  type: 'test'
+  ...
+# Subtest: las carpetas de llaveros del sistema tampoco se leen dentro del sandbox
+ok 128 - las carpetas de llaveros del sistema tampoco se leen dentro del sandbox # SKIP sandbox no disponible: sandbox NO disponible (win32/x64): - Sandbox dependencies not available: Sandbox user is not provisioned (user=false, cred=false). Windows sandbox needs a one-time install (one UAC prompt): npx @anthropic-ai/sandbox-runtime windows-install — or call installWindowsSandbox(), or run `srt-win.exe install` directly. No logout is needed: the WFP filter keys on the dedicated `srt-sandbox` user's SID, so your network is unaffected. - Windows nativo necesita una instalación única por máquina: remand sandbox instalar (pide UAC). WSL2 también funciona.
+  ---
+  duration_ms: 0.1564
+  type: 'test'
+  ...
+# Subtest: --version dice remand <versión de package.json> y todos los paquetes están en esa versión
+ok 129 - --version dice remand <versión de package.json> y todos los paquetes están en esa versión
+  ---
+  duration_ms: 144.142
+  type: 'test'
+  ...
+# Subtest: init instala Claude Code, política y git-guard; la segunda vez no cambia nada
+### resumen
+# tests 409
+# pass 376
+# fail 1
+# skipped 32
+### vault
+(sin vault.log)
