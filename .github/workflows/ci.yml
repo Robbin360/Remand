@@ -152,15 +152,20 @@ jobs:
             npm install -g @openai/codex@0.178.0
             echo "--- codex install exit=$? ---"
             if [ "$RUNNER_OS" = "Linux" ]; then
+              # rg y socat los exige el sandbox de Linux (codex-sandbox-real).
+              sudo apt-get update -qq
+              sudo apt-get install -y -qq ripgrep socat bubblewrap
               curl -fsSL https://x.ai/cli/unified/install.sh | bash
               echo "--- grok install exit=$? ---"
               echo "$HOME/.grok/bin" >> "$GITHUB_PATH"
             else
               powershell -NoProfile -ExecutionPolicy ByPass -c "irm https://x.ai/cli/unified/install.ps1 | iex"
               echo "--- grok install exit=$? ---"
-              # El instalador no actualiza el PATH de este shell: añadirlo a mano para
-              # que `grok version` y Get-Command funcionen en el mismo paso.
-              export PATH="$PATH:$USERPROFILE/.grok/bin"
+              # El instalador no actualiza el PATH de este shell: añadirlo a mano.
+              # $HOME/.grok/bin es la forma que entiende git-bash; la de $USERPROFILE
+              # (barra invertida) es la que entiende el powershell de Get-Command.
+              export PATH="$PATH:$HOME/.grok/bin:$USERPROFILE/.grok/bin"
+              echo "$HOME/.grok/bin" >> "$GITHUB_PATH"
               echo "$USERPROFILE/.grok/bin" >> "$GITHUB_PATH"
             fi
             codex --version
