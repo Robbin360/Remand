@@ -58,17 +58,16 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          node packages/cli/build/bin/reins-hook.js sandbox verificar 2>&1 | tee remand-verificar.log
-          exit "${PIPESTATUS[0]}"
-
-      - name: Upload Windows sandbox diagnostic
-        if: matrix.os == 'windows-latest' && matrix.node == 22 && always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: remand-verificar-windows
-          path: remand-verificar.log
-          if-no-files-found: warn
-          retention-days: 7
+          salida="$(node packages/cli/build/bin/reins-hook.js sandbox verificar 2>&1)"
+          estado=$?
+          echo "$salida"
+          {
+            echo '### remand sandbox verificar (Windows)'
+            echo '```'
+            echo "$salida"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $estado
 
       - name: Test Windows native sandbox
         if: matrix.os == 'windows-latest' && matrix.node == 22
