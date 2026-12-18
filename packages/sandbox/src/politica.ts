@@ -180,7 +180,15 @@ export function generarPolitica(e: EntradaPolitica): PoliticaSandbox {
     leer.push(...escribir.filter((r) => dentroDe(r, home)));
     if (e.binarioAgente) {
       const bin = real(e.binarioAgente);
+      // El ejecutable que la persona lanzó necesita poder leerse. Si vive en $HOME se
+      // abre la raíz de su gestor (`.nvm`, `.local`, ...); si está fuera (Node de CI,
+      // Program Files), se abre sólo su carpeta exacta.
       if (dentroDe(bin, home)) leer.push(raizInstalacionBinario(bin, home));
+      else {
+        const dir = path.dirname(bin);
+        // Las rutas del sistema ya son legibles; pedir ACL sobre System32 falla.
+        if (!esRutaSistema(dir)) leer.push(dir);
+      }
     }
     for (const ruta of e.rutasInstalacion ?? []) {
       const r = real(ruta);
@@ -531,6 +539,18 @@ function resolverRuta(ruta: string, home: string, proyecto: string): string {
   if (ruta === '~') return home;
   if (ruta.startsWith('~/')) return path.join(home, ruta.slice(2));
   return path.resolve(proyecto, ruta);
+}
+
+function esRutaSistema(ruta: string): boolean {
+  const bases = [
+    process.env.SystemRoot,
+    process.env.WINDIR,
+    process.env.ProgramFiles,
+    process.env['ProgramFiles(x86)'],
+    process.env.CommonProgramFiles,
+    process.env.ProgramData,
+  ].filter((v): v is string => Boolean(v));
+  return bases.some((base) => dentroDe(ruta, base));
 }
 
 /** Para `~/.nvm/versions/node/v22/bin/claude` deja leer `~/.nvm`, no sólo `bin/`. */

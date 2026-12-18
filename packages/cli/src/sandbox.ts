@@ -136,7 +136,7 @@ function rutasInstalacion(): string[] {
 }
 
 function binarioDe(comando: string, entorno: NodeJS.ProcessEnv): string | undefined {
-  if (comando.includes('/')) return path.resolve(comando);
+  if (path.isAbsolute(comando) || comando.includes('/') || comando.includes('\\')) return path.resolve(comando);
   for (const dir of (entorno.PATH ?? '').split(path.delimiter)) {
     if (!dir) continue;
     const candidato = path.join(dir, comando);

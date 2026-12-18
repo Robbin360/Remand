@@ -474,6 +474,17 @@ test('política: hooks de Cursor y Codex en el proyecto no se escriben', () => {
   for (const f of ['.cursor/hooks.json', '.cursor/mcp.json', '.codex/hooks.json', '.codex/config.toml']) assert.ok(no.includes(path.join(e.proyecto, f)), f);
 });
 
+test('el binario lanzado fuera de $HOME se concede sólo su carpeta (Node de CI en Windows)', () => {
+  const e = escenario();
+  const dir = path.join(e.base, 'herramientas');
+  fs.mkdirSync(dir, { recursive: true });
+  const bin = path.join(dir, 'node.exe');
+  fs.writeFileSync(bin, 'x');
+  const p = politica(e, { binarioAgente: bin });
+  assert.ok(p.srt.filesystem.allowRead.includes(dir));
+  assert.ok(!p.srt.filesystem.allowRead.includes(e.base));
+});
+
 test('citarWindows usa comillas dobles y escapa las internas', () => {
   assert.equal(citarWindows(['node', 'C:/Program Files/remand.js', 'hook', 'codex']), 'node "C:/Program Files/remand.js" hook codex');
   assert.equal(citarWindows(['node', '-e', 'const a="x"; console.log(a)']), 'node -e "const a=\\"x\\"; console.log(a)"');
