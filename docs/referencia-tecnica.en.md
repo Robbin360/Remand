@@ -413,8 +413,6 @@ The local hook adds a pre-execution gate for Claude Code without a daemon or net
 - [ ] Self-serve tenant signup + web dashboard
 - [ ] SSO integration (Okta, Entra ID, Google Workspace)
 - [ ] Shadow MCP discovery and inventory
-- [ ] Automated EU AI Act compliance reports
-- [ ] SOC 2 evidence package generator
 - [ ] Slack/Teams approval workflows (in addition to Telegram and approver keys)
 
 ## License
