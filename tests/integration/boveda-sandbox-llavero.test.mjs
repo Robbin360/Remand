@@ -29,14 +29,32 @@ const env = { ...process.env, HOME: home, USERPROFILE: home, REINS_HOME: path.jo
 delete env.REINS_POLICY_PATH;
 delete env.REINS_AUDIT_PATH;
 const verificacion = spawnSync(process.execPath, [HOOK, 'sandbox', 'verificar'], { cwd: proyecto, env, encoding: 'utf8', timeout: 120_000 });
+// En algunas máquinas (sesiones de servicio del runner de CI) el Credential Manager
+// no responde ni afuera del sandbox. Si no puede guardar, no hay nada que probar:
+// se salta en vez de fallar por una limitación del almacén del sistema.
+const pruebaLlavero = (() => {
+  if (!backend || !llaveroDisponible) return false;
+  try {
+    const dir = path.join(raiz, 'prueba');
+    iniciarBoveda(backend, { dir, env: process.env });
+    const b = abrirBoveda({ dir, env: process.env });
+    b.guardar('REMAND_PRUEBA_LLAVERO', 'x');
+    b.quitar('REMAND_PRUEBA_LLAVERO');
+    return true;
+  } catch {
+    return false;
+  }
+})();
 const opciones = {
   skip: !backend
     ? 'plataforma sin llavero del sistema'
     : !llaveroDisponible
       ? `llavero real no disponible (${backend}/${programa})`
-      : verificacion.status === 0
-        ? false
-        : `sandbox no disponible: ${(verificacion.stdout + verificacion.stderr).trim().replace(/\s+/g, ' ')}`,
+      : !pruebaLlavero
+        ? `el llavero real del sistema no responde en esta máquina (${backend})`
+        : verificacion.status === 0
+          ? false
+          : `sandbox no disponible: ${(verificacion.stdout + verificacion.stderr).trim().replace(/\s+/g, ' ')}`,
 };
 
 const nombre = `REMAND_SANDBOX_${process.pid}`;

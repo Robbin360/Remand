@@ -205,12 +205,13 @@ jobs:
           echo "--- srt-win wfp status ---" >> diagnostico.log
           "$SRT_WIN" --srt-win wfp status >> diagnostico.log 2>&1
           echo "--- probes sandbox (node vs powershell, mismo cwd) ---" >> diagnostico.log
+          HOOK="$GITHUB_WORKSPACE/packages/cli/build/bin/reins-hook.js"
           PROBE="$RUNNER_TEMP/probe-proj"; mkdir -p "$PROBE"
-          ( cd "$PROBE" && REMAND_SANDBOX_DEBUG=1 node packages/cli/build/bin/reins-hook.js sandbox -- node -e "console.log('NODE_CWD='+process.cwd())" ) >> diagnostico.log 2>&1
-          ( cd "$PROBE" && REMAND_SANDBOX_DEBUG=1 node packages/cli/build/bin/reins-hook.js sandbox -- powershell.exe -NoProfile -NonInteractive -Command 'Get-Location | Out-String; try { $v=New-Object Windows.Security.Credentials.PasswordVault; '\''VAULT_OK'\'' } catch { '\''VAULT_NEGADO'\'' }' ) >> diagnostico.log 2>&1
+          ( cd "$PROBE" && REMAND_SANDBOX_DEBUG=1 SRT_DEBUG=1 node "$HOOK" sandbox -- node -e "console.log('NODE_CWD='+process.cwd())" ) >> diagnostico.log 2>&1
+          ( cd "$PROBE" && REMAND_SANDBOX_DEBUG=1 SRT_DEBUG=1 node "$HOOK" sandbox -- powershell.exe -NoProfile -NonInteractive -Command 'Get-Location | Out-String; try { $v=New-Object Windows.Security.Credentials.PasswordVault; '\''VAULT_OK'\'' } catch { '\''VAULT_NEGADO'\'' }' ) >> diagnostico.log 2>&1
           echo "--- fin probes (exit $?) ---" >> diagnostico.log
           echo "--- integración sandbox-windows ---" >> diagnostico.log
-          ( export REMAND_SANDBOX_DEBUG=1; node --test tests/integration/sandbox-windows.test.mjs tests/integration/boveda-sandbox-llavero.test.mjs ) >> diagnostico.log 2>&1
+          ( export REMAND_SANDBOX_DEBUG=1 SRT_DEBUG=1; node --test tests/integration/sandbox-windows.test.mjs tests/integration/boveda-sandbox-llavero.test.mjs ) >> diagnostico.log 2>&1
           echo "--- fin integración (exit $?) ---" >> diagnostico.log
           echo "--- fin ---" >> diagnostico.log
           cat diagnostico.log
