@@ -2,8 +2,9 @@
 
 Auditoría de la preparación para publicación: mapa de skips, visibilidad en CI,
 límites medidos y tabla de afirmaciones contra tests. Los números de línea de la
-sección 1 corresponden a `main` en `6fd1e41`; los de la sección 2 son los que tenía
-la tabla al redactarse y no se re-verificaron en esta pasada.
+sección 1 corresponden a `main` en `6fd1e41`, salvo la fila 9, actualizada en
+`e144739`; los de la sección 2 son los que tenía la tabla al redactarse y no se
+re-verificaron en esta pasada.
 
 ## 1. Mapa de skips
 
@@ -28,7 +29,7 @@ iniciado (`tests/integration/security.test.mjs:361,377`; `tests/unit/deshacer.te
 | 6 | tests/integration/sandbox.test.mjs | 257 | `platform !== 'linux'` (`REMAND_BWRAP` sólo Linux) | sí, macOS/Windows | por diseño |
 | 7 | tests/integration/git-guard.test.mjs | 212 | `platform !== 'linux'` (pty con `script(1)`) | sí, macOS/Windows | por diseño |
 | 8 | tests/integration/sandbox-windows.test.mjs | 32–38 | `platform !== 'win32'` **y** `verificar != 0` | la primera parte sí (por diseño); la segunda es brecha con aviso (`sandbox-windows.test.mjs:41`) | mixto |
-| 9 | tests/integration/boveda-llavero-real.test.mjs | 36 | llavero no disponible (sin `REMAND_TEST_LLAVERO_REAL=1` el motivo es informativo) | sí, en el paso `npm test` de Linux (sin D-Bus) | mixto: esperado en `npm test`; brecha en el paso dedicado, donde el motivo pasa a `FALLO DE ENTORNO` pero node:test sigue marcando skip y el `assert.fail` de la línea 40 no se ejecuta (medido) |
+| 9 | tests/integration/boveda-llavero-real.test.mjs | 40–42 | llavero no disponible, **sólo sin** `REMAND_TEST_LLAVERO_REAL=1`; con la variable el test corre y falla en `assert.fail` (líneas 46 y 70) | sí, en el paso `npm test` de Linux (sin D-Bus y sin variable) | por diseño (corregido en `e144739`): el skip ya no oculta el fallo cuando se pide el llavero real |
 | 10 | tests/integration/sandbox.test.mjs | 65–85 | en Linux, `verificar` falla **o** el lanzamiento real de bwrap falla (userns restringido) | **sí** en ubuntu: las deps se instalan en `ci.yml:45–50` (`ripgrep socat bubblewrap` en la línea 49), pero el runner ejecuta el job dentro de un userns restringido y bwrap falla al lanzar (`apply-seccomp ... setgroups`, medido) | brecha → aviso (`aviso-ci.mjs`) |
 | 11 | tests/integration/sandbox.test.mjs | 138–144 | además del MOTIVO, sin red hacia `registry.npmjs.org` | posible (red del runner) | brecha menor → aviso (línea 142) |
 | 12 | tests/integration/sandbox-boveda-run.test.mjs | 33–42 | `verificar` falla **o** el lanzamiento real falla | **sí** en ubuntu (misma causa que 10) | brecha → aviso (línea 42) |
@@ -47,9 +48,10 @@ Notas:
   de fallo en las ramas `ci-diagnostico/fallo-*` (los logs del runner no son públicos sin
   sesión). Cumplió su función (filas 10, 12, 13, 14 y el lock de la bóveda) y se retiró;
   las ramas desechables pueden borrarse desde la UI de GitHub.
-- La fila 9 no convierte el salto en fallo: `opciones.skip` es un string y node:test lo
-  marca `# SKIP` con `# fail 0` (medido con `node -e`), así que el `assert.fail` de la
-  línea 40 no se ejecuta. Queda como brecha documentada; esta tarea no toca tests.
+- La fila 9 quedó corregida en `e144739`: el skip sólo aplica sin
+  `REMAND_TEST_LLAVERO_REAL=1`; con la variable el test corre y falla en el
+  `assert.fail` del cuerpo (medido: llavero inaccesible + variable → `# fail 2`;
+  llavero disponible + variable → `# pass 2`; sin variable → `# skipped 2`).
 - Las filas 10–14 usan el aviso visible (`aviso-ci.mjs`), que sí se escribe aunque el
   test se salte.
 
