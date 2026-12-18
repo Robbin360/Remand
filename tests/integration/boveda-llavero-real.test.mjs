@@ -32,8 +32,14 @@ function secretToolListo() {
 const disponible = Boolean(backend) && tieneComando(programa) &&
   (backend !== 'libsecret' || (Boolean(process.env.DBUS_SESSION_BUS_ADDRESS) && secretToolListo()));
 const obligatoria = process.env.REMAND_TEST_LLAVERO_REAL === '1';
+// Si la variable pide el llavero real, la falta de llavero no puede ser un skip:
+// node:test marca skip aunque el motivo diga "FALLO DE ENTORNO", así que el test
+// debe correr y fallar en el assert.fail del cuerpo. Sin la variable, el skip
+// mantiene `npm test` verde en máquinas sin llavero.
 const opciones = {
-  skip: disponible ? false : obligatoria ? `FALLO DE ENTORNO: se pidió llavero real pero ${backend ?? 'la plataforma'} no está disponible (${programa}, D-Bus)` : `llavero real no disponible (${backend ?? process.platform})`,
+  skip: !disponible && !obligatoria
+    ? `llavero real no disponible (${backend ?? process.platform})`
+    : false,
 };
 
 test(`llavero real ${backend}: guardar, leer, reabrir, listar y quitar`, opciones, () => {
