@@ -38,6 +38,10 @@ Notas:
 - El aviso de las filas 10–16 se escribe en `$GITHUB_STEP_SUMMARY` cuando
   `GITHUB_ACTIONS` está definido (helper `tests/helpers/aviso-ci.mjs`), para que un job
   verde no pueda ocultar una capa entera sin probar.
+- Durante el diagnóstico de esta auditoría existió un paso temporal que publicaba el log
+  de fallo en las ramas `ci-diagnostico/fallo-*` (los logs del runner no son públicos sin
+  sesión). Cumplió su función (filas 10, 12, 13, 14 y el lock de la bóveda) y se retiró;
+  las ramas desechables pueden borrarse desde la UI de GitHub.
 - La fila 9 es el patrón correcto ya presente en el repo: con `REMAND_TEST_LLAVERO_REAL=1`
   el salto se convierte en fallo. Las filas 10–14 siguen el mismo principio sólo donde
   CI *debería* poder correr la capa (se agregan deps y sysctl); donde el entorno no lo
