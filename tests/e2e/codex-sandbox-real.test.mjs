@@ -21,12 +21,25 @@ const verificacion = spawnSync(process.execPath, [REMAND, 'sandbox', 'verificar'
   encoding: 'utf8',
   timeout: 60_000,
 });
+// `verificar` arma la política pero no lanza bwrap; algunos runners (Ubuntu 24.04 con
+// userns restringido por AppArmor) pasan verificar y fallan al lanzar. Se prueba un
+// lanzamiento real antes de decidir.
+const lanzamiento = process.platform === 'win32'
+  ? { status: 0, stdout: '', stderr: '' }
+  : spawnSync(process.execPath, [REMAND, 'sandbox', '--', 'sh', '-c', 'echo ok'], {
+    cwd: proyectoVerificacion,
+    env: { ...process.env, HOME: casaVerificacion, USERPROFILE: casaVerificacion, REINS_HOME: path.join(casaVerificacion, '.remand') },
+    encoding: 'utf8',
+    timeout: 60_000,
+  });
 const opciones = {
   skip: !existeCodex
     ? 'Codex CLI no está instalado (usa CODEX_BIN)'
     : verificacion.status !== 0
       ? `el sandbox no se puede armar: ${(verificacion.stdout + verificacion.stderr).trim().replace(/\s+/g, ' ')}`
-      : false,
+      : lanzamiento.status !== 0
+        ? `el sandbox no puede lanzar comandos: ${(lanzamiento.stdout + lanzamiento.stderr).trim().replace(/\s+/g, ' ')}`
+        : false,
 };
 test.after(() => {
   try {
