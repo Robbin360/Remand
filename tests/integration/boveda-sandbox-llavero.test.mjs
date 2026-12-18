@@ -30,6 +30,12 @@ const env = { ...process.env, HOME: home, USERPROFILE: home, REINS_HOME: path.jo
 delete env.REINS_POLICY_PATH;
 delete env.REINS_AUDIT_PATH;
 const verificacion = spawnSync(process.execPath, [HOOK, 'sandbox', 'verificar'], { cwd: proyecto, env, encoding: 'utf8', timeout: 120_000 });
+// Mismo gate que sandbox.test.mjs y sandbox-boveda-run: verificar arma la política
+// pero no lanza bwrap; en runners con userns restringido el lanzamiento falla y la
+// suite debe saltarse con motivo visible en CI (avisoSkipEnCI más abajo).
+const lanzamiento = process.platform === 'win32'
+  ? { status: 0, stdout: '', stderr: '' }
+  : spawnSync(process.execPath, [HOOK, 'sandbox', '--', process.execPath, '-e', '0'], { cwd: proyecto, env, encoding: 'utf8', timeout: 120_000 });
 // En algunas máquinas (sesiones de servicio del runner de CI) el Credential Manager
 // no responde ni afuera del sandbox. Si no puede guardar, no hay nada que probar:
 // se salta en vez de fallar por una limitación del almacén del sistema.
@@ -53,9 +59,9 @@ const opciones = {
       ? `llavero real no disponible (${backend}/${programa})`
       : !pruebaLlavero
         ? `el llavero real del sistema no responde en esta máquina (${backend})`
-        : verificacion.status === 0
+        : verificacion.status === 0 && lanzamiento.status === 0
           ? false
-          : `sandbox no disponible: ${(verificacion.stdout + verificacion.stderr).trim().replace(/\s+/g, ' ')}`,
+          : `sandbox no disponible o no lanzable: ${(verificacion.stdout + verificacion.stderr + lanzamiento.stdout + lanzamiento.stderr).trim().replace(/\s+/g, ' ')}`,
 };
 // Con las tres plataformas de CI existe un backend; cualquier salto aquí es del
 // entorno (llavero que no responde o sandbox que no arma) y debe verse en CI.
