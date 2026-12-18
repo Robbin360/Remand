@@ -1,8 +1,9 @@
 # Auditoría de honestidad de tests, CI y documentación (2026-12-18)
 
 Auditoría de la preparación para publicación: mapa de skips, visibilidad en CI,
-límites medidos y tabla de afirmaciones contra tests. Los números de línea
-corresponden a `main` en el commit que crea este archivo.
+límites medidos y tabla de afirmaciones contra tests. Los números de línea de la
+sección 1 corresponden a `main` en `6fd1e41`; los de la sección 2 son los que tenía
+la tabla al redactarse y no se re-verificaron en esta pasada.
 
 ## 1. Mapa de skips
 
@@ -13,6 +14,10 @@ Convención:
 - **Brecha**: el skip depende del entorno y puede ocurrir en CI, dejando una capa sin
   probar en un job verde. Estas se hacen visibles en el resumen del step (tarea 2).
 
+La tabla tiene **17 filas**: 16 skips declarados en tests más el `|| true` del sysctl
+de CI. No se cuentan los `t.skip` internos que saltan un caso dentro de un test ya
+iniciado (`tests/integration/security.test.mjs:361,377`; `tests/unit/deshacer.test.mjs:146`).
+
 | # | Archivo | Línea | Condición del skip | ¿Ocurre en CI? | Tipo |
 |---|---|---|---|---|---|
 | 1 | tests/unit/sandbox-politica.test.mjs | 315 | `process.platform === 'win32'` (`citarWindows` se prueba en la suite de Windows) | sí, pierna Windows | por diseño |
@@ -20,32 +25,33 @@ Convención:
 | 3 | tests/unit/boveda-almacen.test.mjs | 205 | `!posix` (auto + D-Bus) | sí, pierna Windows | por diseño |
 | 4 | tests/unit/boveda-almacen.test.mjs | 220 | `!posix \|\| platform !== 'linux'` (secret-tool falso) | sí, macOS/Windows | por diseño |
 | 5 | tests/integration/security.test.mjs | 371 | `platform !== 'win32'` (alias 8.3 de Windows) | sí, ubuntu/macos | por diseño |
-| 6 | tests/integration/sandbox.test.mjs | 241 | `platform !== 'linux'` (`REMAND_BWRAP` sólo Linux) | sí, macOS/Windows | por diseño |
+| 6 | tests/integration/sandbox.test.mjs | 257 | `platform !== 'linux'` (`REMAND_BWRAP` sólo Linux) | sí, macOS/Windows | por diseño |
 | 7 | tests/integration/git-guard.test.mjs | 212 | `platform !== 'linux'` (pty con `script(1)`) | sí, macOS/Windows | por diseño |
-| 8 | tests/integration/sandbox-windows.test.mjs | 32–36 | `platform !== 'win32'` **y** `verificar != 0` | la primera parte sí (por diseño); la segunda es brecha → fila 12 | mixto |
-| 9 | tests/integration/boveda-llavero-real.test.mjs | 23 | llavero no disponible y sin `REMAND_TEST_LLAVERO_REAL=1` | sí, en el paso `npm test` de Linux (sin D-Bus) | por diseño: el paso dedicado "Vault with real OS keychain" fija `REMAND_TEST_LLAVERO_REAL=1` y entonces el salto se convierte en fallo (líneas 21–27) |
+| 8 | tests/integration/sandbox-windows.test.mjs | 32–38 | `platform !== 'win32'` **y** `verificar != 0` | la primera parte sí (por diseño); la segunda es brecha con aviso (`sandbox-windows.test.mjs:41`) | mixto |
+| 9 | tests/integration/boveda-llavero-real.test.mjs | 36 | llavero no disponible (sin `REMAND_TEST_LLAVERO_REAL=1` el motivo es informativo) | sí, en el paso `npm test` de Linux (sin D-Bus) | mixto: esperado en `npm test`; brecha en el paso dedicado, donde el motivo pasa a `FALLO DE ENTORNO` pero node:test sigue marcando skip y el `assert.fail` de la línea 40 no se ejecuta (medido) |
 | 10 | tests/integration/sandbox.test.mjs | 65–85 | en Linux, `verificar` falla **o** el lanzamiento real de bwrap falla (userns restringido) | **sí** en ubuntu: las deps se instalan en `ci.yml:45–50` (`ripgrep socat bubblewrap` en la línea 49), pero el runner ejecuta el job dentro de un userns restringido y bwrap falla al lanzar (`apply-seccomp ... setgroups`, medido) | brecha → aviso (`aviso-ci.mjs`) |
-| 11 | tests/integration/sandbox.test.mjs | 128 | además del MOTIVO, sin red hacia `registry.npmjs.org` | posible (red del runner) | brecha menor → tarea 2 (aviso) |
-| 12 | tests/integration/sandbox-boveda-run.test.mjs | 33 | `sandbox verificar` falla | **sí** en ubuntu (misma causa que 10) | brecha → tarea 2 |
-| 13 | tests/integration/boveda-sandbox-llavero.test.mjs | 48–57 | llavero del sistema no disponible, no responde (probe `pruebaLlavero`) o `verificar` falla | **sí**: el Credential Manager del runner de Windows tardó >20 s y no respondía (medido en run 50223093301) | brecha → tarea 2 |
-| 14 | tests/e2e/codex-sandbox-real.test.mjs | 36–45 | falta CODEX_BIN, `verificar` falla o el lanzamiento de bwrap falla (`apply-seccomp ... Permission denied`, medido en run 50219120298) | **sí** en ubuntu | brecha → tarea 2 (deps+sysctl ya en el job E2E; aviso adicional) |
-| 15 | tests/e2e/codex-real.test.mjs | 17 | falta CODEX_BIN | improbable: el paso de instalación del job E2E es fail-fast (`set -euo` + `codex --version`) | red de seguridad → aviso en CI |
-| 16 | tests/e2e/cursor-real.test.mjs | 16 | falta GROK_BIN | improbable (instalación fail-fast + `grok version`) | red de seguridad → aviso en CI |
-| 17 | .github/workflows/ci.yml | sysctl con `\|\| true` | medido: en los runners ubuntu de GitHub Actions el job vive dentro de un user namespace restringido y bwrap falla con `apply-seccomp ... setgroups ... Permission denied` aun con el sysctl; el gate de lanzamiento (fila 10) salta con aviso | sí | brecha → aviso visible |
+| 11 | tests/integration/sandbox.test.mjs | 138–144 | además del MOTIVO, sin red hacia `registry.npmjs.org` | posible (red del runner) | brecha menor → aviso (línea 142) |
+| 12 | tests/integration/sandbox-boveda-run.test.mjs | 33–42 | `verificar` falla **o** el lanzamiento real falla | **sí** en ubuntu (misma causa que 10) | brecha → aviso (línea 42) |
+| 13 | tests/integration/boveda-sandbox-llavero.test.mjs | 39–68 | llavero del sistema no disponible, no responde (probe `pruebaLlavero`), `verificar` falla **o** el lanzamiento real falla | **sí**: el Credential Manager del runner de Windows tardó >20 s y no respondía (medido en run 50223093301); en ubuntu, userns restringido | brecha → aviso (línea 68) |
+| 14 | tests/e2e/codex-sandbox-real.test.mjs | 36–45 | falta CODEX_BIN, `verificar` falla o el lanzamiento de bwrap falla (`apply-seccomp ... Permission denied`, medido en run 50219120298) | **sí** en ubuntu | brecha → aviso (línea 45) |
+| 15 | tests/e2e/codex-real.test.mjs | 18 | falta CODEX_BIN | improbable: el paso de instalación del job E2E es fail-fast (`set -euo` + `codex --version`) | red de seguridad → aviso en CI |
+| 16 | tests/e2e/cursor-real.test.mjs | 17 | falta GROK_BIN | improbable (instalación fail-fast + `grok version`) | red de seguridad → aviso en CI |
+| 17 | .github/workflows/ci.yml | 50 | sysctl con `\|\| true` (mismo patrón en `publish.yml:60`) | medido: en los runners ubuntu de GitHub Actions el job vive dentro de un user namespace restringido y bwrap falla con `apply-seccomp ... setgroups ... Permission denied` aun con el sysctl; el gate de lanzamiento (fila 10) salta con aviso | sí | brecha → aviso visible |
 
 Notas:
 
-- El aviso de las filas 10–16 se escribe en `$GITHUB_STEP_SUMMARY` cuando
+- El aviso de las filas 8 y 10–16 se escribe en `$GITHUB_STEP_SUMMARY` cuando
   `GITHUB_ACTIONS` está definido (helper `tests/helpers/aviso-ci.mjs`), para que un job
   verde no pueda ocultar una capa entera sin probar.
 - Durante el diagnóstico de esta auditoría existió un paso temporal que publicaba el log
   de fallo en las ramas `ci-diagnostico/fallo-*` (los logs del runner no son públicos sin
   sesión). Cumplió su función (filas 10, 12, 13, 14 y el lock de la bóveda) y se retiró;
   las ramas desechables pueden borrarse desde la UI de GitHub.
-- La fila 9 es el patrón correcto ya presente en el repo: con `REMAND_TEST_LLAVERO_REAL=1`
-  el salto se convierte en fallo. Las filas 10–14 siguen el mismo principio sólo donde
-  CI *debería* poder correr la capa (se agregan deps y sysctl); donde el entorno no lo
-  permite (p. ej. Credential Manager del runner), el aviso la deja visible.
+- La fila 9 no convierte el salto en fallo: `opciones.skip` es un string y node:test lo
+  marca `# SKIP` con `# fail 0` (medido con `node -e`), así que el `assert.fail` de la
+  línea 40 no se ejecuta. Queda como brecha documentada; esta tarea no toca tests.
+- Las filas 10–14 usan el aviso visible (`aviso-ci.mjs`), que sí se escribe aunque el
+  test se salte.
 
 ## 2. Afirmaciones de seguridad contra tests
 
