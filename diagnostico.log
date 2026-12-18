@@ -1,0 +1,221 @@
+remand sandbox: Making the tool directories of C:\Users\runneradmin readable to sandboxed commands on this machine: where per-user tools install themselves (AppData\Local\Programs, AppData\Roaming\npm, go, .nuget, .cargo and the like) and package-manager configuration that can hold feed tokens (.npmrc, pip.ini, NuGet.Config, Maven settings.xml, gradle.properties, .gitconfig). Documents, Desktop, Downloads and the rest of the profile are not readable unless added (the names inside some AppData folders can be listed); credential stores (SSH and GPG keys, cloud and browser sign-ins, password managers, registry hives) are denied. Skip with --skip-profile-grant (skipProfileGrant); undo with `srt-win profile forget` (forgetWindowsProfileRead()).
+remand sandbox: srt-win: profile grant: 65 exclusion(s), then 35 path(s) to grant
+remand sandbox: srt-win: profile grant: 1/5 top-level item(s) done
+remand sandbox: srt-win: profile grant: 2/5 top-level item(s) done
+remand sandbox: srt-win: profile grant: 3/5 top-level item(s) done
+remand sandbox: srt-win: profile grant: 4/5 top-level item(s) done
+remand sandbox: srt-win: profile grant: 5/5 top-level item(s) done
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\AppData\Local\Application Data': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\AppData\Local\History': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\AppData\Local\Microsoft\Windows\Temporary Internet Files': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\AppData\Local\Microsoft\WindowsApps\ActionsMcpHost.exe': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\AppData\Local\Microsoft\WindowsApps\MicrosoftWindows.DesktopStickerEditorCentennial.exe': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\AppData\Local\Microsoft\WindowsApps\python.exe': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\AppData\Local\Microsoft\WindowsApps\python3.exe': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\AppData\Local\Microsoft\WindowsApps\WindowsPackageManagerServer.exe': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\AppData\Local\Microsoft\WindowsApps\winget.exe': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\AppData\Local\Microsoft\WindowsApps\wt.exe': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\AppData\Local\Temporary Internet Files': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\Application Data': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\Cookies': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\Local Settings': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\My Documents': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\NetHood': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\PrintHood': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\Recent': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\SendTo': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\Start Menu': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant: skipped '\\?\C:\Users\runneradmin\Templates': reparse point (junction, symbolic link or placeholder)
+remand sandbox: srt-win: profile grant — '\\?\C:\Users\runneradmin': 31 container(s), 4 directory(ies) and 0 file(s) granted, 65 excluded (41 created), 21 skipped, 0 not granted, 0 exclusion(s) without a deny (0 of them readable to the sandbox account); 69 DACL write(s), 31 written without a walk of the tree, 0 unchanged, 0 stale removed; 3895 ms
+remand sandbox: instalado para Windows nativo (usuario srt-sandbox y filtros de red WFP).
+remand sandbox: lectura del perfil permitida a las herramientas necesarias; la bóveda quedó excluida.
+--- sandbox verificar ---
+remand sandbox: aviso: Remand está instalado dentro de una carpeta escribible (D:\a\Remand-mcp\Remand-mcp\packages\cli\build); se protege, pero conviene instalarlo fuera del proyecto
+remand sandbox: aviso: Remand está instalado dentro de una carpeta escribible (D:\a\Remand-mcp\Remand-mcp\packages\motor\build); se protege, pero conviene instalarlo fuera del proyecto
+remand sandbox: aviso: Remand está instalado dentro de una carpeta escribible (D:\a\Remand-mcp\Remand-mcp\packages\deshacer\build); se protege, pero conviene instalarlo fuera del proyecto
+remand sandbox: aviso: Remand está instalado dentro de una carpeta escribible (D:\a\Remand-mcp\Remand-mcp\packages\hook-claude\build); se protege, pero conviene instalarlo fuera del proyecto
+remand sandbox: aviso: Remand está instalado dentro de una carpeta escribible (D:\a\Remand-mcp\Remand-mcp\packages\sandbox\build); se protege, pero conviene instalarlo fuera del proyecto
+remand sandbox: aviso: Remand está instalado dentro de una carpeta escribible (D:\a\Remand-mcp\Remand-mcp\node_modules\@anthropic-ai\sandbox-runtime); se protege, pero conviene instalarlo fuera del proyecto
+sandbox OK (win32/x64)
+--- fin verificar (exit 0) ---
+--- srt-win user status (D:\a\Remand-mcp\Remand-mcp\node_modules\@anthropic-ai\sandbox-runtime\vendor\srt-win\x64\srt-win.exe) ---
+{"ca_cert_pem":null,"ca_cert_thumb":null,"capabilities":["profile-deny-expansion","profile-session-grant-check","kept-grant-holders","read-deny-except","exec-holder","profile-retry-stale"],"cred_present":true,"marker_user_sid":"S-1-5-21-1326781838-1725453237-3268527573-1004","marker_version":3,"persistent_grants":{"pending":[],"reason":"2 persistent write grant(s) exist (e.g. '\\\\?\\C:\\Users\\runneradmin\\AppData\\Local\\Temp\\remand-sandbox-vJJdhV')","roots":["\\\\?\\C:\\Users\\runneradmin\\AppData\\Local\\Temp\\remand-sandbox-vJJdhV","\\\\?\\D:\\a\\Remand-mcp\\Remand-mcp"],"state":"present"},"profile_grant":{"state":"present"},"real_user_sid":"S-1-5-21-1326781838-1725453237-3268527573-500","seclogon":"ok","session_user_sid":"S-1-5-21-1326781838-1725453237-3268527573-500","setup_version":3,"user":{"exists":true,"group_exists":true,"group_sid":"S-1-5-21-1326781838-1725453237-3268527573-1003","hidden_from_logon":true,"in_builtin_users":true,"in_sandbox_group":true,"name":"srt-sandbox","sid":"S-1-5-21-1326781838-1725453237-3268527573-1004"}}
+--- srt-win wfp status ---
+{"state":"installed","filters":4,"port_range":[60080,60089],"allow_loopback":false,"user_sid":"S-1-5-21-1326781838-1725453237-3268527573-1004"}
+--- probes sandbox (node vs powershell, mismo cwd) ---
+remand sandbox: se creó la política local de fábrica en C:\Users\runneradmin\.remand\policies.json
+remand sandbox: se creó D:\a\_temp\probe-proj\.remand\snapshots (respaldos de deshacer, ignorado por git)
+remand sandbox: se creó D:\a\_temp\probe-proj\.remand\.gitignore (respaldos de deshacer, ignorado por git)
+remand sandbox: debug hosts=["registry.npmjs.org","registry.yarnpkg.com","pypi.org","files.pythonhosted.org","127.0.0.1:60080"]
+remand sandbox: variables de entorno que no pasan al agente: AZURE_CONFIG_DIR, AZURE_DEVOPS_CACHE_DIR, AZURE_EXTENSION_DIR, GITHUB_ACTION, GITHUB_ACTIONS, GITHUB_ACTION_REF, GITHUB_ACTION_REPOSITORY, GITHUB_ACTOR, GITHUB_ACTOR_ID, GITHUB_API_URL, GITHUB_ARTIFACTS, GITHUB_ARTIFACTS_LIST, GITHUB_BASE_REF, GITHUB_ENV, GITHUB_EVENT_NAME, GITHUB_EVENT_PATH, GITHUB_GRAPHQL_URL, GITHUB_HEAD_REF, GITHUB_JOB, GITHUB_OUTPUT, GITHUB_PATH, GITHUB_REF, GITHUB_REF_NAME, GITHUB_REF_PROTECTED, GITHUB_REF_TYPE, GITHUB_REPOSITORY, GITHUB_REPOSITORY_ID, GITHUB_REPOSITORY_OWNER, GITHUB_REPOSITORY_OWNER_ID, GITHUB_RETENTION_DAYS, GITHUB_RUN_ATTEMPT, GITHUB_RUN_ID, GITHUB_RUN_NUMBER, GITHUB_SERVER_URL, GITHUB_SHA, GITHUB_STATE, GITHUB_STEP_SUMMARY, GITHUB_TRIGGERING_ACTOR, GITHUB_WORKFLOW, GITHUB_WORKFLOW_REF, GITHUB_WORKFLOW_SHA, GITHUB_WORKSPACE, PGPASSWORD
+[SandboxDebug] [Sandbox Windows] using srt-win at D:\a\Remand-mcp\Remand-mcp\node_modules\@anthropic-ai\sandbox-runtime\vendor\srt-win\x64\srt-win.exe
+[SandboxDebug] [Sandbox Windows] WFP installed: 4 filters, proxy port range 60080-60089, loopback closed
+[SandboxDebug] [Sandbox Windows] using srt-win
+[SandboxDebug] [Sandbox Windows] acl grant --persistent exit=0: srt-win: deny target 'D:\a\_temp\probe-proj\.claude\hooks\.remand-protegido' does not exist; created 3 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.claude\commands\.remand-protegido' does not exist; created 2 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.claude\agents\.remand-protegido' does not exist; created 2 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.claude\skills\.remand-protegido' does not exist; created 2 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.opencode\plugin\.remand-protegido' does not exist; created 3 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.opencode\plugins\.remand-protegido' does not exist; created 2 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.opencode\tool\.remand-protegido' does not exist; created 2 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.opencode\tools\.remand-protegido' does not exist; created 2 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.opencode\agent\.remand-protegido' does not exist; created 2 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.opencode\agents\.remand-protegido' does not exist; created 2 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.opencode\command\.remand-protegido' does not exist; created 2 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.opencode\commands\.remand-protegido' does not exist; created 2 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.opencode\mode\.remand-protegido' does not exist; created 2 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.opencode\modes\.remand-protegido' does not exist; created 2 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.codex\rules\.remand-protegido' does not exist; created 3 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.codex\hooks\.remand-protegido' does not exist; created 2 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.claude\settings.json' does not exist; created 1 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.claude\settings.local.json' does not exist; created 1 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.opencode\opencode.json' does not exist; created 1 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.opencode\opencode.jsonc' does not exist; created 1 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.opencode\config.json' does not exist; created 1 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.codex\hooks.json' does not exist; created 1 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.codex\config.toml' does not exist; created 1 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.cursor\hooks.json' does not exist; created 2 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.cursor\mcp.json' does not exist; created 1 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.env' does not exist; created 1 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.env.local' does not exist; created 1 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\opencode.json' does not exist; created 1 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\opencode.jsonc' does not exist; created 1 placeholder component(s) and stamping the chain
+srt-win: deny target 'D:\a\_temp\probe-proj\.mcp.json' does not exist; created 1 placeholder component(s) and stamping the chain
+srt-win: WARNING: '\\?\D:\a\_temp\probe-proj' carries (A;OICIIO;0x10000000;;;S-1-3-0): files the sandbox creates under it stay writable to sessions of other projects
+srt-win: acl grant (persistent) — 2 root(s): 53 DACL write(s), 0 path(s) unchanged, 0 written without a walk of the tree
+srt-win: acl grant — 68 path(s) (52 fresh, 5 already held); recovery pruned 0 dead broker(s), revoked 0 orphan ACE(s)
+[SandboxDebug] [Sandbox Windows] fs applied: 2 grantWrite, 7 grantRead, 10 denyRead, 32 denyWrite
+[SandboxDebug] [Sandbox Windows] wfp verify exit=0: srt-win: runner: egress probe [plain] 127.0.0.1:49914: BLOCKED (winsock error 10013)
+srt-win: runner: egress probe [anonymous]: SKIPPED (not requested)
+srt-win: runner: egress probe [anonymous, loopback; socket before token] 127.0.0.1:49914: BLOCKED (winsock error 10013)
+srt-win: runner: egress probe [anonymous, loopback; socket after token] 127.0.0.1:49914: CONNECTED (winsock error 0)
+srt-win: runner: egress probe [anonymous, loopback] 127.0.0.1:49914: CONNECTED (the worse of both orderings)
+srt-win: runner: egress probe [deny-only user SID; socket before token] 127.0.0.1:49914: ERROR (assuming the token: CreateRestrictedToken: The parameter is incorrect. (0x80070057))
+srt-win: runner: egress probe [deny-only user SID; socket after token] 127.0.0.1:49914: ERROR (assuming the token: CreateRestrictedToken: The parameter is incorrect. (0x80070057))
+srt-win: runner: egress probe [deny-only user SID] 127.0.0.1:49914: ERROR (the worse of both orderings)
+srt-win: runner: egress probe [low integrity; socket before token] 10.1.0.141:49914: BLOCKED (winsock error 10013)
+srt-win: runner: egress probe [low integrity; socket after token] 10.1.0.141:49914: BLOCKED (winsock error 10013)
+srt-win: runner: egress probe [low integrity] 10.1.0.141:49914: BLOCKED (the worse of both orderings)
+srt-win: runner: egress probe [low integrity, loopback; socket before token] 127.0.0.1:49914: BLOCKED (winsock error 10013)
+srt-win: runner: egress probe [low integrity, loopback; socket after token] 127.0.0.1:49914: BLOCKED (winsock error 10013)
+srt-win: runner: egress probe [low integrity, loopback] 127.0.0.1:49914: BLOCKED (the worse of both orderings)
+srt-win: runner: egress probe [untrusted integrity; socket before token] 10.1.0.141:49914: BLOCKED (winsock error 10013)
+srt-win: runner: egress probe [untrusted integrity; socket after token] 10.1.0.141:49914: BLOCKED (winsock error 10013)
+srt-win: runner: egress probe [untrusted integrity] 10.1.0.141:49914: BLOCKED (the worse of both orderings)
+srt-win: runner: egress probe [untrusted integrity, loopback; socket before token] 127.0.0.1:49914: BLOCKED (winsock error 10013)
+srt-win: runner: egress probe [untrusted integrity, loopback; socket after token] 127.0.0.1:49914: BLOCKED (winsock error 10013)
+srt-win: runner: egress probe [untrusted integrity, loopback] 127.0.0.1:49914: BLOCKED (the worse of both orderings)
+srt-win: warning: wfp verify: residual 'anonymous-loopback': a connect to a loopback destination made while impersonating the anonymous token is not blocked (see the per-ordering lines above)
+[SandboxDebug] [Sandbox Windows] WFP egress fence residual 'anonymous-loopback': a connect to a loopback destination made while impersonating the anonymous token is not blocked (local listeners outside the proxy port range are reachable that way)
+[SandboxDebug] mux: HTTP backend listening on 127.0.0.1:60081
+[SandboxDebug] Mux proxy (HTTP+SOCKS) listening on localhost:60082
+[SandboxDebug] Network infrastructure initialized
+[SandboxDebug] [Sandbox Windows] using srt-win at D:\a\Remand-mcp\Remand-mcp\node_modules\@anthropic-ai\sandbox-runtime\vendor\srt-win\x64\srt-win.exe
+[SandboxDebug] [Sandbox Windows] WFP installed: 4 filters, proxy port range 60080-60089, loopback closed
+(node:6552) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+NODE_CWD=D:\a\_temp\probe-proj
+(node:8896) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+remand sandbox: debug hosts=["registry.npmjs.org","registry.yarnpkg.com","pypi.org","files.pythonhosted.org","127.0.0.1:60080"]
+remand sandbox: variables de entorno que no pasan al agente: AZURE_CONFIG_DIR, AZURE_DEVOPS_CACHE_DIR, AZURE_EXTENSION_DIR, GITHUB_ACTION, GITHUB_ACTIONS, GITHUB_ACTION_REF, GITHUB_ACTION_REPOSITORY, GITHUB_ACTOR, GITHUB_ACTOR_ID, GITHUB_API_URL, GITHUB_ARTIFACTS, GITHUB_ARTIFACTS_LIST, GITHUB_BASE_REF, GITHUB_ENV, GITHUB_EVENT_NAME, GITHUB_EVENT_PATH, GITHUB_GRAPHQL_URL, GITHUB_HEAD_REF, GITHUB_JOB, GITHUB_OUTPUT, GITHUB_PATH, GITHUB_REF, GITHUB_REF_NAME, GITHUB_REF_PROTECTED, GITHUB_REF_TYPE, GITHUB_REPOSITORY, GITHUB_REPOSITORY_ID, GITHUB_REPOSITORY_OWNER, GITHUB_REPOSITORY_OWNER_ID, GITHUB_RETENTION_DAYS, GITHUB_RUN_ATTEMPT, GITHUB_RUN_ID, GITHUB_RUN_NUMBER, GITHUB_SERVER_URL, GITHUB_SHA, GITHUB_STATE, GITHUB_STEP_SUMMARY, GITHUB_TRIGGERING_ACTOR, GITHUB_WORKFLOW, GITHUB_WORKFLOW_REF, GITHUB_WORKFLOW_SHA, GITHUB_WORKSPACE, PGPASSWORD
+[SandboxDebug] [Sandbox Windows] using srt-win at D:\a\Remand-mcp\Remand-mcp\node_modules\@anthropic-ai\sandbox-runtime\vendor\srt-win\x64\srt-win.exe
+[SandboxDebug] [Sandbox Windows] WFP installed: 4 filters, proxy port range 60080-60089, loopback closed
+[SandboxDebug] [Sandbox Windows] using srt-win
+[SandboxDebug] [Sandbox Windows] acl grant --persistent exit=0: srt-win: WARNING: '\\?\D:\a\_temp\probe-proj' carries (A;OICIIO;0x10000000;;;S-1-3-0): files the sandbox creates under it stay writable to sessions of other projects
+srt-win: acl grant (persistent) — 2 root(s): 17 DACL write(s), 20 path(s) unchanged, 0 written without a walk of the tree
+srt-win: acl grant — 52 path(s) (52 fresh, 5 already held); recovery pruned 0 dead broker(s), revoked 0 orphan ACE(s)
+[SandboxDebug] [Sandbox Windows] fs applied: 2 grantWrite, 7 grantRead, 10 denyRead, 32 denyWrite
+[SandboxDebug] [Sandbox Windows] wfp verify exit=0: srt-win: runner: egress probe [plain] 127.0.0.1:49940: BLOCKED (winsock error 10013)
+srt-win: runner: egress probe [anonymous]: SKIPPED (not requested)
+srt-win: runner: egress probe [anonymous, loopback; socket before token] 127.0.0.1:49940: BLOCKED (winsock error 10013)
+srt-win: runner: egress probe [anonymous, loopback; socket after token] 127.0.0.1:49940: CONNECTED (winsock error 0)
+srt-win: runner: egress probe [anonymous, loopback] 127.0.0.1:49940: CONNECTED (the worse of both orderings)
+srt-win: runner: egress probe [deny-only user SID; socket before token] 127.0.0.1:49940: ERROR (assuming the token: CreateRestrictedToken: The parameter is incorrect. (0x80070057))
+srt-win: runner: egress probe [deny-only user SID; socket after token] 127.0.0.1:49940: ERROR (assuming the token: CreateRestrictedToken: The parameter is incorrect. (0x80070057))
+srt-win: runner: egress probe [deny-only user SID] 127.0.0.1:49940: ERROR (the worse of both orderings)
+srt-win: runner: egress probe [low integrity; socket before token] 10.1.0.141:49940: BLOCKED (winsock error 10013)
+srt-win: runner: egress probe [low integrity; socket after token] 10.1.0.141:49940: BLOCKED (winsock error 10013)
+srt-win: runner: egress probe [low integrity] 10.1.0.141:49940: BLOCKED (the worse of both orderings)
+srt-win: runner: egress probe [low integrity, loopback; socket before token] 127.0.0.1:49940: BLOCKED (winsock error 10013)
+srt-win: runner: egress probe [low integrity, loopback; socket after token] 127.0.0.1:49940: BLOCKED (winsock error 10013)
+srt-win: runner: egress probe [low integrity, loopback] 127.0.0.1:49940: BLOCKED (the worse of both orderings)
+srt-win: runner: egress probe [untrusted integrity; socket before token] 10.1.0.141:49940: BLOCKED (winsock error 10013)
+srt-win: runner: egress probe [untrusted integrity; socket after token] 10.1.0.141:49940: BLOCKED (winsock error 10013)
+srt-win: runner: egress probe [untrusted integrity] 10.1.0.141:49940: BLOCKED (the worse of both orderings)
+srt-win: runner: egress probe [untrusted integrity, loopback; socket before token] 127.0.0.1:49940: BLOCKED (winsock error 10013)
+srt-win: runner: egress probe [untrusted integrity, loopback; socket after token] 127.0.0.1:49940: BLOCKED (winsock error 10013)
+srt-win: runner: egress probe [untrusted integrity, loopback] 127.0.0.1:49940: BLOCKED (the worse of both orderings)
+srt-win: warning: wfp verify: residual 'anonymous-loopback': a connect to a loopback destination made while impersonating the anonymous token is not blocked (see the per-ordering lines above)
+[SandboxDebug] [Sandbox Windows] WFP egress fence residual 'anonymous-loopback': a connect to a loopback destination made while impersonating the anonymous token is not blocked (local listeners outside the proxy port range are reachable that way)
+[SandboxDebug] mux: HTTP backend listening on 127.0.0.1:60081
+[SandboxDebug] Mux proxy (HTTP+SOCKS) listening on localhost:60082
+[SandboxDebug] Network infrastructure initialized
+[SandboxDebug] [Sandbox Windows] using srt-win at D:\a\Remand-mcp\Remand-mcp\node_modules\@anthropic-ai\sandbox-runtime\vendor\srt-win\x64\srt-win.exe
+[SandboxDebug] [Sandbox Windows] WFP installed: 4 filters, proxy port range 60080-60089, loopback closed
+(node:1752) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+Path                 
+----                 
+D:\a\_temp\probe-proj
+
+
+
+VAULT_NEGADO
+--- fin probes (exit 0) ---
+--- integración sandbox-windows ---
+TAP version 13
+# Subtest: el agente dentro del sandbox no puede leer el secreto del llavero real
+ok 1 - el agente dentro del sandbox no puede leer el secreto del llavero real
+  ---
+  duration_ms: 3456.984
+  type: 'test'
+  ...
+# Subtest: las carpetas de llaveros del sistema tampoco se leen dentro del sandbox
+ok 2 - las carpetas de llaveros del sistema tampoco se leen dentro del sandbox
+  ---
+  duration_ms: 0.1793
+  type: 'test'
+  ...
+# Subtest: Windows nativo: verificar arma el sandbox
+ok 3 - Windows nativo: verificar arma el sandbox
+  ---
+  duration_ms: 1.2842
+  type: 'test'
+  ...
+# Subtest: Windows nativo: escribe dentro y el SO niega fuera y en $HOME
+ok 4 - Windows nativo: escribe dentro y el SO niega fuera y en $HOME
+  ---
+  duration_ms: 2873.1693
+  type: 'test'
+  ...
+# Subtest: Windows nativo: $HOME oculto salvo lo necesario y secretos filtrados
+ok 5 - Windows nativo: $HOME oculto salvo lo necesario y secretos filtrados
+  ---
+  duration_ms: 1944.6153
+  type: 'test'
+  ...
+# Subtest: Windows nativo: red no permitida falla
+ok 6 - Windows nativo: red no permitida falla
+  ---
+  duration_ms: 1770.9155
+  type: 'test'
+  ...
+# Subtest: Windows nativo: hook de Remand y auditoría en el equipo por el broker
+ok 7 - Windows nativo: hook de Remand y auditoría en el equipo por el broker
+  ---
+  duration_ms: 2068.2348
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9835.123
+--- fin integración (exit 0) ---
+--- fin ---
