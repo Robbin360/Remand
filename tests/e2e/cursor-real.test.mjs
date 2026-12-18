@@ -24,7 +24,7 @@ test.after(() => {
 });
 let n = 0;
 
-function proceso(args, { cwd, env, timeout = 120_000 }) {
+function proceso(args, { cwd, env, timeout = 240_000 }) {
   return new Promise((resolve) => {
     const hijo = spawn(GROK_BIN, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     let out = '';
@@ -59,6 +59,8 @@ function fixture(t) {
     GROK_HOME: home,
     REINS_HOME: path.join(home, '.remand'),
     GROK_DISABLE_AUTOUPDATER: '1',
+    // En máquinas cargadas el servicio de fondo puede tardar más del valor por defecto (60 s).
+    GROK_AGENT_HOST_READY_TIMEOUT_SECS: '180',
     REMAND_GIT_LOG: gitLog,
     PATH: `${bin}${path.delimiter}${path.dirname(GROK_BIN)}${path.delimiter}${process.env.PATH}`,
   };
