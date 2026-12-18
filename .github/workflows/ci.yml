@@ -146,25 +146,42 @@ jobs:
       - name: Install real agents (Codex CLI and Cursor/Grok Terminal UI)
         shell: bash
         run: |
+          set -uo pipefail
+          set +e
+          {
+            npm install -g @openai/codex@0.178.0
+            echo "--- codex install exit=$? ---"
+            if [ "$RUNNER_OS" = "Linux" ]; then
+              curl -fsSL https://x.ai/cli/unified/install.sh | bash
+              echo "--- grok install exit=$? ---"
+              echo "$HOME/.grok/bin" >> "$GITHUB_PATH"
+            else
+              powershell -NoProfile -ExecutionPolicy ByPass -c "irm https://x.ai/cli/unified/install.ps1 | iex"
+              echo "--- grok install exit=$? ---"
+              echo "$USERPROFILE/.grok/bin" >> "$GITHUB_PATH"
+            fi
+            codex --version
+            echo "--- codex --version exit=$? ---"
+            grok version
+            echo "--- grok version exit=$? ---"
+            if [ "$RUNNER_OS" = "Linux" ]; then
+              echo "CODEX_BIN=$(npm root -g)/@openai/codex/bin/codex.js" >> "$GITHUB_ENV"
+              echo "GROK_BIN=$(command -v grok)" >> "$GITHUB_ENV"
+            else
+              echo "CODEX_BIN=$(npm root -g)\\@openai\\codex\\bin\\codex.js" >> "$GITHUB_ENV"
+              grokPath="$(powershell -NoProfile -Command "(Get-Command grok).Source")"
+              echo "GROK_BIN=$grokPath" >> "$GITHUB_ENV"
+            fi
+          } > install.log 2>&1
+          cat install.log
+          exit 0
+
+      - name: Verificar agentes instalados
+        shell: bash
+        run: |
           set -euo pipefail
-          npm install -g @openai/codex@0.178.0
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            curl -fsSL https://x.ai/cli/unified/install.sh | bash
-            echo "$HOME/.grok/bin" >> "$GITHUB_PATH"
-          else
-            powershell -NoProfile -ExecutionPolicy ByPass -c "irm https://x.ai/cli/unified/install.ps1 | iex"
-            echo "$USERPROFILE/.grok/bin" >> "$GITHUB_PATH"
-          fi
           codex --version
           grok version
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            echo "CODEX_BIN=$(npm root -g)/@openai/codex/bin/codex.js" >> "$GITHUB_ENV"
-            echo "GROK_BIN=$(command -v grok)" >> "$GITHUB_ENV"
-          else
-            echo "CODEX_BIN=$(npm root -g)\\@openai\\codex\\bin\\codex.js" >> "$GITHUB_ENV"
-            grokPath="$(powershell -NoProfile -Command "(Get-Command grok).Source")"
-            echo "GROK_BIN=$grokPath" >> "$GITHUB_ENV"
-          fi
 
       - name: Real-agent E2E (deterministic local model, no paid account)
         shell: bash
@@ -186,12 +203,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [ -f e2e.log ] || : > e2e.log
+          {
+            echo '### install'
+            cat install.log 2>/dev/null || true
+            echo '### e2e'
+            cat e2e.log 2>/dev/null || true
+          } > log-e2e.txt
           git config user.name "remand-ci"
           git config user.email "ci@remand.local"
           RAMA="ci-diagnostico/e2e-$(echo "$RUNNER_OS" | tr '[:upper:]' '[:lower:]')"
           git checkout -B "$RAMA"
-          git add -f e2e.log
+          git add -f log-e2e.txt
           git commit --allow-empty -m "e2e ${GITHUB_SHA} ${RUNNER_OS}"
           git push --force origin "$RAMA"
 
