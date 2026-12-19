@@ -96,8 +96,9 @@ export function appendAudit(input: AuditInput, environment: HookEnvironment): Au
   try {
     const anchor = readAuditAnchor(environment);
     const localHead = readLocalHead(environment);
-    const walHasContent = fs.existsSync(environment.auditPath) && fs.statSync(environment.auditPath).size > 0;
-    if (!localHead && walHasContent) {
+    // Si el WAL existe (aunque esté truncado a 0) y su high-water mark no, alguien
+    // borró local-head.json: fail-closed en vez de reiniciar la cadena en génesis.
+    if (!localHead && fs.existsSync(environment.auditPath)) {
       throw new Error('audit.local-head-missing: WAL exists but its high-water mark is absent');
     }
     const last = readLastRecord(environment.auditPath);
@@ -283,7 +284,10 @@ export function verifyAuditFile(
       result.ok = false;
       result.errors.push('audit WAL installationId does not match the local high-water mark');
     }
-  } else if (localHead === null && result.entries > 0) {
+  } else if (localHead === null) {
+    // El archivo WAL existe (pasamos el chequeo de existencia de arriba): si el
+    // high-water mark falta, lo borraron. Antes esto sólo fallaba con entries>0,
+    // así que truncar el WAL a 0 bytes y borrar local-head.json pasaba desapercibido.
     result.ok = false;
     result.errors.push('audit.local-head-missing: WAL exists but its high-water mark is absent');
   }

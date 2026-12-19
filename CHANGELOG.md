@@ -23,6 +23,24 @@ el cambio buscado. Ajusta con una regla de política o permite el comando concre
 - `env`/`command`/`nohup` siguen permitidos de forma segura: el lector los desenvuelve y
   juzga el comando envuelto (`nohup rm -rf src` se juzga por `rm`, no por `nohup`).
 
+### Audit trail: truncamiento y borrado del high-water mark
+
+El WAL ya tenía cadena de hashes por entrada (`prevHash` + `hash`, detecta ediciones) y un
+ancla firmada por el servidor (`server-anchor.json`, Ed25519) que frena truncar por debajo
+de su `seq` cuando está presente. Se cerró el hueco local que quedaba:
+
+- **Truncar el WAL y borrar `local-head.json` ya no pasa desapercibido.** Antes
+  `verifyAuditFile` sólo exigía el high-water mark (HWM) cuando el WAL tenía entradas, así
+  que truncar el WAL a 0 bytes y borrar el HWM daba `audit verify` OK. Ahora la ausencia del
+  HWM con el WAL presente es un error, y el siguiente `appendAudit` falla cerrado en vez de
+  reiniciar la cadena en génesis (que habría borrado rastro del truncamiento).
+- **Límite real (documentado, no arreglable en local):** quien es el mismo usuario del
+  sistema puede reescribir o borrar cualquier archivo bajo `~/.remand` (WAL, HWM, cursor y
+  ancla) de forma consistente y rollbackpear la auditoría entera a un estado viejo verosímil.
+  Para que no se pueda borrar hace falta anclarlo **fuera**: el checkpoint firmado del
+  servidor (`remand git-guard servidor` / flush con `REMAND_API_URL`) es el ancla externa;
+  sin servidor, la auditoría local da evidencia pero no certificación irrefutable.
+
 ### Capa 1: hook dentro del agente
 
 - **Motor de efectos nuevo.** Un lector de shell sin dependencias lee cada comando como
