@@ -18,6 +18,10 @@ function paqueteFalso(base, nombre, archivo) {
   return { dir, requerir: createRequire(path.join(base, 'index.js')) };
 }
 
+// En macOS `os.tmpdir()` (/var/folders/…) es symlink de /private/var/… y la
+// resolución de Node devuelve la realpath; se normalizan los dos lados.
+const real = (p) => fs.realpathSync(p);
+
 test('los paquetes opcionales cubren win32/linux x64/arm64 y el JAR no es uno de ellos', () => {
   assert.deepEqual(
     PAQUETES_BINARIOS.map((p) => `${p.nombre}:${p.os}/${p.cpu}:${p.archivo}`),
@@ -37,13 +41,13 @@ test('rutaBinarioPlataforma encuentra el binario del paquete opcional instalado'
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   const win = paqueteFalso(base, 'remand-win32-x64', 'bin/srt-win.exe');
   assert.equal(
-    rutaBinarioPlataforma('win32', 'x64', { requerir: win.requerir }),
-    path.join(win.dir, 'bin', 'srt-win.exe'),
+    real(rutaBinarioPlataforma('win32', 'x64', { requerir: win.requerir })),
+    real(path.join(win.dir, 'bin', 'srt-win.exe')),
   );
   const linux = paqueteFalso(base, 'remand-linux-arm64', 'bin/apply-seccomp');
   assert.equal(
-    rutaBinarioPlataforma('linux', 'arm64', { requerir: linux.requerir }),
-    path.join(linux.dir, 'bin', 'apply-seccomp'),
+    real(rutaBinarioPlataforma('linux', 'arm64', { requerir: linux.requerir })),
+    real(path.join(linux.dir, 'bin', 'apply-seccomp')),
   );
 });
 
@@ -73,8 +77,8 @@ test('en el checkout del monorepo usa el vendor de sandbox-runtime si falta el p
   fs.writeFileSync(path.join(srt, 'vendor', 'seccomp', 'x64', 'apply-seccomp'), 'binario de prueba');
   const requerir = createRequire(path.join(base, 'index.js'));
   assert.equal(
-    rutaBinarioPlataforma('linux', 'x64', { requerir }),
-    path.join(srt, 'vendor', 'seccomp', 'x64', 'apply-seccomp'),
+    real(rutaBinarioPlataforma('linux', 'x64', { requerir })),
+    real(path.join(srt, 'vendor', 'seccomp', 'x64', 'apply-seccomp')),
   );
 });
 
