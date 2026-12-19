@@ -231,8 +231,11 @@ jobs:
           home="$RUNNER_TEMP/remand-home"
           proyecto="$RUNNER_TEMP/remand-proyecto"
           mkdir -p "$home" "$proyecto"
+          # `./dist/…` (no `dist/…`): npm lee `dist/remand-x.tgz` como shorthand
+          # github `usuario/repo` (2 segmentos) y intenta `git ls-remote`. Con `./`
+          # es inequívocamente un archivo local.
           npm install -g --prefix "$prefix" --omit=optional --no-audit --no-fund \
-            "dist/remand-${version}.tgz" "dist/remand-linux-x64-${version}.tgz"
+            "./dist/remand-${version}.tgz" "./dist/remand-linux-x64-${version}.tgz"
           (
             cd "$proyecto"
             HOME="$home" USERPROFILE="$home" "$prefix/bin/remand" --version
@@ -246,7 +249,7 @@ jobs:
           fi
 
           prefix2="$RUNNER_TEMP/remand-prefix-sin-opt"
-          npm install -g --prefix "$prefix2" --omit=optional --no-audit --no-fund "dist/remand-${version}.tgz"
+          npm install -g --prefix "$prefix2" --omit=optional --no-audit --no-fund "./dist/remand-${version}.tgz"
           set +e
           (cd "$proyecto" && HOME="$home" USERPROFILE="$home" "$prefix2/bin/remand" sandbox verificar) > "$RUNNER_TEMP/sin-opt.txt" 2>&1
           status=$?
