@@ -196,10 +196,10 @@ jobs:
           fi
 
   empaquetado:
-    name: empaquetado npm (tarball)
+    name: empaquetado npm (tarballs)
     runs-on: ubuntu-latest
     needs: test
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -211,23 +211,55 @@ jobs:
       - name: Install
         run: npm ci
 
-      # Ensayo de publicación: mismo tarball que usa publish.yml, sin subirlo.
+      # Ensayo de publicación: mismos tarballs que usa publish.yml, sin subirlos.
       - name: Build and pack (publishable)
         run: npm run empaquetar -- --destino dist --publicar
 
-      - name: Inspect tarball
+      - name: Inspect tarballs (principal y plataformas)
         shell: bash
         run: |
           set -euo pipefail
-          tgz="$(ls dist/remand-*.tgz)"
-          echo "tarball: $tgz"
-          tar -tzf "$tgz" | sort
-          tar -xzOf "$tgz" package/package.json | node -e "let s='';process.stdin.on('data',(d)=>s+=d).on('end',()=>{const p=JSON.parse(s);if(p.private)throw new Error('private:true');if(p.publishConfig?.provenance!==true)throw new Error('sin provenance');console.log('publicable:',p.name+'@'+p.version)})"
+          ls -lh dist/*.tgz
+          node scripts/verificar-tarballs.mjs dist
 
-      - name: Upload tarball
+      - name: Install from tarballs on Linux and check actionable error
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./packages/cli/package.json').version")"
+          prefix="$RUNNER_TEMP/remand-prefix"
+          home="$RUNNER_TEMP/remand-home"
+          proyecto="$RUNNER_TEMP/remand-proyecto"
+          mkdir -p "$home" "$proyecto"
+          npm install -g --prefix "$prefix" --omit=optional --no-audit --no-fund \
+            "dist/remand-${version}.tgz" "dist/remand-linux-x64-${version}.tgz"
+          (
+            cd "$proyecto"
+            HOME="$home" USERPROFILE="$home" "$prefix/bin/remand" --version
+            HOME="$home" USERPROFILE="$home" "$prefix/bin/remand" init --solo claude,opencode
+            HOME="$home" USERPROFILE="$home" "$prefix/bin/remand" doctor
+            HOME="$home" USERPROFILE="$home" "$prefix/bin/remand" sandbox verificar > "$RUNNER_TEMP/con-opt.txt" 2>&1 || true
+          )
+          if grep -qE "falta el paquete opcional|ENOENT" "$RUNNER_TEMP/con-opt.txt"; then
+            cat "$RUNNER_TEMP/con-opt.txt"
+            exit 1
+          fi
+
+          prefix2="$RUNNER_TEMP/remand-prefix-sin-opt"
+          npm install -g --prefix "$prefix2" --omit=optional --no-audit --no-fund "dist/remand-${version}.tgz"
+          set +e
+          (cd "$proyecto" && HOME="$home" USERPROFILE="$home" "$prefix2/bin/remand" sandbox verificar) > "$RUNNER_TEMP/sin-opt.txt" 2>&1
+          status=$?
+          set -e
+          test "$status" -ne 0
+          grep -q "remand-linux-x64" "$RUNNER_TEMP/sin-opt.txt"
+          grep -q "npm install -g remand-linux-x64" "$RUNNER_TEMP/sin-opt.txt"
+          cat "$RUNNER_TEMP/sin-opt.txt"
+
+      - name: Upload tarballs
         uses: actions/upload-artifact@v4
         with:
-          name: remand-tarball
-          path: dist/remand-*.tgz
+          name: remand-tarballs
+          path: dist/*.tgz
           if-no-files-found: error
           retention-days: 7

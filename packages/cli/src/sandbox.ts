@@ -29,6 +29,7 @@ import {
   limpiarTemporales,
   prepararAlmacenRemand,
   prepararCarpetasAgente,
+  rutaBinarioPlataforma,
   citar,
   dentroDe,
   type CarpetasPreparadas,
@@ -394,7 +395,7 @@ async function instalarWindows(args: string[]): Promise<number> {
   const excluir = [reglasBoveda.dirBoveda({ homeDir: environment.homeDir, env: process.env })];
   if (process.env.REMAND_BOVEDA_LLAVE) excluir.push(path.resolve(process.env.REMAND_BOVEDA_LLAVE));
   const resultado = await modulo.installWindowsSandboxAsync({
-    srtWin: modulo.resolveSrtWin({ path: modulo.VENDORED_SRT_WIN_EXE }),
+    srtWin: modulo.resolveSrtWin({ path: rutaBinarioPlataforma('win32', process.arch) }),
     skipProfileGrant: args.includes('--sin-perfil'),
     profileExclude: excluir,
     onProfileGrantStart: (aviso) => process.stderr.write(`remand sandbox: ${aviso}\n`),
@@ -414,7 +415,7 @@ async function desinstalarWindows(args: string[]): Promise<number> {
   if (process.platform !== 'win32') throw new Error('remand sandbox desinstalar sólo aplica a Windows nativo');
   if (args.some((a) => a !== '--todo')) throw new Error(`opción desconocida: ${args.join(' ')}`);
   const modulo = await import('@anthropic-ai/sandbox-runtime');
-  const resultado = modulo.uninstallWindowsSandbox({ srtWin: modulo.resolveSrtWin({ path: modulo.VENDORED_SRT_WIN_EXE }) });
+  const resultado = modulo.uninstallWindowsSandbox({ srtWin: modulo.resolveSrtWin({ path: rutaBinarioPlataforma('win32', process.arch) }) });
   if (resultado.cancelled) {
     process.stderr.write('remand sandbox: desinstalación cancelada (se cerró el aviso de UAC).\n');
     return 1;

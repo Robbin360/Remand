@@ -70,7 +70,7 @@ Evidencia: `tests/hook-harness/RESULTS.md` (arnés de esta versión: contrato 19
 
 ## Instalación
 
-Estado: beta temprana (0.6.0). Todavía no está publicado en npm; se instala desde el repo. Licencia Apache-2.0; ver [NOTICE](NOTICE).
+Estado: beta temprana (0.6.0). Todavía no está publicado en npm; se instala desde el repo. En Linux/Windows el binario nativo del sandbox viaja en un paquete opcional `remand-<os>-<cpu>`; en macOS el sandbox usa Seatbelt y no necesita ninguno. Licencia Apache-2.0; ver [NOTICE](NOTICE).
 
 Necesitas Node.js 22.12 o más nuevo y git.
 
@@ -78,8 +78,9 @@ Necesitas Node.js 22.12 o más nuevo y git.
 git clone https://github.com/Robbin360/remand remand
 cd remand
 npm install
-npm run empaquetar                      # arma remand-0.6.0.tgz (no publica nada)
-npm install -g ./remand-0.6.0.tgz       # instala el comando `remand`
+npm run empaquetar                      # arma remand-0.6.0.tgz + los 4 remand-<os>-<cpu>-0.6.0.tgz (no publica nada)
+# Linux/Windows: el binario nativo viaja en el paquete de tu plataforma (ejemplo: Linux x64)
+npm install -g ./remand-0.6.0.tgz ./remand-linux-x64-0.6.0.tgz
 
 cd ~/mi-proyecto
 remand init                             # detecta tus agentes e instala todo

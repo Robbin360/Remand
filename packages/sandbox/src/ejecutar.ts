@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { SandboxManager as TipoSandboxManager } from '@anthropic-ai/sandbox-runtime';
 import type { PoliticaSandbox } from './politica.js';
+import { rutaBinarioPlataforma } from './vendor.js';
 
 export interface Diagnostico {
   ok: boolean;
@@ -35,17 +36,29 @@ async function cargarSrt(): Promise<Srt> {
   return srtCargado;
 }
 
-/** Ruta del helper nativo de Windows incluido en sandbox-runtime (no existe en las demás plataformas). */
-async function rutaSrtWin(): Promise<string | undefined> {
-  if (process.platform !== 'win32') return undefined;
-  const modulo = moduloSrt ??= await import('@anthropic-ai/sandbox-runtime');
-  return modulo.VENDORED_SRT_WIN_EXE;
-}
-
-/** Config específica de Windows: el path explícito evita ambigüedades al empaquetar. */
-async function configSrt(plataforma: NodeJS.Platform = process.platform): Promise<Record<string, unknown>> {
-  if (plataforma !== 'win32') return {};
-  return { windows: { srtWin: { path: await rutaSrtWin() } } };
+/**
+ * Config nativa por plataforma: el path explícito apunta al paquete opcional
+ * (`remand-win32-*` o `remand-linux-*`) y evita que sandbox-runtime busque
+ * `vendor/` junto al bundle, donde ya no hay binarios.
+ */
+function configSrt(politica: Pick<PoliticaSandbox, 'srt'>, plataforma: NodeJS.Platform = process.platform): Record<string, unknown> {
+  if (plataforma === 'win32') {
+    const windows = politica.srt.windows ?? {};
+    return {
+      windows: {
+        ...windows,
+        srtWin: { ...(windows.srtWin ?? {}), path: rutaBinarioPlataforma('win32', process.arch) },
+      },
+    };
+  }
+  if (plataforma === 'linux') {
+    const seccomp = politica.srt.seccomp ?? {};
+    // argv0 incrusta apply-seccomp en el propio ejecutable; si la política lo
+    // pide, no se pisa con un path externo.
+    if (seccomp.argv0) return {};
+    return { seccomp: { ...seccomp, applyPath: rutaBinarioPlataforma('linux', process.arch) } };
+  }
+  return {};
 }
 
 function plataformaSoportada(SandboxManager: Srt): string | null {
@@ -70,13 +83,13 @@ export async function diagnosticar(politica: Pick<PoliticaSandbox, 'srt'>): Prom
   const noSoportada = plataformaSoportada(SandboxManager);
   if (noSoportada) return { ok: false, plataforma, errores: [noSoportada], avisos: [] };
   try {
-    await SandboxManager.initialize({ ...politica.srt, ...(await configSrt()) });
+    await SandboxManager.initialize({ ...politica.srt, ...configSrt(politica) });
     const { errores, avisos } = dependencias(SandboxManager);
     return { ok: errores.length === 0, plataforma, errores, avisos };
   } catch (error) {
     const texto = error instanceof Error ? error.message : String(error);
     const errores = [texto];
-    if (process.platform === 'win32' && !errores.some((e) => /remand sandbox instalar/i.test(e))) {
+    if (process.platform === 'win32' && !errores.some((e) => /remand sandbox instalar|falta el paquete opcional remand-/i.test(e))) {
       errores.push('Windows nativo necesita una instalación única por máquina: remand sandbox instalar (pide UAC). WSL2 también funciona.');
     }
     return { ok: false, plataforma, errores, avisos: [] };
@@ -163,7 +176,7 @@ export async function ejecutarEnSandbox(argv: string[], politica: PoliticaSandbo
   const SandboxManager = await cargarSrt();
   const noSoportada = plataformaSoportada(SandboxManager);
   if (noSoportada) throw new Error(noSoportada);
-  await SandboxManager.initialize({ ...politica.srt, ...(await configSrt()) });
+  await SandboxManager.initialize({ ...politica.srt, ...configSrt(politica) });
   const dep = dependencias(SandboxManager);
   for (const a of dep.avisos) avisar(`remand sandbox: aviso: ${a}`);
   if (dep.errores.length > 0) {

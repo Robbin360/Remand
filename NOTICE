@@ -76,9 +76,10 @@ SOFTWARE.
    BUNDLED into the CLI's dist/remand.js (imported through packages/sandbox): it
    builds the OS sandbox
    (bubblewrap + seccomp + network proxy on Linux, Seatbelt on macOS, and an experimental user-account/WFP sandbox on Windows). Its helper
-   binaries ship in dist/vendor/ (seccomp/apply-seccomp,
-   java-proxy-agent/srt-proxy-agent.jar and
-   srt-win/{x64,arm64}/srt-win.exe, all Apache-2.0). The package has no
+   binaries ship as optional per-platform packages (remand-win32-x64,
+   remand-win32-arm64, remand-linux-x64, remand-linux-arm64, all Apache-2.0),
+   except java-proxy-agent/srt-proxy-agent.jar, which is shared and ships in
+   dist/vendor/ of the main package (Apache-2.0). The package has no
    NOTICE file of its own.
    Its dependencies bundled with it into dist/remand.js (versions fixed by
    package-lock.json):

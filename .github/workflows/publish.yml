@@ -78,23 +78,24 @@ jobs:
       - name: Update npm
         run: npm install -g npm@latest
 
-      - name: Build publishable tarball
+      - name: Build publishable tarballs
         run: npm run empaquetar -- --destino dist --publicar
 
-      - name: Verify tarball
+      - name: Verify tarballs (principal y plataformas)
         shell: bash
         run: |
           set -euo pipefail
-          tgz="$(ls dist/remand-*.tgz)"
-          echo "tarball: $tgz"
-          tar -tzf "$tgz" | sort
-          tar -xzOf "$tgz" package/package.json | node -e "let s='';process.stdin.on('data',(d)=>s+=d).on('end',()=>{const p=JSON.parse(s);if(p.private)throw new Error('private:true');if(p.name!=='remand')throw new Error('nombre inesperado: '+p.name);if(p.publishConfig?.provenance!==true)throw new Error('sin provenance');console.log('publicable:',p.name+'@'+p.version)})"
+          for tgz in dist/*.tgz; do
+            echo "tarball: $tgz"
+            tar -tzf "$tgz" | sort
+          done
+          node scripts/verificar-tarballs.mjs dist
 
-      - name: Upload tarball
+      - name: Upload tarballs
         uses: actions/upload-artifact@v4
         with:
           name: remand-publish-${{ github.sha }}
-          path: dist/remand-*.tgz
+          path: dist/*.tgz
           if-no-files-found: error
           retention-days: 7
 
@@ -110,16 +111,22 @@ jobs:
           fi
           npm config set //registry.npmjs.org/:_authToken "$NODE_AUTH_TOKEN"
 
-      - name: Publish with token
+      - name: Publish platform packages and main with token
         if: inputs.auth == 'token'
         run: |
           set -euo pipefail
-          tgz="$(ls dist/remand-*.tgz)"
-          npm publish "$tgz" --provenance --access public --tag "${{ inputs.dist-tag }}"
+          version="$(node -p "require('./packages/cli/package.json').version")"
+          for plataforma in win32-x64 win32-arm64 linux-x64 linux-arm64; do
+            npm publish "dist/remand-${plataforma}-${version}.tgz" --provenance --access public --tag "${{ inputs.dist-tag }}"
+          done
+          npm publish "dist/remand-${version}.tgz" --provenance --access public --tag "${{ inputs.dist-tag }}"
 
-      - name: Publish with trusted publishing (OIDC)
+      - name: Publish platform packages and main with trusted publishing (OIDC)
         if: inputs.auth == 'oidc'
         run: |
           set -euo pipefail
-          tgz="$(ls dist/remand-*.tgz)"
-          npm publish "$tgz" --provenance --access public --tag "${{ inputs.dist-tag }}"
+          version="$(node -p "require('./packages/cli/package.json').version")"
+          for plataforma in win32-x64 win32-arm64 linux-x64 linux-arm64; do
+            npm publish "dist/remand-${plataforma}-${version}.tgz" --provenance --access public --tag "${{ inputs.dist-tag }}"
+          done
+          npm publish "dist/remand-${version}.tgz" --provenance --access public --tag "${{ inputs.dist-tag }}"
