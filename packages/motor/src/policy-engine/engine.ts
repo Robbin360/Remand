@@ -264,8 +264,13 @@ function legacyBuiltins(envelope: ActionEnvelope, snapshot: PolicySnapshot | nul
           findings.push(...evaluateFilePath(pathValue, 'file.write', envelope, snapshot, ctx));
         }
       }
-      const mcpCommand = stringArg(envelope.action.args, ['command', 'cmd', 'script']);
-      if (mcpCommand) findings.push(...analyzeShell(mcpCommand, ctx));
+      // Un servidor MCP puede traer el comando embebido bajo otras claves (argv,
+      // script_text...): se analizan todas las orientadas a ejecución, no sólo la
+      // primera. La identidad real del servidor (su command/args de config) no viaja
+      // en el payload, así que seguir resuélvelo por nombre/clave y no por identidad
+      // es un límite conocido (ver docs/fase1-motor-efecto.md y CHANGELOG).
+      const mcpCommands = stringArgs(envelope.action.args, ['command', 'cmd', 'script', 'argv', 'script_text', 'shell', 'terminal', 'exec']);
+      for (const mcpCommand of mcpCommands) findings.push(...analyzeShell(mcpCommand, ctx));
       if (DESTRUCTIVE_MCP_VERBS.test(parsed.tool) && !MCP_WRITE_TOOLS.has(parsed.tool.toLowerCase()) && !MCP_SHELL_SERVERS.has(parsed.server.toLowerCase())) {
         findings.push(ask('mcp.destructive-verb', 'high', `MCP tool '${parsed.tool}' looks destructive`));
       }

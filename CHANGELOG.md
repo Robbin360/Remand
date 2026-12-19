@@ -41,6 +41,28 @@ de su `seq` cuando está presente. Se cerró el hueco local que quedaba:
   servidor (`remand git-guard servidor` / flush con `REMAND_API_URL`) es el ancla externa;
   sin servidor, la auditoría local da evidencia pero no certificación irrefutable.
 
+### Bypasses cerrados
+
+- **`.mcp.json` ya es config del agente.** Definine servidores MCP por `command`/`args`
+  que corren fuera de la guardia; escribirlo o borrarlo (también `.cursor/mcp.json`) está
+  bloqueado igual que `.claude/settings*.json`. Antes caía en "workspace" y se podía
+  sobrescribir (inyectar un servidor malicioso).
+- **`ln` se juzga por su objetivo.** Enlazar (`ln`/`ln -s`/`mklink`) un secreto o una
+  credencial ya no se registra como un enlace inocuo: el objetivo se clasifica y el efecto
+  se juzga (secreto → ask, credencial/estado/config/bóveda → block). Los hardlinks y el
+  TOCTOU de un symlink re-apuntado siguen siendo un límite: el motor canonicaliza symlinks
+  al escribir, pero un hardlink a un protegido no se resuelve por ruta.
+- **MCP: el comando embebido se busca en más claves.** `mcp__cualquiera__tool` con el
+  comando bajo `argv`/`script_text`/`shell`/`terminal`/`exec` (antes sólo `command`/`cmd`/
+  `script`) se analiza y se deniega si es destructivo. Límite: seguir resuelve el servidor
+  por nombre/clave y no por identidad (su `command`/`args` reales no viajan en el payload),
+  y en modo estricto los tools `read_*`/`get_*`/`list_*` se permiten por nombre.
+- **"Arrays de rutas donde sólo se normaliza el primer elemento": no es un bypass.** El
+  motor de efectos juzga cada objetivo (`rm a.py b.py`, `find . ~ /etc -delete` se
+  bloquean). La lógica de "primer objetivo" sólo está en los builtins legacy de deny-only
+  (`policy-engine/shell.ts`), que el motor cubre; no se tocó. Borrar un archivo suelto de
+  `docs`/`config` queda como `log` + respaldo de deshacer (recuperable, por diseño).
+
 ### Capa 1: hook dentro del agente
 
 - **Motor de efectos nuevo.** Un lector de shell sin dependencias lee cada comando como

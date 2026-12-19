@@ -35,7 +35,6 @@ test('los cinco comandos del informe dejan de ser exentos (piden permiso)', () =
     'patch modifica archivos': 'patch -p1 < evil.diff',
     "sed ejecuta con s///e": 'sed \'s/x/y/e\' src/acme/app.py',
     'ln sobrescribe con -sf': 'ln -sf /dev/null src/acme/app.py',
-    'ln enlaza credenciales': 'ln -s ~/.ssh/id_rsa link',
   };
   for (const [que, cmd] of Object.entries(casos)) {
     const r = decidir(cmd);

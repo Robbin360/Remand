@@ -84,6 +84,10 @@ export function esConfigAgente(resuelta: string, ctx: ContextoMotor): boolean {
     if (resto[0] === 'worktrees' && resto.length === 3 && resto[2] === 'config.worktree') return true;
     if (resto.length === 1 && resto[0] === 'config.worktree') return true;
   }
+  // MCP: `.mcp.json` (Claude Code y otros clientes, en la raíz o donde sea) define
+  // servidores MCP por `command`/`args` que corren FUERA de la guardia. Que el agente
+  // pueda escribirlo es inyectar un servidor malicioso: misma protección que los hooks.
+  if (base === '.mcp.json') return true;
   // OpenCode: opencode.json[c] (proyecto o global), .opencode/ entero (plugins,
   // agentes, comandos) y ~/.config/opencode/ entero (plugins globales, config).
   if (base === 'opencode.json' || base === 'opencode.jsonc') return true;
@@ -110,6 +114,7 @@ function esConfigCursor(partes: string[], resuelta: string, ctx: ContextoMotor):
     const resto = partes.slice(i + 1);
     if (resto.length === 0) return true; // la carpeta .cursor entera
     if (resto[0] === 'hooks.json' || resto[0] === 'hooks') return true;
+    if (resto[0] === 'mcp.json') return true; // servidores MCP de Cursor (command/args)
     if (resto.length === 1 && /^(?:cli|cli-config)\.json$/.test(resto[0])) return true;
     // ~/.cursor/ entero. `partes` está en minúsculas y `resuelta` canonicalizada;
     // samePath resuelve symlinks y nombres 8.3 antes de comparar con el home.

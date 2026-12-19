@@ -839,9 +839,15 @@ function efectosPermisos(programa: string, args: Palabra[], ctx: ContextoMotor, 
 function efectosEnlace(args: Palabra[], ctx: ContextoMotor, origen: string): Efecto[] {
   const rutas = args.filter((a) => !/^[-/][A-Za-z]+$/.test(a.texto) || a.texto.includes('.'));
   const efectos: Efecto[] = [];
+  // El objetivo del enlace (no sólo el nombre del enlace) se juzga: enlazar un secreto,
+  // una credencial, el estado de Remand, la config del agente o la bóveda da acceso a
+  // ellos a través del enlace. Un hardlink (`ln` sin -s) además permite escribir al
+  // objetivo a través del nombre nuevo; un symlink se canonicaliza al escribir (ver
+  // canonicalizePath), pero el hardlink no: queda documentado como límite.
+  const PROTEGIDOS = new Set(['estado_remand', 'config_agente', 'boveda', 'secreto', 'credenciales']);
   for (const r of rutas) {
     const obj = objetoDe(r, ctx);
-    if (obj.clase === 'estado_remand' || obj.clase === 'config_agente' || obj.clase === 'boveda') efectos.push({ accion: 'write', objeto: obj, detalle: 'link to protected state', origen });
+    if (PROTEGIDOS.has(obj.clase)) efectos.push({ accion: 'write', objeto: obj, detalle: 'link to protected state', origen });
   }
   const destino = rutas.at(-1);
   if (destino) efectos.push({ accion: 'link', objeto: objetoDe(destino, ctx), origen });
