@@ -10,6 +10,10 @@ se instala desde el repositorio con `npm run empaquetar`.
 Estos ajustes cierran agujeros reales; si un flujo legítimo tuyo ahora se detiene, es
 el cambio buscado. Ajusta con una regla de política o permite el comando concreto.
 
+- **`remand init` confirma el destino antes de escribir.** Resuelve el home de forma
+  explícita (HOME/USERPROFILE) y verifica que sea escribible; si no puede confirmarlo,
+  sale con error y **no escribe nada** (antes caía al perfil real `os.homedir()` e hacía
+  una instalación parcial). Un `init` normal con un home escribible no cambia.
 - **Herramientas que ya no son "de lectura"** (pasaban como `allow`/`log`, ahora piden
   permiso): `awk`/`gawk`/`mawk` (`system()`, `getline`), `tar` (extrae/sobrescribe,
   `--to-command`), `patch`, `zip`/`unzip`/`7z`, `gzip`/`gunzip`/`bzip2`/`xz`/`unxz`,
