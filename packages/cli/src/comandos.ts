@@ -22,7 +22,7 @@ import './capa-sandbox.js';
 import './capa-boveda.js';
 import './integraciones/index.js';
 import { buscarIntegracion, listarCapas, listarIntegraciones, type Cambio, type Chequeo, type Contexto, type EstadoChequeo } from './registro.js';
-import { crearContexto, escribir, escribirError, flag, legible } from './util.js';
+import { confirmarHomeDestino, crearContexto, escribir, escribirError, flag, legible } from './util.js';
 import { versionRemand } from './version.js';
 
 const MANIFIESTO = (ctx: Contexto) => path.join(ctx.proyecto, '.remand', 'instalacion.json');
@@ -46,6 +46,13 @@ export function comandoInit(args: string[]): number {
     return 0;
   }
   const ctx = crearContexto(opcionesComunes(args));
+  // Se confirma el destino ANTES de escribir nada: sin fallback al perfil real y
+  // sin instalación parcial. Si no se puede confirmar, no se escribe nada.
+  const destino = confirmarHomeDestino(ctx.env);
+  if (!destino.confirmado) {
+    escribirError(`remand init: no puedo confirmar el destino: ${destino.motivo}. No escribí nada; define HOME/USERPROFILE hacia un destino escribible o usa --dir.\n`);
+    return 1;
+  }
   const solo = (flag(args, '--solo') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   const sinGit = args.includes('--sin-git');
   const sinSecretos = args.includes('--sin-secretos');

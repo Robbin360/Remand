@@ -9,6 +9,37 @@ export function homeDe(env: NodeJS.ProcessEnv = process.env): string {
   return process.platform === 'win32' ? env.USERPROFILE || env.HOME || os.homedir() : env.HOME || env.USERPROFILE || os.homedir();
 }
 
+export interface DestinoHome {
+  home: string;
+  /** true sólo si el destino vino de una variable explícita y se verificó escribible. */
+  confirmado: boolean;
+  motivo?: string;
+}
+
+/**
+ * Resuelve el directorio destino para una operación de escritura (`init`, instaladores)
+ * SIN caer al perfil real: exige una variable explícita (HOME/USERPROFILE) y verifica que
+ * el directorio exista o se pueda crear y sea escribible. Si `confirmado` es false, el
+ * llamador no debe escribir nada (ni a medias). `homeDe` sigue existiendo para lecturas y
+ * detección, donde el fallback a `os.homedir()` es inofensivo.
+ */
+export function confirmarHomeDestino(env: NodeJS.ProcessEnv = process.env): DestinoHome {
+  const explicito = process.platform === 'win32' ? env.USERPROFILE || env.HOME : env.HOME || env.USERPROFILE;
+  if (!explicito || !explicito.trim()) {
+    return { home: '', confirmado: false, motivo: 'HOME/USERPROFILE no está definido: no instalo en el perfil real por defecto' };
+  }
+  const home = path.resolve(explicito);
+  try {
+    fs.mkdirSync(home, { recursive: true });
+    const modos = process.platform === 'win32' ? fs.constants.W_OK : fs.constants.W_OK | fs.constants.X_OK;
+    fs.accessSync(home, modos);
+    return { home, confirmado: true };
+  } catch (error) {
+    const detalle = error instanceof Error ? error.message : String(error);
+    return { home, confirmado: false, motivo: `no puedo escribir en el directorio destino ${home} (${detalle})` };
+  }
+}
+
 export function crearContexto(opciones: { dir?: string; alcance?: 'proyecto' | 'usuario'; env?: NodeJS.ProcessEnv } = {}): Contexto {
   const env = opciones.env ?? process.env;
   const base = path.resolve(opciones.dir ?? process.cwd());
