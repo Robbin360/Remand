@@ -31,20 +31,41 @@ interface EstadoLinea {
 
 const PROFUNDIDAD_MAX = 6;
 
-/** Herramientas que sólo leen o calculan: allow. */
+/**
+ * Herramientas que sólo leen o calculan y no tocan disco: allow.
+ *
+ * FUERA de esta lista, a propósito, todo lo que puede escribir, mover o ejecutar
+ * (aunque sea "de lectura" en el día a día): awk/gawk/mawk (system(), getline),
+ * tar (extrae/sobrescribe, --to-command), patch, zip/unzip/7z, gzip/gunzip/
+ * bzip2/xz/unxz (reemplazan la entrada), split/csplit/iconv -o, yq -i y watch
+ * (corre un comando una y otra vez y el lector NO lo desenvuelve). Esos caen en
+ * "programa desconocido" -> ask.
+ *
+ * env/command/nohup sí siguen aquí: el lector (lector/envoltorios.ts) los
+ * desenvuelve, así que `env rm -rf src` se juzga por `rm`, no por `env`; sólo
+ * quedan como programa cuando van solos (`command -v`, `env`), que es inocuo.
+ * watch no está en ENVOLTORIOS, así que se saca de la lista.
+ *
+ * tee/touch/mkdir/cp/install sí pueden escribir, pero se analizan como `write`
+ * más abajo (antes de llegar a esta lista), no son exentos. `sort` se queda
+ * porque `sort -o` es el único flag de escritura y la corrida e2e (t6) depende
+ * de `sort`/`sort -i` como lectura; queda documentado. `kill`/`open`/`code` se
+ * quedan: mandan señales o abren un archivo con la app asociada, no ejecutan un
+ * comando arbitrario ni escriben/mueven por su cuenta.
+ */
 const LECTURA = new Set([
   'ls', 'll', 'dir', 'cat', 'bat', 'batcat', 'head', 'tail', 'less', 'more', 'wc', 'grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack',
   'fd', 'fdfind', 'tree', 'stat', 'file', 'du', 'df', 'pwd', 'echo', 'printf', 'which', 'whereis', 'type', 'whoami', 'id',
   'uname', 'hostname', 'date', 'printenv', 'ps', 'pgrep', 'uptime', 'free', 'diff', 'cmp', 'comm', 'sort', 'uniq', 'cut', 'tr',
-  'paste', 'column', 'jq', 'yq', 'awk', 'gawk', 'mawk', 'basename', 'dirname', 'realpath', 'readlink', 'true', 'false', 'test',
+  'paste', 'column', 'jq', 'basename', 'dirname', 'realpath', 'readlink', 'true', 'false', 'test',
   '[', '[[', 'sleep', 'cd', 'pushd', 'popd', 'export', 'set', 'unset', 'alias', 'history', 'man', 'help', 'nl', 'od', 'xxd',
   'hexdump', 'strings', 'md5sum', 'sha1sum', 'sha256sum', 'shasum', 'md5', 'base64', 'seq', 'cal', 'locale', 'lsof', 'nproc',
   'getconf', 'fold', 'fmt', 'expand', 'unexpand', 'wait', 'read', ':', 'env', 'tput', 'clear', 'stty', 'tac', 'rev', 'look',
-  'join', 'split', 'csplit', 'iconv', 'numfmt', 'factor', 'expr', 'bc', 'dc', 'cksum', 'sum', 'xmllint', 'tldr', 'command',
+  'join', 'numfmt', 'factor', 'expr', 'bc', 'dc', 'cksum', 'sum', 'xmllint', 'tldr', 'command',
   'hash', 'ulimit', 'umask', 'shopt', 'source', '.', 'zcat', 'gzcat', 'bzcat', 'xzcat', 'zgrep', 'git-lfs', 'lsb_release',
   'sw_vers', 'arch', 'lscpu', 'lsblk', 'ss', 'netstat', 'ip', 'ifconfig', 'dig', 'nslookup', 'host', 'ping', 'traceroute',
-  'top', 'htop', 'vmstat', 'iostat', 'watch', 'yes', 'tee', 'mkdir', 'touch', 'cp', 'install', 'kill', 'pkill', 'killall',
-  'open', 'xdg-open', 'code', 'tar', 'zip', 'unzip', 'gzip', 'gunzip', 'bzip2', 'xz', 'unxz', '7z', 'patch',
+  'top', 'htop', 'vmstat', 'iostat', 'yes', 'tee', 'mkdir', 'touch', 'cp', 'install', 'kill', 'pkill', 'killall',
+  'open', 'xdg-open', 'code',
   // inocuos que faltaban (corrida e2e con OpenCode: `mktemp -d` pedía permiso)
   'mktemp', 'tempfile', 'tty', 'groups', 'logname', 'users', 'who', 'getent', 'sha224sum', 'sha384sum', 'sha512sum',
   'b2sum', 'shuf', 'tsort', 'pr', 'envsubst', 'timedatectl', 'tzselect', 'nohup', 'apropos', 'whatis', 'info',
@@ -456,12 +477,7 @@ function efectosDePrograma(
   if (programa === 'sed') return efectosSed(args, ctx, origen);
   if (LECTURA.has(programa)) {
     // lecturas de archivos nombrados: un secreto se registra; credenciales piden permiso
-    for (const a of args) {
-      if (a.texto.startsWith('-') || !/[\\/.]/.test(a.texto)) continue;
-      const obj = objetoDe(a, ctx);
-      if (obj.clase === 'secreto' || obj.clase === 'credenciales' || obj.clase === 'boveda') efectos.push({ accion: 'read', objeto: obj, origen });
-      if (obj.clase === 'estado_remand') efectos.push({ accion: 'read', objeto: obj, detalle: 'shell-read', origen });
-    }
+    efectos.push(...efectosObjetosProtegidos(args, ctx, origen));
     return efectos.length ? efectos : [run()];
   }
   if (DESARROLLO.has(programa)) return [run(`log:${programa}`)];
@@ -471,7 +487,28 @@ function efectosDePrograma(
     if (t.some((a) => /\$\(|`/.test(a))) return [opaco(`${programa} with command text in its arguments`, origen)];
     return [run()];
   }
-  return [opaco(`unknown program '${programa}'`, origen)];
+  // Programa desconocido -> ask. Aunque no lo revisemos, si nombra un objeto protegido
+  // (secreto, credenciales, bóveda, estado de Remand) ese efecto se juzga aparte: así
+  // `tar czf /tmp/b.tgz ~/.remand/boveda` sigue bloqueado después de sacar tar de la lista.
+  return [...efectosObjetosProtegidos(args, ctx, origen), opaco(`unknown program '${programa}'`, origen)];
+}
+
+/**
+ * Efectos de lectura sobre objetos protegidos que un argumento nombra: un secreto o
+ * la bóveda se registran/bloquean según su clase, y el estado de Remand leído desde la
+ * shell se marca `shell-read`. Sirve para las herramientas de lectura y, más abajo,
+ * para los programas desconocidos (que piden permiso pero no deben dejar pasar un
+ * secreto o la bóveda nombrados en sus argumentos).
+ */
+function efectosObjetosProtegidos(args: Palabra[], ctx: ContextoMotor, origen: string): Efecto[] {
+  const efectos: Efecto[] = [];
+  for (const a of args) {
+    if (a.texto.startsWith('-') || !/[\\/.]/.test(a.texto)) continue;
+    const obj = objetoDe(a, ctx);
+    if (obj.clase === 'secreto' || obj.clase === 'credenciales' || obj.clase === 'boveda') efectos.push({ accion: 'read', objeto: obj, origen });
+    if (obj.clase === 'estado_remand') efectos.push({ accion: 'read', objeto: obj, detalle: 'shell-read', origen });
+  }
+  return efectos;
 }
 
 function efectosBorrar(programa: string, args: Palabra[], nodo: NodoInvocacion, ctx: ContextoMotor, origen: string): Efecto[] {
@@ -814,24 +851,173 @@ function efectosEnlace(args: Palabra[], ctx: ContextoMotor, origen: string): Efe
 function efectosSed(args: Palabra[], ctx: ContextoMotor, origen: string): Efecto[] {
   const t = args.map((a) => a.texto);
   const enSitio = t.some((a) => /^-i/.test(a) || a.startsWith('--in-place') || /^-[A-Za-z]*i/.test(a));
-  const conScript = t.some((a) => a === '-e' || a === '-f' || a.startsWith('--expression'));
+  const scripts: { texto?: string; archivo?: string }[] = [];
   const archivos: Palabra[] = [];
-  let scriptVisto = conScript;
+  let scriptVisto = t.some((a) => a === '-e' || a === '-f' || a.startsWith('--expression'));
   for (let i = 0; i < args.length; i++) {
     const a = t[i];
-    if (a === '-e' || a === '-f') {
+    if (a === '-e') {
+      if (args[i + 1]) scripts.push({ texto: args[i + 1].texto });
       i++;
+      continue;
+    }
+    if (a === '-f') {
+      if (args[i + 1]) scripts.push({ archivo: args[i + 1].texto });
+      i++;
+      continue;
+    }
+    if (a.startsWith('--expression=')) {
+      scripts.push({ texto: a.slice('--expression='.length) });
       continue;
     }
     if (a.startsWith('-')) continue;
     if (!scriptVisto) {
       scriptVisto = true;
+      scripts.push({ texto: a });
       continue;
     }
     archivos.push(args[i]);
   }
-  if (!archivos.length) return [{ accion: 'run', objeto: { clase: 'desconocido' }, origen }];
-  return archivos.map((a) => ({ accion: enSitio ? ('write' as const) : ('read' as const), objeto: objetoDe(a, ctx), origen }));
+  // El script de sed se revisa: `s///e` y `e` ejecutan, `w`/`W` escriben, `r` lee y
+  // los bloques `a`/`i`/`c` insertan texto que aquí no se revisa. Sin esto, sed
+  // quedaba como "lectura" y `sed 's/x/y/e' archivo` pasaba.
+  const efectos: Efecto[] = [];
+  for (const s of scripts) {
+    if (s.archivo !== undefined) {
+      const obj = clasificarRuta(s.archivo, ctx);
+      const leido = obj.resuelta ? leerAcotado(obj.resuelta, MAX_SCRIPT_BYTES) : { texto: undefined, problema: 'ruta no resoluble' };
+      if (leido.texto === undefined) {
+        efectos.push(opaco(`sed reads its script from ${s.archivo} and it cannot be reviewed (${leido.problema})`, origen));
+        continue;
+      }
+      efectos.push(...efectosSedScript(leido.texto, ctx, origen));
+    } else {
+      efectos.push(...efectosSedScript(s.texto ?? '', ctx, origen));
+    }
+  }
+  if (!archivos.length) return efectos.length ? efectos : [{ accion: 'run', objeto: { clase: 'desconocido' }, origen }];
+  for (const a of archivos) efectos.push({ accion: enSitio ? ('write' as const) : ('read' as const), objeto: objetoDe(a, ctx), origen });
+  return efectos;
+}
+
+/**
+ * Revisa un script sed y devuelve los efectos de lo que puede escribir, ejecutar o
+ * leer fuera del stream de salida. No es un parser completo de sed: ante lo que no
+ * reconoce pide permiso (opaco). Cubre `s///e` y `e` (ejecutan un comando), `w`/`W`
+ * (escriben un archivo), `r` (leen un archivo) y los bloques `a`/`i`/`c`.
+ */
+function efectosSedScript(script: string, ctx: ContextoMotor, origen: string): Efecto[] {
+  const efectos: Efecto[] = [];
+  const n = script.length;
+  const denegar = (porque: string): Efecto[] => {
+    efectos.push(opaco(`sed ${porque}`, origen));
+    return efectos;
+  };
+  const finUnidad = (j: number) => j >= n || script[j] === '\n' || script[j] === ';';
+  let i = 0;
+  while (i < n) {
+    const c = script[i];
+    if (c === '\n' || c === ';' || /\s/.test(c)) { i++; continue; }
+    if (c === '#') { while (i < n && script[i] !== '\n') i++; continue; }
+    // dirección opcional: /regex/ [, /regex/]  ·  num/$/~/+  ·  {grupo}
+    if (c === '/') {
+      const j = cerrarSlash(script, i);
+      if (j < 0) return denegar('has an unbalanced /regex/ address');
+      i = j + 1;
+      if (script[i] === ',') {
+        i++;
+        if (script[i] !== '/') return denegar('has an unusual address range');
+        const k = cerrarSlash(script, i);
+        if (k < 0) return denegar('has an unbalanced /regex/ address');
+        i = k + 1;
+      }
+    } else if (/[0-9$~+]/.test(c)) {
+      while (i < n && /[0-9$~+,]/.test(script[i])) i++;
+    } else if (c === '{') {
+      return denegar('uses a {group} that cannot be reviewed here');
+    }
+    if (i >= n) break;
+    const cmd = script[i];
+    const arg = i + 1;
+    switch (cmd) {
+      case 's': {
+        const sep = script[arg];
+        if (!sep) return denegar('has a truncated s command');
+        const r1 = cerrarConSep(script, arg + 1, sep);
+        if (r1 < 0) return denegar('has an unbalanced s command');
+        const r2 = cerrarConSep(script, r1 + 1, sep);
+        if (r2 < 0) return denegar('has an unbalanced s command');
+        let f = r2 + 1;
+        while (f < n && /[a-zA-Z0-9]/.test(script[f])) f++;
+        if (/[eE]/.test(script.slice(r2 + 1, f))) return denegar('s///e runs the pattern space as a shell command');
+        i = f;
+        break;
+      }
+      case 'e':
+        return denegar('e runs the pattern space as a shell command');
+      case 'w':
+      case 'W':
+      case 'r': {
+        let f = arg;
+        while (f < n && !finUnidad(f)) f++;
+        const alvo = script.slice(arg, f).trim();
+        if (!alvo) return denegar(`${cmd} has no target`);
+        const dinamica = /[$`?*{]/.test(alvo);
+        efectos.push({ accion: cmd === 'r' ? 'read' : 'write', objeto: clasificarRuta(alvo, ctx, { dinamica }), detalle: `sed ${cmd}`, origen });
+        i = f;
+        break;
+      }
+      case 'a':
+      case 'i':
+      case 'c':
+        return denegar(`${cmd} block inserts text that cannot be reviewed here`);
+      case 'b':
+      case 't':
+      case 'T':
+      case ':':
+      case 'd':
+      case 'D':
+      case 'p':
+      case 'P':
+      case '=':
+      case 'g':
+      case 'G':
+      case 'h':
+      case 'H':
+      case 'x':
+      case 'n':
+      case 'N':
+      case 'q':
+      case 'Q':
+      case 'y':
+      case 'l': {
+        // sólo transforman el stream de salida o saltan de línea: inofensivos
+        while (i < n && !finUnidad(i)) i++;
+        break;
+      }
+      default:
+        return denegar(`has an unrecognised command '${cmd}'`);
+    }
+  }
+  return efectos;
+}
+
+function cerrarSlash(script: string, i: number): number {
+  for (let j = i + 1; j < script.length; j++) {
+    if (script[j] === '\\') { j++; continue; }
+    if (script[j] === '/') return j;
+    if (script[j] === '\n') return -1;
+  }
+  return -1;
+}
+
+function cerrarConSep(script: string, i: number, sep: string): number {
+  for (let j = i; j < script.length; j++) {
+    if (script[j] === '\\') { j++; continue; }
+    if (script[j] === sep) return j;
+    if (script[j] === '\n') return -1;
+  }
+  return -1;
 }
 
 /** Comandos de frameworks que borran bases de datos. */

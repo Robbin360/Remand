@@ -5,6 +5,24 @@
 Primera versión con el nombre **Remand** y las cinco capas. Sigue sin publicarse en npm:
 se instala desde el repositorio con `npm run empaquetar`.
 
+### Cambios de comportamiento (rompen a quien dependía del default anterior)
+
+Estos ajustes cierran agujeros reales; si un flujo legítimo tuyo ahora se detiene, es
+el cambio buscado. Ajusta con una regla de política o permite el comando concreto.
+
+- **Herramientas que ya no son "de lectura"** (pasaban como `allow`/`log`, ahora piden
+  permiso): `awk`/`gawk`/`mawk` (`system()`, `getline`), `tar` (extrae/sobrescribe,
+  `--to-command`), `patch`, `zip`/`unzip`/`7z`, `gzip`/`gunzip`/`bzip2`/`xz`/`unxz`,
+  `split`/`csplit`, `iconv -o`, `yq -i` y `watch`. Un programa desconocido que nombre la
+  bóveda o el estado de Remand sigue bloqueado.
+- **`sed` se revisa de verdad:** `s///e`, el comando `e`, `w`/`W`, `r` y los bloques
+  `a`/`i`/`c` ya no cuentan como lectura (`sed 's/x/y/e archivo'` pasa de `allow` a
+  `ask`); `sed -f script` se lee y se revisa.
+- **`ln`/`mklink`/`new-item` dejan de ser `log` y piden permiso** (un enlace puede
+  apuntar a cualquier parte o sobrescribir con `-f`).
+- `env`/`command`/`nohup` siguen permitidos de forma segura: el lector los desenvuelve y
+  juzga el comando envuelto (`nohup rm -rf src` se juzga por `rm`, no por `nohup`).
+
 ### Capa 1: hook dentro del agente
 
 - **Motor de efectos nuevo.** Un lector de shell sin dependencias lee cada comando como

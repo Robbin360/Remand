@@ -131,7 +131,9 @@ export function juzgar(e: Efecto): Juicio {
       return j(e, 'log', 'motor.chmod', `Changes permissions of ${que}`);
     }
     case 'link':
-      return j(e, 'log', 'motor.link', `Creates a link to ${que}`);
+      // Crear un enlace (symlink o hardlink) muta el filesystem y puede apuntar a
+      // cualquier parte (o sobrescribir con -f): ya no se trata como inocuo.
+      return j(e, 'ask', 'motor.link', `Creates a link at ${que}; a link can point anywhere or replace an existing file`);
     case 'execute': {
       if (e.detalle === 'written-in-same-command') return j(e, 'ask', 'motor.execute-fresh-script', `Runs a script written by this same command (${e.objeto.ruta ?? ''}); its content is not reviewed`);
       if (e.detalle?.startsWith('reviewed')) {
