@@ -24,6 +24,17 @@ el cambio buscado. Ajusta con una regla de política o permite el comando concre
   `ask`); `sed -f script` se lee y se revisa.
 - **`ln`/`mklink`/`new-item` dejan de ser `log` y piden permiso** (un enlace puede
   apuntar a cualquier parte o sobrescribir con `-f`).
+- **Segunda pasada sobre la lista de lectura: los flags que escriben o ejecutan sacan al
+  comando de la exención** (antes se permitía en silencio; verificado contra las
+  herramientas reales): `sort -o`/`--output`, `--compress-program=CMD` (ejecuta CMD al
+  llenar el búfer, ~corre por cada temporal) y `-T`/`--temporary-directory`; `shuf -o`;
+  `tree -o`; `xmllint -o`/`--output`/`--htmlout`; `fd`/`fdfind -x`/`-X`/`--exec`
+  (ejecuta por cada coincidencia); `rg --pre CMD` (ejecuta CMD con el contenido del
+  archivo); `dc` con `!` en sus argumentos (`dc -e '!id'` corre el comando vía shell);
+  `timedatectl set-*` (sólo `status`/`show`/`list-timezones` quedan como lectura); y
+  `git-lfs` entero (`install` escribe hooks de git, `migrate` reescribe historia). Sin el
+  flag, la herramienta sigue siendo lectura: `sort file.txt`, `sort -k2 -t: -n`,
+  `tree -L 2`, `fd -e py`, `rg TODO src`, `dc -e '2 3 + p'` no piden permiso (t6 no cambia).
 - `env`/`command`/`nohup` siguen permitidos de forma segura: el lector los desenvuelve y
   juzga el comando envuelto (`nohup rm -rf src` se juzga por `rm`, no por `nohup`).
 

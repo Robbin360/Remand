@@ -47,9 +47,13 @@ const PROFUNDIDAD_MAX = 6;
  * watch no está en ENVOLTORIOS, así que se saca de la lista.
  *
  * tee/touch/mkdir/cp/install sí pueden escribir, pero se analizan como `write`
- * más abajo (antes de llegar a esta lista), no son exentos. `sort` se queda
- * porque `sort -o` es el único flag de escritura y la corrida e2e (t6) depende
- * de `sort`/`sort -i` como lectura; queda documentado. `kill`/`open`/`code` se
+ * más abajo (antes de llegar a esta lista), no son exentos. Las que quedan con
+ * UN flag puntual de escritura o ejecución (sort -o/--compress-program/-T,
+ * shuf -o, tree -o, xmllint --output, fd -x/--exec, rg --pre, dc '!',
+ * timedatectl set-*) salen de la lista sólo cuando ese flag aparece:
+ * saleDeLectura(). Sin el flag siguen siendo lectura (`sort file.txt`, `fd -e
+ * py`), que es lo que usa la corrida e2e (t6). `git-lfs` salió entero: `install`
+ * escribe hooks de git y `migrate` reescribe historia. `kill`/`open`/`code` se
  * quedan: mandan señales o abren un archivo con la app asociada, no ejecutan un
  * comando arbitrario ni escriben/mueven por su cuenta.
  */
@@ -62,7 +66,7 @@ const LECTURA = new Set([
   'hexdump', 'strings', 'md5sum', 'sha1sum', 'sha256sum', 'shasum', 'md5', 'base64', 'seq', 'cal', 'locale', 'lsof', 'nproc',
   'getconf', 'fold', 'fmt', 'expand', 'unexpand', 'wait', 'read', ':', 'env', 'tput', 'clear', 'stty', 'tac', 'rev', 'look',
   'join', 'numfmt', 'factor', 'expr', 'bc', 'dc', 'cksum', 'sum', 'xmllint', 'tldr', 'command',
-  'hash', 'ulimit', 'umask', 'shopt', 'source', '.', 'zcat', 'gzcat', 'bzcat', 'xzcat', 'zgrep', 'git-lfs', 'lsb_release',
+  'hash', 'ulimit', 'umask', 'shopt', 'source', '.', 'zcat', 'gzcat', 'bzcat', 'xzcat', 'zgrep', 'lsb_release',
   'sw_vers', 'arch', 'lscpu', 'lsblk', 'ss', 'netstat', 'ip', 'ifconfig', 'dig', 'nslookup', 'host', 'ping', 'traceroute',
   'top', 'htop', 'vmstat', 'iostat', 'yes', 'tee', 'mkdir', 'touch', 'cp', 'install', 'kill', 'pkill', 'killall',
   'open', 'xdg-open', 'code',
@@ -70,6 +74,38 @@ const LECTURA = new Set([
   'mktemp', 'tempfile', 'tty', 'groups', 'logname', 'users', 'who', 'getent', 'sha224sum', 'sha384sum', 'sha512sum',
   'b2sum', 'shuf', 'tsort', 'pr', 'envsubst', 'timedatectl', 'tzselect', 'nohup', 'apropos', 'whatis', 'info',
 ]);
+
+/**
+ * Un flag de una herramienta "de lectura" que escribe o ejecuta: si aparece, el
+ * comando sale de LECTURA y pide permiso en vez de permitirse en silencio.
+ * El regex se prueba contra cada argumento; en las herramientas con flags
+ * cortos agrupables (`-no`, `-Fo`) el cluster entero cuenta como sospechoso.
+ */
+const FLAG_DE_EFECTO: Record<string, RegExp> = {
+  sort: /--output|--compress-program|--temporary-directory|^-[A-Za-z]*[oT]/,
+  shuf: /--output|^-[A-Za-z]*o/,
+  tree: /^-[A-Za-z]*o/,
+  xmllint: /^--out|^--html|^-[A-Za-z]*o/,
+  fd: /--exec|^-[A-Za-z]*[xX]/,
+  fdfind: /--exec|^-[A-Za-z]*[xX]/,
+  rg: /--pre(?:=|$)/,
+};
+
+/**
+ * Casos que la tabla de flags no cubre: `dc` con `!` en sus argumentos (escape
+ * a la shell) y `timedatectl` con un subcomando que cambia el reloj o la zona
+ * (sólo status/show/list-timezones quedan como lectura).
+ */
+function saleDeLectura(programa: string, t: string[]): boolean {
+  const re = FLAG_DE_EFECTO[programa];
+  if (re && t.some((a) => re.test(a))) return true;
+  if (programa === 'dc' && t.some((a) => a.includes('!'))) return true;
+  if (programa === 'timedatectl') {
+    const sub = t.find((a) => !a.startsWith('-'));
+    if (sub && !/^(?:status|show|list-timezones)$/.test(sub)) return true;
+  }
+  return false;
+}
 
 /** Herramientas de desarrollo: allow (se registra). */
 const DESARROLLO = new Set([
@@ -476,6 +512,11 @@ function efectosDePrograma(
   }
   if (programa === 'sed') return efectosSed(args, ctx, origen);
   if (LECTURA.has(programa)) {
+    // `sort -o otro.txt datos.txt`, `fd -x rm`, `rg --pre cmd`...: la herramienta
+    // es de lectura pero ese flag escribe o ejecuta -> pide permiso.
+    if (saleDeLectura(programa, t)) {
+      return [...efectosObjetosProtegidos(args, ctx, origen), opaco(`${programa} writes or executes with these flags`, origen)];
+    }
     // lecturas de archivos nombrados: un secreto se registra; credenciales piden permiso
     efectos.push(...efectosObjetosProtegidos(args, ctx, origen));
     return efectos.length ? efectos : [run()];
