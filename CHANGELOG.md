@@ -38,6 +38,32 @@ el cambio buscado. Ajusta con una regla de política o permite el comando concre
 - `env`/`command`/`nohup` siguen permitidos de forma segura: el lector los desenvuelve y
   juzga el comando envuelto (`nohup rm -rf src` se juzga por `rm`, no por `nohup`).
 
+### Secretos en escrituras y en comandos
+
+- **El hook revisa con las reglas de gitleaks lo que el agente va a escribir y la línea
+  de comando que va a correr**, antes de que ocurra (PreToolUse, dentro de
+  `analizarAccion`). Contenido revisado: `content` de Write, `new_string` de
+  Edit/MultiEdit, `new_source` de NotebookEdit, las líneas `+` de un `apply_patch`
+  (Codex, Cursor, OpenCode) y el texto de write/edit/multiedit de OpenCode. Lo que se
+  borra o reemplaza no se mira.
+- **Reglas:** copia textual de `config/gitleaks.toml` de gitleaks v8.30.1 (commit
+  `83d9cd6`, MIT) en `third_party/gitleaks/`, con su `LICENSE` y la atribución en
+  `NOTICE`. No se reescribió ninguna regla: un cargador traduce RE2 a JS
+  (`(?i)` a mitad de patrón, `(?-i:...)`, `(?s:...)`, `[[:alnum:]]`, `\z`). Las 222
+  reglas cargan; ninguna se omite. Se respetan las palabras clave (prefiltro), los
+  umbrales de entropía, las allowlists globales y por regla y `gitleaks:allow`.
+- **Acción por defecto: `ask`** (`motor.secret-in-write` / `motor.secret-in-command`), con
+  la regla, la línea y una vista tapada; nunca el secreto. `REMAND_SECRETOS=block` o el
+  modo estricto la vuelven `deny`. No hay valor que la apague. En OpenCode, Codex y en
+  las ediciones de Cursor el `ask` ya se entrega como `deny`.
+- La vista previa de la auditoría tapa lo que detectan esas reglas (antes, un token
+  `ghp_...` de 40 caracteres en un `git clone` quedaba entero en el WAL).
+- Límite de tiempo: los textos de más de 64 KB se revisan en tramos y la revisión se corta
+  a los 400 ms; si se corta, la acción pide aprobación (`motor.secret-scan-incomplete`).
+- **Límites conocidos:** no decodifica base64/hex como gitleaks; las ediciones de Cursor
+  (`preToolUse` Write/Edit) siguen llegando sin contenido; las escrituras vía MCP no se
+  revisan (quedan para el proxy).
+
 ### Audit trail: truncamiento y borrado del high-water mark
 
 El WAL ya tenía cadena de hashes por entrada (`prevHash` + `hash`, detecta ediciones) y un

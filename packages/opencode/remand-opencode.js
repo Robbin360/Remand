@@ -71,9 +71,15 @@ export function payloadsDe(tool, args, directorio) {
   }
   if (nombre === "glob") return [{ ...base, tool_name: "Glob", tool_input: limpio({ pattern: a.pattern, path: a.path }) }];
   if (nombre === "list") return [{ ...base, tool_name: "LS", tool_input: limpio({ path: a.path }) }];
-  if (nombre === "write") return [{ ...base, tool_name: "Write", tool_input: { file_path: a.filePath } }];
-  if (nombre === "edit") return [{ ...base, tool_name: "Edit", tool_input: { file_path: a.filePath } }];
-  if (nombre === "multiedit") return [{ ...base, tool_name: "MultiEdit", tool_input: { file_path: a.filePath } }];
+  // El contenido nuevo viaja para que el motor busque secretos (lo que se reemplaza, no).
+  if (nombre === "write") return [{ ...base, tool_name: "Write", tool_input: conTexto({ file_path: a.filePath }, "content", a.content) }];
+  if (nombre === "edit") return [{ ...base, tool_name: "Edit", tool_input: conTexto({ file_path: a.filePath }, "new_string", a.newString) }];
+  if (nombre === "multiedit") {
+    const edits = Array.isArray(a.edits)
+      ? a.edits.filter((e) => e && typeof e.newString === "string" && e.newString !== "").map((e) => ({ new_string: e.newString }))
+      : [];
+    return [{ ...base, tool_name: "MultiEdit", tool_input: edits.length ? { file_path: a.filePath, edits } : { file_path: a.filePath } }];
+  }
   if (nombre === "patch" || nombre === "apply_patch") {
     const rutas = rutasDeParche(a.patchText ?? a.patch ?? a.input);
     // Sin rutas reconocibles: se manda sin ruta y el motor lo trata como opaco (ask).
@@ -81,13 +87,46 @@ export function payloadsDe(tool, args, directorio) {
     // Los borrados del parche van juntos en un solo `rm`, para que el motor vea
     // "varios archivos de código a la vez" igual que en la shell.
     const borrados = rutas.filter((r) => r.borrar).map((r) => r.ruta);
-    const salida = rutas.filter((r) => !r.borrar).map(({ ruta }) => ({ ...base, tool_name: "Write", tool_input: { file_path: ruta } }));
+    const agregado = agregadoDeParche(a.patchText ?? a.patch ?? a.input);
+    const salida = rutas
+      .filter((r) => !r.borrar)
+      .map(({ ruta }) => ({ ...base, tool_name: "Write", tool_input: conTexto({ file_path: ruta }, "content", agregado.get(ruta)) }));
     if (borrados.length) {
       salida.unshift({ ...base, tool_name: "Bash", tool_input: { command: `rm -- ${borrados.map((r) => citarShell(r)).join(" ")}` } });
     }
     return salida;
   }
   return [];
+}
+
+/** Agrega `clave: valor` sólo si el valor es un texto no vacío. */
+function conTexto(o, clave, valor) {
+  return typeof valor === "string" && valor !== "" ? { ...o, [clave]: valor } : o;
+}
+
+/** Texto que agrega un parche a cada archivo (líneas "+"; tras "Move to" cuenta para el destino). */
+function agregadoDeParche(texto) {
+  const agregado = new Map();
+  let actual;
+  for (const linea of String(texto ?? "").split(/\r?\n/)) {
+    const t = linea.trim();
+    const m = /^\*\*\* (Add|Update|Delete) File: (.+)$/.exec(t);
+    if (m) {
+      actual = m[1] === "Delete" ? undefined : m[2].trim();
+      continue;
+    }
+    const mv = /^\*\*\* Move to: (.+)$/.exec(t);
+    if (mv) {
+      actual = mv[1].trim();
+      continue;
+    }
+    if (/^\*\*\* (?:Begin|End) Patch/.test(t)) {
+      actual = undefined;
+      continue;
+    }
+    if (actual && linea.startsWith("+")) agregado.set(actual, (agregado.has(actual) ? agregado.get(actual) + "\n" : "") + linea.slice(1));
+  }
+  return agregado;
 }
 
 /** Quita claves sin valor (string vacío / undefined). */

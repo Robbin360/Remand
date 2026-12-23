@@ -13,6 +13,7 @@ import { clasificarRuta, nombreSecreto } from './objetos.js';
 import { esArchivoEnv, inspeccionarEnv } from './boveda.js';
 import { juzgar } from './politica.js';
 import { efectosDeLinea } from './shell.js';
+import { hallazgosDeSecretos } from './secretos/accion.js';
 import type { ContextoMotor, Efecto, Juicio, Veredicto } from './tipos.js';
 
 export interface Analisis {
@@ -75,7 +76,8 @@ export function analizarAccion(envelope: ActionEnvelope, snapshot: PolicySnapsho
   const contexto: ContextoMotor = { ...ctx, rutasProtegidas: snapshot?.workspace.protectedPaths ?? [] };
   const analisis = analizar(envelope, contexto);
   if (!analisis) return null;
-  return dedupe(analisis.juicios.map(juicioAHallazgo));
+  // Secretos en lo que se escribe o en la línea de comando (reglas de gitleaks).
+  return dedupe([...analisis.juicios.map(juicioAHallazgo), ...hallazgosDeSecretos(envelope, ctx)]);
 }
 
 function dedupe(hallazgos: PolicyFinding[]): PolicyFinding[] {
@@ -142,3 +144,4 @@ export { efectosDeLinea } from './shell.js';
 export { clasificarRuta, clasificarPatron, nombreSecreto } from './objetos.js';
 export * from './tipos.js';
 export * as boveda from './boveda.js';
+export * as secretos from './secretos/index.js';

@@ -105,6 +105,14 @@ y queda registrado), `ask` (pregunta a la persona) o `block` (no corre).
    `lector` + `motor` + el `analyzer` al paquete de la plataforma o a uno compartido);
    recién ahí se puede volver a tener una sola fuente y un chequeo de deriva.
 
+**Secretos en escrituras y comandos** (`src/motor/secretos/`): en el mismo paso, el
+motor revisa el contenido que se va a escribir (Write, Edit, MultiEdit, NotebookEdit,
+líneas agregadas de un parche) y la línea de comando con las reglas de gitleaks
+(copia textual en `third_party/gitleaks/gitleaks.toml`, MIT; el texto embebido se
+regenera con `node scripts/vendorizar-gitleaks.mjs`). Un hallazgo da `ask`
+(`motor.secret-in-write` / `motor.secret-in-command`); con `REMAND_SECRETOS=block` o en
+modo estricto, `deny`. El motivo lleva la regla, la línea y una vista tapada.
+
 **Dónde se engancha** (`packages/hook-claude` + `packages/cli`): el binario `remand pre`
 recibe el payload por stdin, decide, escribe la auditoría (WAL encadenado con hashes,
 anclado con firma del servidor cuando hay plataforma) y responde. Si algo falla, falla

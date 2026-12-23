@@ -1,5 +1,6 @@
 import { hashObject } from '@remand/motor/policy-engine';
 import type { ActionEnvelope } from '@remand/motor/policy-engine';
+import { taparSecretosEnTexto } from '@remand/motor/secretos';
 
 const MAX_PREVIEW = 240;
 
@@ -20,7 +21,9 @@ export function digestValue(value: unknown): string {
 
 export function redactPreview(value: string | undefined): string {
   if (!value) return '';
-  return value
+  // Primero lo que detectan las reglas de gitleaks (tokens con prefijo de menos de
+  // 48 caracteres, p. ej. ghp_..., no los tapaba ninguna de las reglas de abajo).
+  return taparSecretosEnTexto(value)
     .replace(/(authorization\s*:\s*bearer\s+)[^\s"']+/gi, '$1[REDACTED]')
     .replace(/\b(api[_-]?key|token|secret|password|passwd|authorization)\s*[:=]\s*["']?[^\s"',;]+/gi, '$1=[REDACTED]')
     .replace(/\b(aws_access_key_id|aws_secret_access_key|aws_session_token)\s*=\s*["']?[^\s"',;]+/gi, '$1=[REDACTED]')
