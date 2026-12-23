@@ -58,6 +58,12 @@ el cambio buscado. Ajusta con una regla de política o permite el comando concre
   las ediciones de Cursor el `ask` ya se entrega como `deny`.
 - La vista previa de la auditoría tapa lo que detectan esas reglas (antes, un token
   `ghp_...` de 40 caracteres en un `git clone` quedaba entero en el WAL).
+- **La vista previa se corta antes de taparla y no se guarda si la revisión se corta.**
+  Antes se revisaba el texto entero (hasta 1 MiB) con 100 ms y el corte por tiempo se
+  ignoraba: la vista podía quedar tapada a medias sin aviso. Ahora se revisan los
+  primeros 240 caracteres más un margen de 4 KB (un secreto que cruza el corte se tapa
+  entero, sin dejar el prefijo `ghp_...`); si la revisión igual se corta, `actionPreview`
+  guarda `[REDACTED: preview withheld, secret scan incomplete]` y nada del texto.
 - Límite de tiempo: los textos de más de 64 KB se revisan en tramos y la revisión se corta
   a los 400 ms; si se corta, la acción pide aprobación (`motor.secret-scan-incomplete`).
   En esos textos las palabras clave se buscan en una sola pasada (Aho-Corasick, como

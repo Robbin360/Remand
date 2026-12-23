@@ -359,13 +359,21 @@ function revisarRegla(
   }
 }
 
+export interface TextoTapado {
+  texto: string;
+  /** true si la revisión se cortó (tamaño, tiempo o una regla que no corrió): pueden quedar secretos sin tapar. */
+  incompleto: boolean;
+  motivoIncompleto?: string;
+}
+
 /**
- * Reemplaza por [REDACTED] los secretos que detectan las reglas, para vistas
- * previas que quedan guardadas (auditoría, manifiestos de deshacer).
+ * Reemplaza por [REDACTED] los secretos que detectan las reglas y dice si la
+ * revisión fue completa. Quien guarda el resultado (vistas previas de auditoría)
+ * tiene que mirar `incompleto`: un texto revisado a medias puede llevar secretos.
  */
-export function taparSecretosEnTexto(texto: string, opciones: Omit<OpcionesDetector, 'ruta'> = {}): string {
-  if (!texto) return texto;
-  const { hallazgos } = detectarSecretos(texto, { presupuestoMs: 100, ...opciones });
+export function taparSecretosConEstado(texto: string, opciones: Omit<OpcionesDetector, 'ruta'> = {}): TextoTapado {
+  if (!texto) return { texto, incompleto: false };
+  const { hallazgos, incompleto, motivoIncompleto } = detectarSecretos(texto, { presupuestoMs: 100, ...opciones });
   const tramos = hallazgos.filter((h) => h.fin > h.inicio).sort((a, b) => b.inicio - a.inicio);
   let salida = texto;
   let limite = Number.POSITIVE_INFINITY;
@@ -374,5 +382,13 @@ export function taparSecretosEnTexto(texto: string, opciones: Omit<OpcionesDetec
     salida = `${salida.slice(0, h.inicio)}[REDACTED]${salida.slice(h.fin)}`;
     limite = h.inicio;
   }
-  return salida;
+  return incompleto ? { texto: salida, incompleto, motivoIncompleto } : { texto: salida, incompleto };
+}
+
+/**
+ * Reemplaza por [REDACTED] los secretos que detectan las reglas. No dice si la
+ * revisión se cortó: para algo que queda guardado, usar taparSecretosConEstado.
+ */
+export function taparSecretosEnTexto(texto: string, opciones: Omit<OpcionesDetector, 'ruta'> = {}): string {
+  return taparSecretosConEstado(texto, opciones).texto;
 }
