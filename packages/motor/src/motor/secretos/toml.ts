@@ -14,7 +14,11 @@ export interface TablaToml {
   [clave: string]: ValorToml;
 }
 
-export function leerToml(texto: string): TablaToml {
+export function leerToml(entrada: string): TablaToml {
+  // TOML admite CRLF como salto de línea. El módulo embebido siempre es LF, pero
+  // una copia sacada con core.autocrlf (Windows) no debe cambiar lo que se lee:
+  // sin esto, `'''` seguido de CRLF dejaría un \r al inicio de la cadena.
+  const texto = entrada.includes('\r\n') ? entrada.replace(/\r\n/g, '\n') : entrada;
   const raiz: TablaToml = {};
   let actual: TablaToml = raiz;
   let i = 0;

@@ -18,7 +18,12 @@
  * Rendimiento: JS usa backtracking (RE2 no). Además del prefiltro, se limita el
  * tamaño revisado y el tiempo total; si se corta, el resultado dice `incompleto`
  * y quien llama decide (el motor pide aprobación).
+ *
+ * Textos de más de un tramo (> 64 KB): el prefiltro es por tramo, como gitleaks lo
+ * aplica por fragmento de 100 KB (sources/file.go), y las palabras se buscan en una
+ * sola pasada (Aho-Corasick, prefiltro.ts) en vez de un `includes` por palabra.
  */
+import { crearPrefiltro, hayEnTramo, type Prefiltro } from './prefiltro.js';
 import { reglasGitleaks, type ListaPermitida, type ReglaSecreto, type ReglasCargadas } from './reglas.js';
 
 export interface HallazgoSecreto {
@@ -56,6 +61,19 @@ export interface OpcionesDetector {
 }
 
 const FIRMA_PERMITIR = 'gitleaks:allow';
+
+/** Un autómata por juego de reglas (se arma la primera vez que llega un texto de varios tramos). */
+const prefiltros = new WeakMap<ReglasCargadas, { automata: Prefiltro; indice: Map<string, number>; palabras: string[] }>();
+
+function prefiltroDe(cargadas: ReglasCargadas) {
+  let p = prefiltros.get(cargadas);
+  if (!p) {
+    const palabras = [...new Set(cargadas.reglas.flatMap((r) => r.palabras))];
+    p = { automata: crearPrefiltro(palabras), indice: new Map(palabras.map((w, i) => [w, i])), palabras };
+    prefiltros.set(cargadas, p);
+  }
+  return p;
+}
 
 /**
  * Textos grandes se revisan en tramos de líneas completas, con solapamiento, para
@@ -191,7 +209,6 @@ export function detectarSecretos(entrada: string, opciones: OpcionesDetector = {
     resultado.incompleto = true;
     resultado.motivoIncompleto = `only the first ${max} characters were scanned`;
   }
-  const minus = texto.toLowerCase();
   const inicio = performance.now();
   const maxHallazgos = opciones.maxHallazgos ?? Number.POSITIVE_INFINITY;
   const reloj = () => {
@@ -203,10 +220,30 @@ export function detectarSecretos(entrada: string, opciones: OpcionesDetector = {
   const partes = tramos(texto, opciones.tramo ?? TRAMO);
   let inicios: number[] | undefined;
 
+  // Prefiltro. Un solo tramo: `includes` sobre el texto en minúsculas (barato en
+  // textos chicos y sin armar el autómata en cada proceso del hook). Varios tramos:
+  // una pasada de Aho-Corasick y, por regla, sólo los tramos que tienen alguna de
+  // sus palabras.
+  let minus: string | undefined;
+  let ocurrencias: number[][] | undefined;
+  let pf: ReturnType<typeof prefiltroDe> | undefined;
+  if (partes.length === 1) minus = texto.toLowerCase();
+  else {
+    pf = prefiltroDe(cargadas);
+    ocurrencias = pf.automata.ocurrencias(texto);
+  }
+  const tramosDe = (regla: ReglaSecreto): Array<[number, number]> => {
+    if (!regla.palabras.length) return partes;
+    if (minus !== undefined) return regla.palabras.some((p) => minus!.includes(p)) ? partes : [];
+    const listas = regla.palabras.map((w) => [ocurrencias![pf!.indice.get(w)!], w.length] as const);
+    return partes.filter(([desde, hasta]) => listas.some(([lista, largo]) => hayEnTramo(lista, largo, desde, hasta)));
+  };
+
   for (const regla of cargadas.reglas) {
     if (!reloj()) break;
     if (resultado.hallazgos.length >= maxHallazgos) break;
-    if (regla.palabras.length && !regla.palabras.some((p) => minus.includes(p))) continue;
+    const aRevisar = tramosDe(regla);
+    if (!aRevisar.length) continue;
     try {
       if (archivoPermitido(regla.permitidas, ruta)) continue;
       if (regla.tieneRuta) {
@@ -219,7 +256,7 @@ export function detectarSecretos(entrada: string, opciones: OpcionesDetector = {
       if (!regla.tieneRegex) continue;
       inicios ??= iniciosDeLinea(texto);
       const vistos = new Set<number>();
-      for (const [desde, hasta] of partes) {
+      for (const [desde, hasta] of aRevisar) {
         if (!reloj() || resultado.hallazgos.length >= maxHallazgos) break;
         revisarRegla(regla, texto, desde, hasta, ruta, inicios, cargadas.globales, resultado, vistos, () => reloj() && resultado.hallazgos.length < maxHallazgos);
       }

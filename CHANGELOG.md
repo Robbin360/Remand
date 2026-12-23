@@ -60,6 +60,12 @@ el cambio buscado. Ajusta con una regla de política o permite el comando concre
   `ghp_...` de 40 caracteres en un `git clone` quedaba entero en el WAL).
 - Límite de tiempo: los textos de más de 64 KB se revisan en tramos y la revisión se corta
   a los 400 ms; si se corta, la acción pide aprobación (`motor.secret-scan-incomplete`).
+  En esos textos las palabras clave se buscan en una sola pasada (Aho-Corasick, como
+  gitleaks) y cada regla corre sólo en los tramos que tienen alguna de sus palabras (gitleaks
+  hace lo mismo por fragmento de 100 KB). Medido en linux/arm64: 1 MiB de código típico
+  pasó de ~225 ms a ~80 ms.
+- `third_party/**` se saca sin convertir finales de línea (`.gitattributes`): con
+  `core.autocrlf` de Windows la copia de gitleaks pasaba a CRLF y no coincidía con su sha256.
 - **Límites conocidos:** no decodifica base64/hex como gitleaks; las ediciones de Cursor
   (`preToolUse` Write/Edit) siguen llegando sin contenido; las escrituras vía MCP no se
   revisan (quedan para el proxy).
