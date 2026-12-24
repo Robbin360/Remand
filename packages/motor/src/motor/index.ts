@@ -9,11 +9,13 @@
  */
 import type { ActionEnvelope, PolicyFinding, PolicySnapshot, EvaluationContext } from '../policy-engine/index.js';
 import fs from 'node:fs';
+import path from 'node:path';
 import { clasificarRuta, nombreSecreto } from './objetos.js';
 import { esArchivoEnv, inspeccionarEnv } from './boveda.js';
 import { juzgar } from './politica.js';
 import { efectosDeLinea } from './shell.js';
 import { hallazgosDeSecretos } from './secretos/accion.js';
+import { configRepoEjecuta } from './gitconfig.js';
 import type { ContextoMotor, Efecto, Juicio, Veredicto } from './tipos.js';
 
 export interface Analisis {
@@ -75,7 +77,15 @@ export function juicioAHallazgo(juicio: Juicio): PolicyFinding {
 export function analizarAccion(envelope: ActionEnvelope, snapshot: PolicySnapshot | null, ctx: EvaluationContext): PolicyFinding[] | null {
   const contexto: ContextoMotor = { ...ctx, rutasProtegidas: snapshot?.workspace.protectedPaths ?? [] };
   const analisis = analizar(envelope, contexto);
-  if (!analisis) return null;
+  if (!analisis) {
+    // MCP, web y otras herramientas: el engine sigue con sus reglas; el motor suma las
+    // rutas que nombran sus argumentos, la config git del repo y los secretos.
+    const efectos = efectosDeHerramienta(envelope, contexto);
+    // Sólo suma lo que restringe: un `allow` del motor no debe tapar el `ask` del engine
+    // cuando no hay política (policy.unavailable) ni sus reglas MCP.
+    const restringe = efectos.map(juzgar).filter((j) => j.veredicto === 'ask' || j.veredicto === 'block');
+    return dedupe([...restringe.map(juicioAHallazgo), ...hallazgosDeSecretos(envelope, ctx)]);
+  }
   // Secretos en lo que se escribe o en la línea de comando (reglas de gitleaks).
   return dedupe([...analisis.juicios.map(juicioAHallazgo), ...hallazgosDeSecretos(envelope, ctx)]);
 }
@@ -88,6 +98,60 @@ function dedupe(hallazgos: PolicyFinding[]): PolicyFinding[] {
     vistos.add(clave);
     return true;
   });
+}
+
+/** Claves de argumentos que llevan rutas locales (MCP filesystem/git, herramientas de otros agentes). */
+const CLAVE_RUTA = /^(?:path|paths|file|files|file_?path|file_?paths|filename|target_?file|target|destination|dest|source|source_?path|destination_?path|old_?path|new_?path|from|to|repo_?path|repository|repo|directory|dir|notebook_?path|relative_workspace_path|target_notebook|root|cwd|working_?directory|workdir)$/i;
+const VERBO_ESCRIBE = /(?:^|[_-])(?:write|edit|create|move|rename|put|upload|patch|apply|append|save|replace|mkdir|copy|insert|set|update|overwrite)(?:$|[_-])|^(?:write|edit|create|patch|apply|multiedit|strreplace)/i;
+const VERBO_BORRA = /(?:^|[_-])(?:delete|remove|rm|unlink|rmdir|trash|wipe|truncate)(?:$|[_-])/i;
+
+/** Rutas de los argumentos (también dentro de listas y objetos, hasta 4 niveles). */
+function rutasDeArgumentos(v: unknown, salida: string[] = [], profundidad = 0, clave = ''): string[] {
+  if (profundidad > 4 || salida.length > 64) return salida;
+  if (typeof v === 'string') {
+    // file:///ruta es una ruta local
+    if (/^file:\/\//i.test(v) && v.length < 4096) {
+      try {
+        salida.push(decodeURIComponent(new URL(v).pathname).replace(/^\/([A-Za-z]:)/, '$1'));
+      } catch {
+        salida.push('');
+      }
+      return salida;
+    }
+    if (CLAVE_RUTA.test(clave) && v.trim() && v.length < 4096 && !/^[a-z][a-z0-9+.-]*:\/\//i.test(v) && !/[\r\n]/.test(v)) salida.push(v.trim());
+  } else if (Array.isArray(v)) {
+    for (const x of v) rutasDeArgumentos(x, salida, profundidad + 1, clave);
+  } else if (v && typeof v === 'object') {
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) rutasDeArgumentos(x, salida, profundidad + 1, k);
+  }
+  return salida;
+}
+
+/**
+ * Efectos de una herramienta MCP u otra: lo que sus argumentos dicen que toca.
+ * Una herramienta que escribe (por el nombre) escribe en cada ruta; si no, la lee.
+ * Así `mcp__fs__write_file` sobre `.claude/settings.json` es escribir la config del
+ * agente aunque el servidor no se llame `filesystem`, y un `mcp__x__read_file` de
+ * `~/.ssh/id_rsa` es leer credenciales. Las de git, además, revisan la config del repo.
+ */
+export function efectosDeHerramienta(envelope: ActionEnvelope, ctx: ContextoMotor): Efecto[] {
+  const kind = envelope.tool.kind;
+  if (kind !== 'mcp' && kind !== 'other') return [];
+  const nombre = envelope.tool.name;
+  const verbo = kind === 'mcp' ? nombre.split('__').slice(2).join('__') : nombre;
+  const accion: Efecto['accion'] = VERBO_BORRA.test(verbo) ? 'delete' : VERBO_ESCRIBE.test(verbo) ? 'write' : 'read';
+  const efectos: Efecto[] = [];
+  for (const ruta of [...new Set(rutasDeArgumentos(envelope.action.args ?? {}))]) {
+    efectos.push({ accion, objeto: clasificarRuta(ruta, ctx), origen: `${nombre} ${ruta}` });
+  }
+  if (/git/i.test(nombre)) {
+    const args = envelope.action.args ?? {};
+    const repo = textoArg(args, ['repo_path', 'repository', 'repo', 'path', 'cwd', 'directory']) ?? ctx.cwd;
+    const api = ctx.platform === 'win32' ? path.win32 : path;
+    const motivos = configRepoEjecuta(api.resolve(ctx.cwd, repo));
+    if (motivos.length) efectos.push({ accion: 'opaque', objeto: { clase: 'desconocido' }, detalle: `git-config:repo config: ${motivos.join('; ')}`, origen: nombre });
+  }
+  return efectos;
 }
 
 /** Herramientas de búsqueda/listado del agente (Claude Code: Grep, Glob, LS; OpenCode: grep, glob, list). */

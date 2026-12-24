@@ -214,8 +214,12 @@ function evaluateBuiltins(
       return [deny('engine.analyzer-error', 'critical', `Fail-closed: action analysis failed (${message(error)})`)];
     }
     if (supplied) {
-      // Legacy builtins stay as a deny-only safety net while they are ported.
-      const legacy = legacyBuiltins(envelope, snapshot, ctx).filter((finding) => finding.effect === 'deny');
+      // Legacy builtins stay as a deny-only safety net while they are ported. MCP,
+      // network and other tools are not ported: the analyzer only adds findings
+      // there, so every legacy finding (ask included) is kept.
+      const kind = envelope.tool.kind;
+      const portado = kind === 'shell' || kind === 'file.write' || kind === 'file.read';
+      const legacy = legacyBuiltins(envelope, snapshot, ctx).filter((finding) => !portado || finding.effect === 'deny');
       return [...supplied, ...legacy];
     }
   }

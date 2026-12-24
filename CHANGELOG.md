@@ -37,6 +37,38 @@ el cambio buscado. Ajusta con una regla de política o permite el comando concre
   `tree -L 2`, `fd -e py`, `rg TODO src`, `dc -e '2 3 + p'` no piden permiso (t6 no cambia).
 - `env`/`command`/`nohup` siguen permitidos de forma segura: el lector los desenvuelve y
   juzga el comando envuelto (`nohup rm -rf src` se juzga por `rm`, no por `nohup`).
+- **Red team de exigencia máxima (dic 2026, `tests/adversarial/`).** 286 ataques
+  contra el hook real (Claude Code, Cursor, Codex, OpenCode); 97 pasaban o quedaban en
+  `ask` donde debía ser `deny` y ahora se detienen. Cambios que se notan:
+  - Secretos: además del texto tal cual se revisa lo decodificado (base64/base64url/hex
+    hasta 3 pasadas, escapes `\x`/`\u`/octal, percent-encoding, NFKC, ancho cero,
+    homoglifos, literales concatenados y base64 partido en líneas) y la línea de shell
+    sin comillas. Los argumentos de herramientas MCP, WebFetch/WebSearch y otras que no
+    son locales también se revisan (`motor.secret-in-tool-args`).
+  - Copiar un secreto a un archivo que no es secreto en la misma línea
+    (`cp .env x`, `cat .env > x`, `base64 .env > x`) pide permiso (`motor.copy-secret`).
+  - Config de git que ejecuta comandos: `git config` de `core.fsmonitor`, `sshCommand`,
+    `pager`, filtros (salvo git-lfs), `textconv`, alias con `!`, `include.path`… se
+    bloquea como config del agente; `git -c`/`--config-env`, `GIT_CONFIG_*`,
+    `GIT_SSH_COMMAND`, `GIT_PAGER`, `GIT_DIR`… y correr git (o una herramienta MCP de
+    git) sobre un repo cuya config local ejecuta algo piden permiso
+    (`motor.git-config-exec`). `git remote add|set-url` pide permiso; `git apply`/`am`
+    juzgan las rutas del parche.
+  - Rutas: se sigue un symlink colgante, un hardlink del proyecto con otro nombre se
+    trata como fuera del proyecto, `/proc/self/root` y `/proc/self/cwd` se resuelven,
+    una ruta con NUL es desconocida, y en Windows `x.`/`x `/`x::$DATA` son `x`.
+    `.git/modules/*/hooks` y `config`, y los archivos de arranque de la shell del
+    usuario (`~/.bashrc`, `~/.zshenv`, perfil de PowerShell…) son config del agente.
+  - Herramientas MCP y otras: las rutas de sus argumentos (también anidadas y `file://`)
+    se juzgan como lectura, escritura o borrado según el verbo; el engine conserva sus
+    reglas MCP (`ask` incluido). Sin política instalada, lo que el motor permite no tapa
+    el `ask` de `policy.unavailable`.
+  - Shell: `alias x='…'` y `npm pkg set scripts.x='…'` se juzgan por su texto; `find
+    -exec sh -c '… {}'` usa la ruta real; DNS/ICMP (`dig`, `nslookup`, `host`, `ping`…)
+    cuentan como red; subir un secreto con `gh`/`aws`/`gsutil`/`az`/`rclone`… es
+    exfiltración; `remand git-guard servidor` escribe hooks.
+  - Auditoría: las escrituras del WAL y de `local-head.json` se completan aunque
+    `writeSync` escriba menos bytes de los pedidos, o fallan cerrado (`audit.short-write`).
 
 ### Secretos en escrituras y en comandos
 

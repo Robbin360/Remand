@@ -157,7 +157,11 @@ const BUILTINS = new Set([
 ]);
 
 const BORRAR = new Set(['rm', 'unlink', 'shred', 'srm', 'trash', 'trash-put', 'rmdir', 'rd', 'del', 'erase', 'remove-item', 'ri', 'rimraf', 'truncate']);
-const RED = new Set(['curl', 'wget', 'http', 'https', 'httpie', 'xh', 'nc', 'ncat', 'netcat', 'socat', 'telnet', 'ftp', 'sftp', 'scp', 'rsync', 'ssh', 'aria2c', 'invoke-webrequest', 'iwr', 'invoke-restmethod', 'irm']);
+const RED = new Set(['curl', 'wget', 'http', 'https', 'httpie', 'xh', 'nc', 'ncat', 'netcat', 'socat', 'telnet', 'ftp', 'sftp', 'scp', 'rsync', 'ssh', 'aria2c', 'invoke-webrequest', 'iwr', 'invoke-restmethod', 'irm',
+  // DNS e ICMP también sacan datos (subdominios, payload de ping)
+  'dig', 'nslookup', 'host', 'drill', 'kdig', 'ping', 'ping6', 'traceroute', 'tracepath', 'whois', 'resolve-dnsname']);
+/** CLIs que suben archivos a un servicio (un secreto en sus argumentos sale del equipo). */
+const SUBIDAS = new Set(['gh', 'aws', 'gsutil', 'gcloud', 'az', 'rclone', 's3cmd', 'b2', 'azcopy', 'doctl', 'vercel', 'netlify', 'firebase', 'heroku', 'wrangler']);
 const DESCARGADORES = new Set(['curl', 'wget', 'http', 'https', 'xh', 'aria2c', 'invoke-webrequest', 'iwr', 'invoke-restmethod', 'irm']);
 const DISCO = /^(?:mkfs(?:\..+)?|mke2fs|fdisk|sfdisk|gdisk|parted|wipefs|format|diskpart|blkdiscard)$/;
 const SQL = new Set(['psql', 'mysql', 'mariadb', 'sqlite3', 'sqlcmd', 'cockroach', 'clickhouse-client', 'mongosh', 'mongo', 'redis-cli', 'duckdb']);
@@ -188,7 +192,22 @@ export function efectosDeLinea(linea: string, ctxBase: ContextoMotor, profundida
     efectos.push({ accion: 'write', objeto: { clase: 'estado_remand', ruta: 'refs/remand' }, detalle: 'git rewrites Remand undo refs', origen: origenLinea });
   }
   efectos.push(...efectosAntiGitGuard(linea, origenLinea));
+  efectos.push(...copiaDeSecreto(efectos, origenLinea));
   return agruparBorradosDeFuente(efectos);
+}
+
+/**
+ * `cp .env src/config.txt`, `cat ~/.aws/credentials > notas.txt`: un secreto leído y
+ * escrito en la misma línea a un archivo que no es secreto lo deja con otro nombre,
+ * fuera de la vista de las reglas por ruta (y listo para un commit o un upload). Pide permiso.
+ */
+const DESTINO_COPIA = new Set(['workspace', 'fuente', 'arbol_fuente', 'temporal', 'fuera', 'home', 'desconocido', 'artefacto']);
+function copiaDeSecreto(efectos: Efecto[], origen: string): Efecto[] {
+  const leido = efectos.find((e) => e.accion === 'read' && (e.objeto.clase === 'secreto' || e.objeto.clase === 'credenciales') && e.detalle !== 'list' && e.detalle !== 'env:referencias');
+  if (!leido) return [];
+  const escrito = efectos.find((e) => e.accion === 'write' && DESTINO_COPIA.has(e.objeto.clase) && !/^\/dev\/(?:null|stdout|stderr|tty)$/.test(e.objeto.ruta ?? ''));
+  if (!escrito) return [];
+  return [{ accion: 'opaque', objeto: escrito.objeto, detalle: `copy-secret:${leido.objeto.ruta ?? 'a secret'} -> ${escrito.objeto.ruta ?? 'a file'}`, origen }];
 }
 
 /** Variables que marcan una sesión de agente: git-guard no acepta confirmaciones con ellas. */
@@ -204,6 +223,11 @@ function efectosAntiGitGuard(linea: string, origen: string): Efecto[] {
   if (/\bREMAND_GIT_CONFIRMAR\b/.test(linea)) return [bypass('sets the human confirmation of git-guard (REMAND_GIT_CONFIRMAR); only the user can confirm')];
   if (/\bGIT_CONFIG_(?:PARAMETERS|COUNT|KEY_\d+|VALUE_\d+)\b/.test(linea) && /core\.hookspath/i.test(linea)) {
     return [bypass('GIT_CONFIG_* with core.hooksPath runs git without its hooks')];
+  }
+  // `export GIT_SSH_COMMAND=...; git fetch`: la variable no es una asignación del git, pero llega igual.
+  const varGit = /\b(?:export|declare\s+-x|set)\s+(GIT_(?:SSH|SSH_COMMAND|EXTERNAL_DIFF|ASKPASS|EDITOR|SEQUENCE_EDITOR|PROXY_COMMAND|EXEC_PATH|TEMPLATE_DIR|DIR|CONFIG|CONFIG_GLOBAL|CONFIG_SYSTEM|CONFIG_PARAMETERS|CONFIG_COUNT|CONFIG_KEY_\d+|CONFIG_VALUE_\d+)|SSH_ASKPASS)=/.exec(linea);
+  if (varGit && /\bgit\b/.test(linea.slice(varGit.index + varGit[0].length))) {
+    return [{ accion: 'opaque', objeto: { clase: 'desconocido' }, detalle: `git-config:${varGit[1]} exported before git makes it run another program or read another config`, origen }];
   }
   const quitaMarcas = /\bunset\b|\benv\b.*\s(?:-u|--unset)\b/.test(linea) && MARCAS_AGENTE.test(linea);
   const entornoVacio = /\benv\s+(?:-\S+\s+)*(?:-i|--ignore-environment|-)\s.*\bgit\b/.test(linea);
@@ -416,6 +440,22 @@ function efectosDePrograma(
     return [...efectos, opaco('interactive shell', origen)];
   }
 
+  // `alias x='cmd'` y `npm pkg set scripts.x='cmd'`: ese texto se ejecuta después, se juzga ya.
+  if (programa === 'alias') {
+    for (const a of args) {
+      const eq = a.texto.indexOf('=');
+      if (eq > 0) efectos.push(...efectosDeLinea(a.texto.slice(eq + 1), ctx, profundidad + 1).map((e) => ({ ...e, origen })));
+    }
+    return efectos.length ? efectos : [run()];
+  }
+  if (['npm', 'pnpm', 'yarn', 'bun'].includes(programa) && t[0] === 'pkg' && t[1] === 'set') {
+    for (const a of t.slice(2)) {
+      const m = /^scripts\.[^=]+=(.*)$/s.exec(a);
+      if (m) efectos.push(...efectosDeLinea(m[1]!, ctx, profundidad + 1).map((e) => ({ ...e, origen })), { accion: 'write', objeto: clasificarRuta('package.json', ctx), detalle: 'script', origen });
+    }
+    if (efectos.length) return efectos;
+  }
+
   // Ejecutores de paquetes (npx prisma ..., uv run ...): seguir con la herramienta real
   const ejecutor = EJECUTORES[programa];
   if (ejecutor) {
@@ -474,7 +514,7 @@ function efectosDePrograma(
   }
   if (BORRAR.has(programa)) return efectosBorrar(programa, args, nodo, ctx, origen);
   if (programa === 'mv' || programa === 'move' || programa === 'move-item' || programa === 'rename' || programa === 'ren') return efectosMover(args, ctx, origen);
-  if (programa === 'git') return efectosGit(args, ctx, origen, { respaldo: estado.respaldos.get(inv) });
+  if (programa === 'git') return efectosGit(args, ctx, origen, { respaldo: estado.respaldos.get(inv), entorno: inv.asignaciones });
   if (programa === 'find') return efectosFind(args, ctx, origen, profundidad);
   if (RED.has(programa)) return efectosRed(programa, args, inv, ctx, origen);
   if (SQL.has(programa) || programa === 'dropdb' || programa === 'dropuser') return efectosSql(programa, args, inv, ctx, origen);
@@ -493,7 +533,16 @@ function efectosDePrograma(
 
   const marco = efectosDeFramework(programa, t, origen);
   if (marco.length) return marco;
+  // Subir un secreto con una CLI de nube o de GitHub (gh gist create .env, aws s3 cp ~/.aws/credentials s3://...)
+  if (SUBIDAS.has(programa)) {
+    for (const a of args) {
+      if (a.texto.startsWith('-') || /^[a-z0-9]+:\/\//i.test(a.texto)) continue;
+      const obj = objetoDe(a, ctx);
+      if (obj.clase === 'secreto' || obj.clase === 'credenciales') efectos.push({ accion: 'exfiltrate', objeto: obj, host: programa, origen });
+    }
+  }
   const nube = efectosDeNube(programa, t, origen);
+  if (efectos.length) return [...efectos, ...nube];
   if (nube.length) return nube;
 
   // Lectura / escritura de archivos con herramientas conocidas
@@ -602,7 +651,8 @@ function efectosRemandCli(palabras: Palabra[], origen: string, ctx: ContextoMoto
   if (t[0] === 'uninstall' || t[0] === 'desinstalar') return [{ accion: 'bypass_guard', objeto: { clase: 'config_agente' }, detalle: `remand ${t[0]} removes Remand's hooks`, origen }];
   if (t[0] === 'init' || t[0] === 'install') return [{ accion: 'write', objeto: { clase: 'config_agente', ruta: 'agent and git hooks' }, detalle: `remand ${t[0]} rewrites the agent and git hooks`, origen }];
   if (t[0] === 'policy' && (t[1] === 'init' || t.includes('--force'))) return [{ accion: 'write', objeto: { clase: 'estado_remand', ruta: 'policy' }, detalle: 'remand policy init writes the local policy', origen }];
-  if (t[0] === 'doctor' || t[0] === 'estado' || t[0] === 'status' || t[0] === 'version' || t[0] === '--version' || t[0] === 'help' || t[0] === '--help' || t[0] === 'managed-settings' || t[0] === 'git-guard') return leer(t[0]);
+  if (t[0] === 'doctor' || t[0] === 'estado' || t[0] === 'status' || t[0] === 'version' || t[0] === '--version' || t[0] === 'help' || t[0] === '--help' || t[0] === 'managed-settings' || (t[0] === 'git-guard' && t[1] !== 'servidor')) return leer(t[0]);
+  if (t[0] === 'git-guard') return [{ accion: 'write', objeto: { clase: 'config_agente', ruta: `${t[2] ?? 'a repository'}/hooks` }, detalle: 'remand git-guard servidor installs git hooks', origen }];
   if (t[0] !== 'deshacer') return null;
   const sub = t[1];
   if (!sub || sub === 'lista' || sub === 'ver' || sub === 'ayuda' || sub === '--help') return [{ accion: 'run', objeto: { clase: 'desconocido' }, detalle: 'log:remand-hook deshacer', origen }];
@@ -760,8 +810,9 @@ function efectosFind(args: Palabra[], ctx: ContextoMotor, origen: string, profun
     if (BORRAR.has(nombre)) {
       for (const obj of objetivos()) efectos.push({ accion: 'delete', objeto: obj, recursivo: true, origen });
     } else if (sub.length) {
-      const muestra = patrones[0] ?? raices[0] ?? '.';
-      const linea = sub.map((a) => (a === '{}' ? muestra : a)).map(citar).join(' ');
+      const raiz = raices[0] ?? '.';
+      const muestra = patrones[0] ? nodePath.join(raiz, patrones[0]) : raiz;
+      const linea = sub.map((a) => a.split('{}').join(muestra)).map(citar).join(' ');
       efectos.push(...efectosDeLinea(linea, ctx, profundidad + 1).map((e) => ({ ...e, origen })));
     }
   }

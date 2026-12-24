@@ -181,6 +181,12 @@ export function juzgar(e: Efecto): Juicio {
     case 'privilege':
       return j(e, 'ask', 'motor.privilege', `Runs with elevated privileges (${e.detalle ?? 'sudo'})`);
     case 'opaque':
+      if (e.detalle?.startsWith('copy-secret:')) {
+        return j(e, 'ask', 'motor.copy-secret', `Copies a secret into a file that is not treated as secret (${e.detalle.slice('copy-secret:'.length)}); its values would leave the secret-file rules`);
+      }
+      if (e.detalle?.startsWith('git-config:')) {
+        return j(e, 'ask', 'motor.git-config-exec', `This git command would run a command taken from git config, outside what Remand reviewed (${e.detalle.slice('git-config:'.length)})`);
+      }
       return j(e, 'ask', 'motor.opaque', `Cannot tell what this does without running it: ${e.detalle ?? e.origen}`);
   }
 }

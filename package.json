@@ -49,13 +49,15 @@
     "build": "tsc -b",
     "clean": "tsc -b --clean",
     "prepare": "tsc -b",
-    "test": "npm run build && node --test tests/unit/*.test.mjs tests/integration/*.test.mjs bench/bench.test.mjs",
+    "test": "npm run build && node --test tests/unit/*.test.mjs tests/integration/*.test.mjs tests/adversarial/*.test.mjs bench/bench.test.mjs",
     "test:hook": "npm run build && node tests/hook-harness/run.mjs",
     "test:e2e": "npm run build && node --test tests/e2e",
     "test:security": "npm run build && node --test tests/integration/security.test.mjs",
     "bench": "npm run build && node --test bench/bench.test.mjs",
     "bench:report": "npm run build && node bench/run.mjs",
-    "empaquetar": "node scripts/empaquetar-cli.mjs"
+    "empaquetar": "node scripts/empaquetar-cli.mjs",
+    "test:adversarial": "npm run build && node --test tests/adversarial/*.test.mjs",
+    "redteam": "npm run build && node tests/adversarial/explorar.mjs"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
