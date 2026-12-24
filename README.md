@@ -103,7 +103,7 @@ npm run test:hook      # arnés del hook compilado
 npm run test:e2e       # agentes reales (requiere codex/grok; las que faltan se saltan)
 ```
 
-Monorepo con npm workspaces: `packages/motor` (lector de shell + motor de efectos), `packages/deshacer`, `packages/git-guard`, `packages/boveda`, `packages/sandbox`, `packages/hook-claude`, `packages/hook-cursor`, `packages/hook-codex`, `packages/cli` (el comando `remand`), `packages/opencode`, `packages/mcp` (puerta MCP opcional hacia la plataforma de equipos).
+Monorepo con npm workspaces: `packages/motor` (lector de shell + motor de efectos), `packages/deshacer`, `packages/git-guard`, `packages/boveda`, `packages/sandbox`, `packages/hook-claude`, `packages/hook-cursor`, `packages/hook-codex`, `packages/cli` (el comando `remand`), `packages/opencode`. Remand no trae un servidor MCP propio: la plataforma de equipos (repo aparte) expone su API.
 
 Cambios por versión: [CHANGELOG.md](CHANGELOG.md). Cómo está armado por dentro: [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md). Referencia técnica del hook, la política firmada y la auditoría (en inglés): [docs/referencia-tecnica.en.md](docs/referencia-tecnica.en.md).
 

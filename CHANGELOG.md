@@ -37,6 +37,11 @@ el cambio buscado. Ajusta con una regla de política o permite el comando concre
   correr. Lo peligroso pide aprobación o se bloquea con la regla de siempre.
 - **`REMAND_DEFAULT_EFFECT=ask|deny`** endurece el efecto por defecto de la política para
   un proceso (sin la variable, nada cambia; nunca afloja).
+- **Se retira `packages/mcp` (`@remand/mcp`, binario `remand-mcp`).** Era un servidor MCP
+  stdio que reenviaba al `/mcp` de la plataforma; Remand no ofrece un MCP propio. Quien lo
+  usaba (`npx github:Robbin360/remand-mcp`) puede conectar el `/mcp` remoto de la
+  plataforma directamente. Salen del árbol `@modelcontextprotocol/sdk`, `dotenv` y el resto de sus dependencias (95 entradas de `node_modules` en total en el lockfile)
+  dependencias transitivas, y los `overrides` que sólo existían para ellas.
 - **`git push|fetch|pull <remoto>`:** el host del remoto se resuelve con la config del repo
   para la lista de hosts permitidos.
 

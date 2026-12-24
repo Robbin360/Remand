@@ -46,7 +46,6 @@ packages/
   hook-cursor/  @remand/hook-cursor  adaptador de los hooks de Cursor (`remand hook cursor`, `remand install cursor`)
   hook-codex/   @remand/hook-codex   adaptador de los hooks de Codex CLI (`remand hook codex`, `remand install codex`)
   sandbox/      @remand/sandbox      capa 2: corre el agente dentro de un sandbox del sistema operativo
-  mcp/          @remand/mcp          puerta MCP opcional hacia la plataforma (no es el núcleo)
 bench/          casos de riesgo y benignos contra el hook compilado
 tests/          unitarios, integración y hook-harness (usan los builds de packages/*)
 docs/           esta documentación
@@ -60,7 +59,7 @@ cli ──> hook-claude ──> motor
   │                       ^
   ├───> deshacer ─────────┤
   └───> boveda ──> deshacer, motor
-opencode ──(proceso)──> cli          mcp (independiente)
+opencode ──(proceso)──> cli
 ```
 
 Por qué `deshacer` es un paquete aparte y no parte de `motor`: depende del motor sólo
@@ -123,8 +122,9 @@ cerrado (exit 2). `remand install` escribe el hook en `.claude/settings.json` co
 - Claude Code: nativo (PreToolUse/PostToolUse).
 - OpenCode: `packages/opencode/remand-opencode.js` llama a `remand pre`. OpenCode no
   tiene "preguntar", así que un `ask` se entrega como `block`.
-- MCP: `packages/mcp`, puerta opcional hacia la plataforma de gobierno. No intercepta
-  otros servidores MCP.
+- MCP: Remand no ofrece un servidor MCP propio (el paquete `packages/mcp`, un puente
+  stdio hacia el `/mcp` de la plataforma, se retiró en 0.6.0). Las llamadas MCP de los
+  agentes se juzgan en sus hooks (`mcp__<servidor>__<herramienta>`).
 - Cursor: `packages/hook-cursor` (`.cursor/hooks.json`, `failClosed: true`). Shell y MCP
   pueden preguntar (`permission: "ask"`); lectura y edición no (ask → deny).
 - Codex CLI: `packages/hook-codex` (`~/.codex/hooks.json`, PreToolUse). Codex no sabe

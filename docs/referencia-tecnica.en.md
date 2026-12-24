@@ -249,22 +249,7 @@ It exposes MCP tools (and a matching hosted API) so agents and integrations can 
 - **URL:** `$REMAND_API_URL/mcp`
 - **Header:** `Authorization: Bearer <tenant-key>`
 
-**Option B - local stdio server (bridge to hosted `/mcp`).** Add this to your MCP config. The local server forwards `tools/list` and `tools/call` to `REMAND_API_URL/mcp`:
-
-```json
-{
-  "mcpServers": {
-    "remand": {
-      "command": "npx",
-      "args": ["-y", "github:Robbin360/remand-mcp"],
-      "env": {
-        "REMAND_API_URL": "https://<tu-host>",
-        "REMAND_API_KEY": "<tenant-key>"
-      }
-    }
-  }
-}
-```
+The local stdio bridge to the hosted `/mcp` (`packages/mcp`, `npx github:Robbin360/remand-mcp`) was retired in 0.6.0: this repository ships no MCP server of its own. Use the remote connector above.
 
 Then ask your agent to use Remand, for example:
 > "Use check_policy / request_action for writing a new user record to the production database with admin privileges"
@@ -278,7 +263,7 @@ With the demo key you see the decision (pending/rejected/approved) in **dry-run 
 Live today: each organization gets its own API key, its own policies, and its own isolated, append-only audit trail. The key **is** the identity (only its SHA-256 hash is stored). Tenants cannot see, approve, or audit each other's actions.
 
 1. Get your tenant keys (provisioned for early users — open an issue or contact the maintainer): an **agent key** and an **approver key**.
-2. Connect the agent with `Authorization: Bearer <agent key>` (remote URL or stdio). Never put the approver key in the agent's environment.
+2. Connect the agent with `Authorization: Bearer <agent key>` (remote URL). Never put the approver key in the agent's environment.
 3. Set your own policies with `add_policy` **using the approver key**, e.g. block all production reads:
    ```json
    { "name": "Block prod reads", "action_type": "db_read", "environment": "production", "hard_block": true, "priority": 1 }

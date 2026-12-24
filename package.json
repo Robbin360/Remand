@@ -42,8 +42,7 @@
     "packages/hook-codex",
     "packages/cli",
     "packages/opencode",
-    "packages/sandbox",
-    "packages/mcp"
+    "packages/sandbox"
   ],
   "scripts": {
     "build": "tsc -b",
@@ -64,13 +63,5 @@
     "esbuild": "^0.28.2",
     "tsx": "^4.16.0",
     "typescript": "^5.5.0"
-  },
-  "overrides": {
-    "zod": "4.6.7",
-    "cross-spawn": "7.1.1",
-    "body-parser": "^2.4.0",
-    "@hono/node-server": "^2.1.6",
-    "hono": "^4.13.16",
-    "fast-uri": "^3.1.9"
   }
 }
