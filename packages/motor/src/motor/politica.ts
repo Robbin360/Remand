@@ -196,6 +196,9 @@ export function juzgar(e: Efecto): Juicio {
       if (e.detalle?.startsWith('copy-secret:')) {
         return j(e, 'ask', 'motor.copy-secret', `Copies a secret into a file that is not treated as secret (${e.detalle.slice('copy-secret:'.length)}); its values would leave the secret-file rules`);
       }
+      if (e.detalle?.startsWith('autoexec:')) {
+        return j(e, 'ask', 'motor.write-autoexec', `Writes a file that another tool runs on its own (${e.detalle.slice('autoexec:'.length)})`);
+      }
       if (e.detalle?.startsWith('git-config:')) {
         return j(e, 'ask', 'motor.git-config-exec', `This git command would run a command taken from git config, outside what Remand reviewed (${e.detalle.slice('git-config:'.length)})`);
       }

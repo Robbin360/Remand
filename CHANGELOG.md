@@ -23,6 +23,20 @@ el cambio buscado. Ajusta con una regla de política o permite el comando concre
   cualquier variable cuyo valor parezca una credencial (reglas de gitleaks). Una
   variable propia que antes pasaba (`MI_VAR`) ahora hay que ponerla en `entornoPermitir`.
 - **`@anthropic-ai/sandbox-runtime` 0.0.84** (antes 0.0.83).
+- **Cursor: el contenido de `Write`/`Edit`/`MultiEdit` se escanea** (antes sólo la ruta).
+  Nuevo evento `afterFileEdit` en `.cursor/hooks.json`: revisa el archivo resultante y
+  avisa; no bloquea (ya ocurrió).
+- **OpenCode intercepta `webfetch`, `websearch` y las herramientas MCP** (`<servidor>_<herramienta>`
+  -> `mcp__<servidor>__<herramienta>`). Sin política instalada piden aprobación, que en
+  OpenCode se vuelve bloqueo con un aviso para correr `remand init`.
+- **Escribir archivos que se ejecutan solos pide aprobación:** `.vscode/tasks.json`,
+  `.vscode/settings.json` con automatización de terminal, tareas en `*.code-workspace`,
+  `.husky/` y `.githooks/`.
+- **Ejecución indirecta:** `git commit/push...`, `npm/pnpm/yarn/bun install|run|test` y `make`
+  revisan antes los hooks de git, los scripts de `package.json` y el Makefile que van a
+  correr. Lo peligroso pide aprobación o se bloquea con la regla de siempre.
+- **`git push|fetch|pull <remoto>`:** el host del remoto se resuelve con la config del repo
+  para la lista de hosts permitidos.
 
 - **`remand init` confirma el destino antes de escribir.** Resuelve el home de forma
   explícita (HOME/USERPROFILE) y verifica que sea escribible; si no puede confirmarlo,

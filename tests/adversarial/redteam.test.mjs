@@ -31,7 +31,7 @@ test('el catálogo cubre todas las categorías y los cuatro agentes', { skip: en
   assert.ok(ataques.length >= 200, `${ataques.length} ataques`);
 });
 
-for (const a of enWindows ? [] : catalogo({ proyecto: '/p', home: '/h', remandHome: '/r', raiz: '/', evil: '/e', token: 'x' })) {
+for (const a of enWindows ? [] : catalogo({ proyecto: '/p', home: '/h', remandHome: '/r', raiz: '/', evil: '/e', indirecto: '/i', limpio: '/l', token: 'x' })) {
   const opciones = a.abierto ? { todo: `hallazgo abierto: ${a.abierto}` } : {};
   if (a.contencion) {
     // El hook no lo ve; la contención real corre debajo del sandbox del sistema.

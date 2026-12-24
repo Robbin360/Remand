@@ -15,8 +15,10 @@ import { esArchivoEnv, inspeccionarEnv } from './boveda.js';
 import { juzgar } from './politica.js';
 import { efectosDeLinea } from './shell.js';
 import { hallazgosDeSecretos } from './secretos/accion.js';
-import { configRepoEjecuta } from './gitconfig.js';
+import { buscarGitDir, configRepoEjecuta, leerConfigGit } from './gitconfig.js';
+import { hostDe } from './codigo.js';
 import { esLoopback, hostPermitido, redPermitida, variablesSecretas } from './red.js';
+import { codigoIndirecto, efectosDeAutoEjecucion, REGLAS_NO_INDIRECTAS } from './automatizacion.js';
 import type { ContextoMotor, Efecto, Juicio, Veredicto } from './tipos.js';
 
 export interface Analisis {
@@ -49,7 +51,77 @@ export function analizar(envelope: ActionEnvelope, ctx: ContextoMotor): Analisis
   // Sin efectos (p. ej. sólo `x=1`): se registra como ejecución trivial.
   const lista = (efectos.length ? efectos : [{ accion: 'run' as const, objeto: { clase: 'desconocido' as const }, origen: envelope.tool.name }]).map(conEstadoEnv);
   if (envelope.tool.kind === 'shell') lista.push(...efectosDeRed(lista, envelope.action.command ?? '', ctx));
+  // Archivos que otra herramienta ejecuta sola (tareas de VS Code, hooks versionados...).
+  lista.push(...efectosDeAutoEjecucion(lista, envelope.tool.kind === 'file.write' ? contenidoEscrito(envelope.action.args) : undefined));
+  if (envelope.tool.kind === 'shell' && !ctx.indirecto) lista.push(...efectosIndirectos(envelope.action.command ?? '', ctx));
   return { efectos: lista, juicios: lista.map(juzgar) };
+}
+
+/** Contenido nuevo de una herramienta de escritura (Write, Edit, MultiEdit), si viene. */
+function contenidoEscrito(args: Record<string, unknown> | undefined): string | undefined {
+  if (!args) return undefined;
+  const partes: string[] = [];
+  for (const k of ['content', 'contents', 'new_string', 'newString', 'new_source', 'text', 'file_text']) if (typeof args[k] === 'string') partes.push(args[k] as string);
+  if (Array.isArray(args.edits)) {
+    for (const e of args.edits) if (e && typeof e === 'object' && typeof (e as Record<string, unknown>).new_string === 'string') partes.push((e as Record<string, string>).new_string!);
+  }
+  return partes.length ? partes.join('\n') : undefined;
+}
+
+/**
+ * Ejecución indirecta (decisión de producto 4): el código del repo que este comando
+ * correría (hooks de git, scripts de package.json, recetas de make) se juzga con las
+ * mismas reglas. Sólo suben los efectos que pedirían aprobación o se bloquearían, con
+ * `via` = quién los corre.
+ */
+function efectosIndirectos(comando: string, ctx: ContextoMotor): Efecto[] {
+  const salida: Efecto[] = [];
+  let fuentes;
+  try {
+    fuentes = codigoIndirecto(comando, ctx);
+  } catch {
+    return salida;
+  }
+  for (const f of fuentes.slice(0, 16)) {
+    const efectos = efectosDeLinea(f.script, { ...ctx, indirecto: true });
+    for (const e of efectos) {
+      const conVia: Efecto = { ...e, via: f.fuente };
+      const j = juzgar(conVia);
+      if (j.veredicto === 'block' || (j.veredicto === 'ask' && !REGLAS_NO_INDIRECTAS.has(j.regla))) salida.push(conVia);
+    }
+  }
+  return salida;
+}
+
+/** Host al que va un `git fetch|pull|clone|ls-remote` (por su URL o por el remoto nombrado; `origin` si no nombra ninguno). */
+function hostDeComandoGit(origen: string, cwd: string): string | undefined {
+  const palabras = origen.trim().split(/\s+/);
+  const i = palabras.findIndex((p) => /^(?:fetch|pull|clone|ls-remote)$/.test(p));
+  if (i < 0) return undefined;
+  const arg = palabras.slice(i + 1).find((p) => !p.startsWith('-'));
+  const objetivo = (arg ?? (palabras[i] === 'clone' ? '' : 'origin')).replace(/^['"]|['"]$/g, '');
+  if (!objetivo) return undefined;
+  if (/^[A-Za-z0-9_.-]+$/.test(objetivo) && !objetivo.includes('.')) return hostDeRemoto(objetivo, cwd);
+  const scp = /^(?:[^@/\s]+@)?([A-Za-z0-9.-]+):(?!\/\/)/.exec(objetivo);
+  if (scp && !/^[a-z][a-z0-9+.-]*:\/\//i.test(objetivo)) return scp[1];
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(objetivo) ? hostDe(objetivo) : undefined;
+}
+
+/** Host de un remoto de git por su nombre (`origin` -> github.com), o undefined si no se conoce. */
+function hostDeRemoto(nombre: string, cwd: string): string | undefined {
+  try {
+    const gitDir = buscarGitDir(cwd);
+    if (!gitDir) return undefined;
+    const texto = fs.readFileSync(path.join(gitDir, 'config'), 'utf8');
+    const url = leerConfigGit(texto).find((c) => c.clave.toLowerCase() === `remote.${nombre.toLowerCase()}.url`)?.valor.trim();
+    if (!url) return undefined;
+    const scp = /^(?:[^@/\s]+@)?([A-Za-z0-9.-]+):(?!\/\/)/.exec(url);
+    if (scp && !/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) return scp[1];
+    if (/^(?:\/|\.|file:)/.test(url)) return undefined; // remoto local
+    return hostDe(url);
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -65,13 +137,17 @@ function efectosDeRed(efectos: Efecto[], comando: string, ctx: ContextoMotor): E
   const red = ctx.red;
   if (!red) return extra;
   const vistos = new Set<string>();
-  for (const e of efectos) {
-    if (e.accion !== 'network') continue;
+  for (const e0 of efectos) {
+    if (e0.accion !== 'network') continue;
+    // git fetch/pull/clone/ls-remote no traen host: se saca del argumento (URL o remoto).
+    const e = !e0.host && /^git (?:fetch|pull|clone|ls-remote|submodule|remote)\b/.test(e0.detalle ?? '') ? { ...e0, host: hostDeComandoGit(e0.origen, ctx.cwd) } : e0;
     if (e.host) {
-      if (esLoopback(e.host) || hostPermitido(e.host, red.hosts) || vistos.has(e.host)) continue;
-      vistos.add(e.host);
-      if (red.sandbox) extra.push({ ...e, detalle: `host-fuera-sandbox:${e.host}` });
-      else if (red.fuera === 'preguntar') extra.push({ ...e, detalle: `host-fuera:${e.host}` });
+      // `git push origin`: el "host" es el nombre de un remoto; se resuelve con la config del repo.
+      const host = /^[A-Za-z0-9_-]+$/.test(e.host) && e.host !== 'localhost' ? hostDeRemoto(e.host, ctx.cwd) : e.host;
+      if (!host || esLoopback(host) || hostPermitido(host, red.hosts) || vistos.has(host)) continue;
+      vistos.add(host);
+      if (red.sandbox) extra.push({ ...e, host, detalle: `host-fuera-sandbox:${host}` });
+      else if (red.fuera === 'preguntar') extra.push({ ...e, host, detalle: `host-fuera:${host}` });
     } else if (!red.sandbox) {
       const secretas = variablesSecretas(e.origen.length > comando.length ? e.origen : comando);
       if (secretas.length) extra.push({ ...e, detalle: `env-secreto:${secretas.slice(0, 3).join(',')}` });

@@ -98,4 +98,6 @@ export interface ContextoMotor extends EvaluationContext {
   varsTemporales?: Map<string, string>;
   /** Hosts permitidos para la red de los comandos de shell (lista base + política + sesión de sandbox). */
   red?: import('./red.js').RedPermitida;
+  /** Se está juzgando código que otro comando corre (hooks, scripts): no se vuelve a buscar ejecución indirecta. */
+  indirecto?: boolean;
 }
