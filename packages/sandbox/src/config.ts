@@ -42,8 +42,11 @@ export interface ConfigSandbox {
      * Fuera de `remand sandbox` (sólo el hook): qué hace un comando de shell que va a un
      * host fuera de la lista. `preguntar` (fábrica): ask (deny donde no se puede
      * preguntar). `registrar`: allow con constancia, como antes de la lista.
+     * `automatico`: decide por dirección (lee / manda / no-se) además del host: las
+     * lecturas pasan y quedan en la auditoría (`red:lectura`); un envío a un host fuera
+     * de la lista y lo indeterminado preguntan.
      */
-    fueraDelSandbox: 'preguntar' | 'registrar';
+    fueraDelSandbox: 'preguntar' | 'registrar' | 'automatico';
   };
   archivos: {
     /** Rutas extra donde el agente puede escribir (absolutas, `~/...` o relativas al proyecto). */
@@ -154,7 +157,7 @@ export function leerConfigSandbox(crudo: unknown): LecturaConfig {
           }
         }
       }
-      config.red.fueraDelSandbox = opcion(red.fueraDelSandbox, 'sandbox.red.fueraDelSandbox', ['preguntar', 'registrar'] as const, config.red.fueraDelSandbox);
+      config.red.fueraDelSandbox = opcion(red.fueraDelSandbox, 'sandbox.red.fueraDelSandbox', ['preguntar', 'registrar', 'automatico'] as const, config.red.fueraDelSandbox);
       for (const host of [...config.red.permitir, ...config.red.denegar]) {
         const error = validarHost(host);
         if (error) errores.push(`sandbox.red: ${error}`);

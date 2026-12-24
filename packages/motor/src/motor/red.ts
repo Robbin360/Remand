@@ -31,13 +31,20 @@ export const HOSTS_BASE: readonly string[] = [
   'objects.githubusercontent.com',
 ];
 
-export type ModoRedFuera = 'preguntar' | 'registrar';
+/**
+ * Fuera del sandbox: `preguntar` (fábrica) pide aprobación para un host fuera de la
+ * lista; `registrar` lo deja pasar con constancia; `automatico` decide además por la
+ * dirección del tráfico (direccion.ts): lecturas pasan con auditoría `red:lectura`,
+ * envíos a hosts fuera de la lista y lo indeterminado preguntan.
+ */
+export const MODOS_RED_FUERA = ['preguntar', 'registrar', 'automatico'] as const;
+export type ModoRedFuera = (typeof MODOS_RED_FUERA)[number];
 
 export interface RedPermitida {
   hosts: string[];
   /** Bajo `remand sandbox`: la red del sistema niega lo que no está en `hosts`. */
   sandbox: boolean;
-  /** Fuera del sandbox: `preguntar` (ask) o `registrar` (allow con constancia, como antes). */
+  /** Fuera del sandbox: `preguntar` (ask), `registrar` (allow con constancia, como antes) o `automatico` (por dirección). */
   fuera: ModoRedFuera;
 }
 
@@ -80,7 +87,7 @@ export function redDeConfig(crudo: unknown, cwd: string): { hosts: string[]; fue
   const porDefecto = red?.porDefecto !== false;
   const denegar = textos(red?.denegar);
   const hosts = [...(porDefecto ? HOSTS_BASE : []), ...textos(red?.permitir), ...hostsDeProyecto(red?.proyectos, cwd)];
-  const fuera: ModoRedFuera = red?.fueraDelSandbox === 'registrar' ? 'registrar' : 'preguntar';
+  const fuera: ModoRedFuera = (MODOS_RED_FUERA as readonly unknown[]).includes(red?.fueraDelSandbox) ? (red!.fueraDelSandbox as ModoRedFuera) : 'preguntar';
   return { hosts: [...new Set(hosts)].filter((h) => !denegar.includes(h)), fuera };
 }
 

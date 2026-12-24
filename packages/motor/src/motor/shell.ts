@@ -821,7 +821,8 @@ function efectosFind(args: Palabra[], ctx: ContextoMotor, origen: string, profun
 
 function efectosRed(programa: string, args: Palabra[], inv: Invocacion, ctx: ContextoMotor, origen: string): Efecto[] {
   const t = args.map((a) => a.texto);
-  const host = t.map((a) => hostDe(a.replace(/^[\w.-]+@/, ''))).find(Boolean) ?? t.find((a) => /^[\w.-]+:/.test(a) && !a.startsWith('-'))?.split(':')[0];
+  // URL, o destino `usuario@host:ruta` de scp/rsync/sftp (también `host:ruta`).
+  const host = t.map((a) => hostDe(a.replace(/^[\w.-]+@/, ''))).find(Boolean) ?? t.map((a) => a.replace(/^[\w.-]+@/, '')).find((a) => /^[\w.-]+:/.test(a) && !a.startsWith('-'))?.split(':')[0];
   const efectos: Efecto[] = [{ accion: 'network', objeto: { clase: 'desconocido' }, host, origen }];
 
   // archivos que se envían

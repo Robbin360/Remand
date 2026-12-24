@@ -76,7 +76,7 @@ const SOLO_LECTURA = new Set([
   'version', 'count-objects', 'fsck', 'check-ignore', 'check-attr', 'var', 'bisect', 'range-diff', 'difftool',
 ]);
 const SUMA = new Set(['add', 'commit', 'init', 'merge', 'rebase', 'cherry-pick', 'revert', 'apply', 'am', 'mv', 'tag', 'notes', 'format-patch', 'sparse-checkout', 'maintenance', 'lfs', 'submodule', 'archive', 'bundle', 'gc', 'prune', 'repack', 'mergetool', 'citool', 'gui', 'switch', 'checkout', 'restore', 'stash', 'worktree']);
-const RED = new Set(['clone', 'fetch', 'pull', 'ls-remote', 'remote', 'request-pull', 'send-email', 'svn', 'p4']);
+const RED = new Set(['clone', 'fetch', 'pull', 'ls-remote', 'send-pack', 'remote', 'request-pull', 'send-email', 'svn', 'p4']);
 
 const esFlag = (t: string) => t.startsWith('-') && t !== '-';
 const pareceRuta = (t: string) => t === '.' || t === '*' || /\.[A-Za-z0-9]{1,8}$/.test(t) || t.endsWith('/');

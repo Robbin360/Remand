@@ -18,7 +18,7 @@ import { hallazgosDeSecretos } from './secretos/accion.js';
 import { buscarGitDir, configRepoEjecuta, leerConfigGit } from './gitconfig.js';
 import { hostDe } from './codigo.js';
 import { esLoopback, hostPermitido, redPermitida, variablesSecretas } from './red.js';
-import { analizarDireccion } from './direccion.js';
+import { analizarDireccion, type DireccionDetallada } from './direccion.js';
 import { describirSenales, senalesDeSecreto } from './red-secretos.js';
 import { codigoIndirecto, efectosDeAutoEjecucion, REGLAS_NO_INDIRECTAS } from './automatizacion.js';
 import type { ContextoMotor, Efecto, Juicio, Veredicto } from './tipos.js';
@@ -98,9 +98,22 @@ function efectosIndirectos(comando: string, ctx: ContextoMotor): Efecto[] {
 /** Host al que va un `git fetch|pull|clone|ls-remote` (por su URL o por el remoto nombrado; `origin` si no nombra ninguno). */
 function hostDeComandoGit(origen: string, cwd: string): string | undefined {
   const palabras = origen.trim().split(/\s+/);
-  const i = palabras.findIndex((p) => /^(?:fetch|pull|clone|ls-remote)$/.test(p));
+  const i = palabras.findIndex((p) => /^(?:fetch|pull|clone|ls-remote|send-pack)$/.test(p));
   if (i < 0) return undefined;
-  const arg = palabras.slice(i + 1).find((p) => !p.startsWith('-'));
+  // El primer posicional que no es el valor de una opción (`git clone --depth 1 URL`).
+  const resto = palabras.slice(i + 1);
+  let arg: string | undefined;
+  for (let k = 0; k < resto.length; k++) {
+    const p = resto[k]!;
+    if (GIT_OPCIONES_CON_VALOR.has(p)) {
+      k++;
+      continue;
+    }
+    if (!p.startsWith('-')) {
+      arg = p;
+      break;
+    }
+  }
   const objetivo = (arg ?? (palabras[i] === 'clone' ? '' : 'origin')).replace(/^['"]|['"]$/g, '');
   if (!objetivo) return undefined;
   if (/^[A-Za-z0-9_.-]+$/.test(objetivo) && !objetivo.includes('.')) return hostDeRemoto(objetivo, cwd);
@@ -108,6 +121,9 @@ function hostDeComandoGit(origen: string, cwd: string): string | undefined {
   if (scp && !/^[a-z][a-z0-9+.-]*:\/\//i.test(objetivo)) return scp[1];
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(objetivo) ? hostDe(objetivo) : undefined;
 }
+
+/** Opciones de clone/fetch/pull/ls-remote/send-pack que consumen el argumento siguiente. */
+const GIT_OPCIONES_CON_VALOR = new Set(['--depth', '-b', '--branch', '-o', '--origin', '--reference', '--reference-if-able', '--filter', '-c', '--config', '-j', '--jobs', '--upload-pack', '-u', '--receive-pack', '--exec', '--separate-git-dir', '--template', '--shallow-since', '--shallow-exclude', '--deepen', '--server-option', '--bundle-uri', '--negotiation-tip', '--recurse-submodules-default', '--refmap']);
 
 /** Host de un remoto de git por su nombre (`origin` -> github.com), o undefined si no se conoce. */
 function hostDeRemoto(nombre: string, cwd: string): string | undefined {
@@ -139,20 +155,46 @@ function efectosDeRed(efectos: Efecto[], comando: string, ctx: ContextoMotor): E
   const red = ctx.red;
   if (!red) return extra;
   const vistos = new Set<string>();
+  // Modo automatico (sólo fuera del sandbox): la dirección del tráfico decide junto al host.
+  const automatico = !red.sandbox && red.fuera === 'automatico';
+  let det: DireccionDetallada | undefined;
+  const direccion = () => (det ??= analizarDireccion(comando, { cwd: ctx.cwd }));
+  const motivo = () => direccion().motivos.slice(0, 2).join('; ') || direccion().direccion;
+  let sinHostVisto = false;
   for (const e0 of efectos) {
     if (e0.accion !== 'network') continue;
     // git fetch/pull/clone/ls-remote no traen host: se saca del argumento (URL o remoto).
-    const e = !e0.host && /^git (?:fetch|pull|clone|ls-remote|submodule|remote)\b/.test(e0.detalle ?? '') ? { ...e0, host: hostDeComandoGit(e0.origen, ctx.cwd) } : e0;
+    const e = !e0.host && /^git (?:fetch|pull|clone|ls-remote|send-pack|submodule|remote)\b/.test(e0.detalle ?? '') ? { ...e0, host: hostDeComandoGit(e0.origen, ctx.cwd) } : e0;
     if (e.host) {
       // `git push origin`: el "host" es el nombre de un remoto; se resuelve con la config del repo.
       const host = /^[A-Za-z0-9_-]+$/.test(e.host) && e.host !== 'localhost' ? hostDeRemoto(e.host, ctx.cwd) : e.host;
-      if (!host || esLoopback(host) || hostPermitido(host, red.hosts) || vistos.has(host)) continue;
+      if (!host || esLoopback(host) || vistos.has(host)) {
+        if (!host && automatico && !sinHostVisto) {
+          sinHostVisto = true;
+          extra.push({ ...e, host: undefined, detalle: `red-no-se:the destination of ${e.host} is not known before it runs` });
+        }
+        continue;
+      }
+      const permitido = hostPermitido(host, red.hosts);
+      if (automatico) {
+        vistos.add(host);
+        const d = direccion().direccion;
+        if (d === 'lee') extra.push({ ...e, host, detalle: `red-lectura:${host}` });
+        else if (d === 'no-se') extra.push({ ...e, host, detalle: `red-no-se:${motivo()}` });
+        else if (!permitido) extra.push({ ...e, host, detalle: `host-fuera-manda:${motivo()}` });
+        continue;
+      }
+      if (permitido) continue;
       vistos.add(host);
       if (red.sandbox) extra.push({ ...e, host, detalle: `host-fuera-sandbox:${host}` });
       else if (red.fuera === 'preguntar') extra.push({ ...e, host, detalle: `host-fuera:${host}` });
     } else if (!red.sandbox) {
       const secretas = variablesSecretas(e.origen.length > comando.length ? e.origen : comando);
       if (secretas.length) extra.push({ ...e, detalle: `env-secreto:${secretas.slice(0, 3).join(',')}` });
+      if (automatico && !sinHostVisto) {
+        sinHostVisto = true;
+        extra.push({ ...e, detalle: `red-no-se:${direccion().direccion === 'no-se' ? motivo() : 'the host is only known at run time'}` });
+      }
     }
   }
   // Lo que sale tiene forma de secreto: pide aprobación aunque el host esté permitido.
@@ -190,7 +232,9 @@ function conEstadoEnv(e: Efecto): Efecto {
 const EFECTO_ENGINE: Record<Veredicto, PolicyFinding['effect']> = { block: 'deny', ask: 'ask', allow: 'allow', log: 'allow' };
 
 export function juicioAHallazgo(juicio: Juicio): PolicyFinding {
-  return { ruleId: juicio.regla, effect: EFECTO_ENGINE[juicio.veredicto], severity: juicio.severidad, reason: juicio.motivo, builtin: true };
+  const hallazgo: PolicyFinding = { ruleId: juicio.regla, effect: EFECTO_ENGINE[juicio.veredicto], severity: juicio.severidad, reason: juicio.motivo, builtin: true };
+  if (juicio.regla.startsWith('red:')) hallazgo.red = { ...(juicio.efecto.host ? { host: juicio.efecto.host } : {}), ...(juicio.efecto.detalle?.startsWith('red-aprobado:') ? { origen: 'aprobado' } : {}) };
+  return hallazgo;
 }
 
 /**

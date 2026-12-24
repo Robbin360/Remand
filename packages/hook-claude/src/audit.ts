@@ -62,6 +62,8 @@ export interface AuditInput {
   via?: string;
   /** Sesión de `remand sandbox` (con `via`). */
   sandboxSession?: string;
+  /** Red fuera del sandbox: lecturas permitidas (`red:lectura`) y hosts aprendidos (`origen: "aprobado"`). */
+  red?: Array<{ regla: string; host?: string; origen?: string }>;
 }
 
 export interface AuditRecord extends AuditInput {

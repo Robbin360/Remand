@@ -426,7 +426,16 @@ function decisionAuditInput(
     policySource: decision.policySource,
     policyHash: decision.policyHash,
     latencyMs: round(elapsed),
+    ...redDeDecision(decision),
   };
+}
+
+/** Constancia de red para la auditoría: `red:lectura` (modo automatico) y hosts aprendidos (`origen: "aprobado"`). */
+function redDeDecision(decision: Decision): { red?: Array<{ regla: string; host?: string; origen?: string }> } {
+  const red = (decision.findings ?? [])
+    .filter((f) => f.ruleId.startsWith('red:'))
+    .map((f) => ({ regla: f.ruleId, ...(f.red?.host ? { host: f.red.host } : {}), ...(f.red?.origen ? { origen: f.red.origen } : {}) }));
+  return red.length ? { red } : {};
 }
 
 function deliveryAuditInput(

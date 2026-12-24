@@ -155,6 +155,15 @@ export function juzgar(e: Efecto): Juicio {
       if (e.detalle?.startsWith('host-fuera:')) {
         return j(e, 'ask', 'motor.network-host-not-allowed', `Network access to ${e.host}, which is not on the allowed host list (package registries and GitHub plus sandbox.red.permitir / sandbox.red.proyectos)`);
       }
+      if (e.detalle?.startsWith('red-lectura:')) {
+        return j(e, 'log', 'red:lectura', `Reads from ${e.host ?? 'the network'} (sandbox.red.fueraDelSandbox = automatico: a read that sends nothing is allowed and recorded)`);
+      }
+      if (e.detalle?.startsWith('host-fuera-manda:')) {
+        return j(e, 'ask', 'motor.network-host-not-allowed', `Sends data to ${e.host} (${e.detalle.slice('host-fuera-manda:'.length)}), which is not on the allowed host list (package registries and GitHub plus sandbox.red.permitir / sandbox.red.proyectos)`);
+      }
+      if (e.detalle?.startsWith('red-no-se:')) {
+        return j(e, 'ask', 'motor.network-direction-unknown', `Network access${e.host ? ` to ${e.host}` : ''} whose direction (read or send) cannot be known before it runs (${e.detalle.slice('red-no-se:'.length)}); automatico mode never allows what it cannot determine`);
+      }
       if (e.detalle?.startsWith('red-secreto:')) {
         return j(e, 'ask', 'motor.network-secret', `Sends something that looks like a secret over the network${e.host ? ` to ${e.host}` : ' to a host only known at run time'}: ${e.detalle.slice('red-secreto:'.length)}. This asks even when the host is on the allowed list: an allowed host such as api.github.com is also a way out (a gist, an issue). The value is not shown here`);
       }
