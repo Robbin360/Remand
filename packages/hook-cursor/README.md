@@ -42,7 +42,14 @@ remand uninstall cursor [mismas opciones]
 | `beforeShellExecution` | el comando de la terminal (como `Bash`) | **Sí**: un `ask` del motor sale como `permission: "ask"` |
 | `beforeMCPExecution` | la llamada MCP (`mcp__<servidor>__<herramienta>`) | **Sí** |
 | `beforeReadFile` | la ruta que el agente va a leer (como `Read`; el contenido no se manda) | No: `ask` → `deny` |
-| `preToolUse` | `Write`/`Edit` (como `Write`), `Delete` (como `rm -- ruta`), `Grep`, `Task` y el resto | No: Cursor acepta `ask` en el esquema pero no lo hace cumplir hoy, así que `ask` → `deny` |
+| `preToolUse` | `Write`/`Create` (como `Write`, **con el contenido**), `Edit`/`StrReplace` (como `Edit`, con `old_string`/`new_string`), `MultiEdit` (con sus `edits`), `Delete` (como `rm -- ruta`), `Grep`, `Task` y el resto | No: Cursor acepta `ask` en el esquema pero no lo hace cumplir hoy, así que `ask` → `deny` |
+| `afterFileEdit` | el archivo resultante (hasta 1 MiB) y lo agregado por cada edición, como `Write` | No puede bloquear (ya ocurrió): queda en la auditoría y avisa por stderr. Es la red de seguridad cuando `preToolUse` no trae el contenido |
+
+**Contenido de las escrituras.** El contenido de `Write`/`Edit` viaja al motor y se
+escanea igual que en Claude Code (secretos con reglas de gitleaks, código peligroso en
+archivos de configuración). Si una versión de Cursor no manda el contenido en
+`preToolUse`, la decisión previa se toma por la ruta y `afterFileEdit` revisa el archivo
+resultante: eso detecta, no impide (queda registrado y se puede deshacer).
 
 En `preToolUse`, `Shell`, `Read` y `MCP:*` **no** se evalúan otra vez (los cubren los
 eventos de arriba, que además pueden preguntar).

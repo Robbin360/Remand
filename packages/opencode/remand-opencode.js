@@ -12,8 +12,17 @@
 //   cualquier error -> se deniega (fail-closed)
 //
 // Herramientas cubiertas: bash/shell, write, edit, multiedit, patch/apply_patch,
-// read, grep, glob y list. Cualquier otra herramienta que traiga un `command` se
-// trata como shell. El resto (webfetch, todo, task...) no se intercepta.
+// read, grep, glob, list, webfetch (como WebFetch), websearch/codesearch (como
+// WebSearch) y toda herramienta que no sea propia de OpenCode: OpenCode nombra las de
+// un servidor MCP `<servidor>_<herramienta>`, y se evalúan como
+// `mcp__<servidor>__<herramienta>` con sus argumentos (el motor busca secretos y
+// aplica las reglas MCP de la política). Cualquier otra herramienta que traiga un
+// `command` se trata como shell. Las propias sin efectos fuera (todowrite, todoread,
+// task, lsp, skill, question...) no se interceptan.
+//
+// Sin política instalada, una herramienta MCP o webfetch pide aprobación (ask); como
+// OpenCode no puede preguntar desde un plugin, se deniega con un aviso que dice qué
+// hacer (`remand init`).
 // grep/glob/list se evalúan como Grep/Glob/LS: quedan en la auditoría, y un grep
 // sobre `.env*` cuenta como lectura de secreto (log), igual que `read`.
 //
@@ -30,7 +39,21 @@ const NODE_BIN = "__REMAND_NODE_BIN__";
 
 export const MOTIVO_ASK = "requiere aprobación humana";
 
+export const AVISO_SIN_POLITICA =
+  "Remand no encontró una política instalada: sin política, las herramientas MCP y webfetch piden aprobación, y OpenCode no puede preguntar desde un plugin, así que no se ejecutan. Corre `remand init` (instala la política de fábrica) o agrega una regla para este servidor/host.";
+
 const SHELL = new Set(["bash", "shell"]);
+
+/** Herramientas propias de OpenCode que no salen de la máquina ni escriben: no se interceptan. */
+const PROPIAS_SIN_EFECTO = new Set(["todowrite", "todoread", "task", "lsp", "skill", "question", "batch", "invalid", "plan_enter", "plan_exit"]);
+
+/** Nombre MCP con la forma de Claude: `github_create_issue` -> `mcp__github__create_issue`. */
+function nombreMcp(nombre) {
+  const limpiar = (t) => String(t).replace(/[^A-Za-z0-9_.-]+/g, "_") || "desconocido";
+  const i = nombre.indexOf("_");
+  if (i <= 0 || i === nombre.length - 1) return `mcp__desconocido__${limpiar(nombre)}`;
+  return `mcp__${limpiar(nombre.slice(0, i))}__${limpiar(nombre.slice(i + 1))}`;
+}
 
 function hookJs() {
   return process.env.REMAND_HOOK_JS || HOOK_JS;
@@ -80,6 +103,8 @@ export function payloadsDe(tool, args, directorio) {
       : [];
     return [{ ...base, tool_name: "MultiEdit", tool_input: edits.length ? { file_path: a.filePath, edits } : { file_path: a.filePath } }];
   }
+  if (nombre === "webfetch") return [{ ...base, tool_name: "WebFetch", tool_input: { ...a, url: a.url } }];
+  if (nombre === "websearch" || nombre === "codesearch") return [{ ...base, tool_name: "WebSearch", tool_input: { ...a } }];
   if (nombre === "patch" || nombre === "apply_patch") {
     const rutas = rutasDeParche(a.patchText ?? a.patch ?? a.input);
     // Sin rutas reconocibles: se manda sin ruta y el motor lo trata como opaco (ask).
@@ -96,7 +121,9 @@ export function payloadsDe(tool, args, directorio) {
     }
     return salida;
   }
-  return [];
+  if (!nombre || PROPIAS_SIN_EFECTO.has(nombre)) return [];
+  // Herramienta que OpenCode no trae: de un servidor MCP (o de un plugin). Se evalúa como MCP.
+  return [{ ...base, tool_name: nombreMcp(nombre), tool_input: a }];
 }
 
 /** Agrega `clave: valor` sólo si el valor es un texto no vacío. */
@@ -174,7 +201,8 @@ export function veredicto(payload) {
       const m = /\(engine rule ([^:]+): (.*)\)$/s.exec(motivo);
       const reglaMotor = m ? m[1] : regla;
       const detalle = m ? m[2] : motivo;
-      return `[Remand] ${MOTIVO_ASK.toUpperCase()} (${reglaMotor}): ${detalle}. No hay humano en el bucle; la acción no se ejecutó.`;
+      const aviso = reglaMotor === "policy.unavailable" ? ` ${AVISO_SIN_POLITICA}` : "";
+      return `[Remand] ${MOTIVO_ASK.toUpperCase()} (${reglaMotor}): ${detalle}. No hay humano en el bucle; la acción no se ejecutó.${aviso}`;
     }
     return `[Remand] BLOQUEADO (${regla || "sin regla"}): ${motivo}. La acción no se ejecutó.`;
   }

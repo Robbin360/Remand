@@ -31,9 +31,19 @@ hook mismo emite deny con la regla `hook.ask-unsupported` y deja en la auditorí
 | `write`, `edit`, `multiedit` | `Write` / `Edit` / `MultiEdit` sobre `filePath` |
 | `patch` / `apply_patch`    | una evaluación por archivo del parche (`Delete File` = borrado) |
 | `grep`, `glob`, `list`     | lectura/búsqueda: queda en la auditoría; buscar dentro de `.env*` o de una carpeta con secretos cuenta como lectura de secreto (pasa + log); `~/.ssh` pregunta |
+| `webfetch`                 | `WebFetch` (el motor busca secretos en la URL y los argumentos) |
+| `websearch`, `codesearch`  | `WebSearch`                                 |
+| cualquier herramienta que OpenCode no trae (`<servidor>_<herramienta>`, de un servidor MCP o de un plugin) | `mcp__<servidor>__<herramienta>` con sus argumentos: reglas MCP de la política y búsqueda de secretos |
 | otra con un `command` string | `Bash`                                    |
 
-**No se interceptan** `webfetch`, `todowrite`, `task` ni herramientas MCP.
+**No se interceptan** las propias sin efectos fuera de la máquina: `todowrite`,
+`todoread`, `task`, `lsp`, `skill`, `question`, `batch`.
+
+**Sin política instalada**, una herramienta MCP o `webfetch` pide aprobación (`ask`).
+Un plugin de OpenCode no puede preguntarle a la persona, así que se deniega con un aviso
+que dice qué hacer (`remand init` instala la política de fábrica, que permite las
+herramientas MCP de lectura y `webfetch` sin secretos). OpenCode separa el servidor de la
+herramienta con `_`; un servidor con `_` en el nombre se lee hasta el primer `_`.
 
 ## Instalar
 
