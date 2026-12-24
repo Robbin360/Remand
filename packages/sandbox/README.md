@@ -115,7 +115,7 @@ recalcular, la política deja de valer y el sandbox no arranca.
 | `red.porDefecto` | `true` (fábrica) / `false` | `false`: ni la API del agente ni la lista base; sólo lo que pongas en `permitir` |
 | `red.permitir` / `red.denegar` | hosts (`api.x.com`, `*.x.com`, `host:puerto`) | `denegar` gana sobre todo |
 | `red.proyectos` | `{ "<ruta absoluta o ~/...>": ["host", ...] }` | hosts extra sólo para esa carpeta y lo que tenga dentro. Viven en la política (fuera del proyecto), nunca en un archivo del proyecto |
-| `red.fueraDelSandbox` | `preguntar` (fábrica) / `registrar` | sólo el hook, **fuera** de `remand sandbox`: un comando de shell a un host fuera de la lista pide aprobación (`ask`; donde el agente no puede preguntar, se niega). `registrar` vuelve al comportamiento anterior: se permite y queda en la auditoría |
+| `red.fueraDelSandbox` | `preguntar` (fábrica) / `registrar` / `automatico` | sólo el hook, **fuera** de `remand sandbox`: `preguntar`, un comando de shell a un host fuera de la lista pide aprobación (`ask`; donde el agente no puede preguntar, se niega). `registrar` vuelve al comportamiento anterior: se permite y queda en la auditoría. `automatico` decide también por la dirección: las lecturas pasan (auditoría `red:lectura`), un envío a un host fuera de la lista y lo indeterminado preguntan. En los tres, mandar algo con forma de secreto pregunta aunque el host esté permitido. Hosts aprendidos: `remand red aprobar|lista|olvidar` (archivo `red-aprobados.json` junto a la política). Detalle en el [README](../../README.md#red-fuera-del-sandbox) |
 
 **Red: hook y sandbox usan la misma lista.** Dentro de `remand sandbox` la red del sistema
 operativo niega lo que no está en la lista (`strictAllowlist` de srt) y el hook lo dice

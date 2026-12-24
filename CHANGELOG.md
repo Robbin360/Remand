@@ -37,6 +37,27 @@ el cambio buscado. Ajusta con una regla de política o permite el comando concre
   correr. Lo peligroso pide aprobación o se bloquea con la regla de siempre.
 - **`REMAND_DEFAULT_EFFECT=ask|deny`** endurece el efecto por defecto de la política para
   un proceso (sin la variable, nada cambia; nunca afloja).
+- **Red fuera del sandbox: dirección, secretos y modo `automatico`.** La decisión usa si el
+  comando manda o sólo lee (`direccionDelComando`: `lee` / `manda` / `no-se`), si lo que
+  manda tiene forma de secreto y si el host está permitido. Mandar algo con forma de
+  secreto (ruta sensible, variable con nombre de secreto, archivo enviado que dispara
+  gitleaks) **pide aprobación aunque el host esté permitido** (`motor.network-secret`), en
+  todos los modos: `curl -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/...`
+  pasa de `allow` a `ask`. Nuevo valor `sandbox.red.fueraDelSandbox: "automatico"` (lecturas
+  pasan con auditoría `red:lectura`; envíos a hosts fuera de la lista y lo indeterminado
+  preguntan); el default sigue siendo `preguntar`. `npm run bench:red` mide el corpus de 40
+  comandos; `node bench/red-codificaciones.mjs` mide qué codificaciones de un secreto evaden
+  la revisión (10 de 17: base32, rot13, gzip, XOR, cifrado, troceado...).
+- **Hosts aprendidos:** `remand red lista | aprobar <host> [--proyecto <ruta>] | olvidar <host>`,
+  en `red-aprobados.json` junto a la política. El hook sólo lo lee, sugiere el comando exacto
+  al preguntar y deja `origen: "aprobado"` en la auditoría; `remand doctor` los cuenta.
+- **`raw.githubusercontent.com` en la lista base**, sólo para leer: fuera del sandbox un envío
+  hacia él pide aprobación en cualquier modo.
+- **Host de un comando de red:** se toma de las URLs con esquema antes que de otros
+  argumentos (`curl -T registry.npmjs.org https://otro/` ya no se toma como host permitido),
+  cada URL de la línea se juzga, `git clone --depth 1 URL`, `git send-pack` y
+  `scp x usuario@host:ruta` dan su host. Con `preguntar`, esos casos hacia un host fuera de la
+  lista pasan de `allow` a `ask`.
 - **Se retira `packages/mcp` (`@remand/mcp`, binario `remand-mcp`).** Era un servidor MCP
   stdio que reenviaba al `/mcp` de la plataforma; Remand no ofrece un MCP propio. Quien lo
   usaba (`npx github:Robbin360/remand-mcp`) puede conectar el `/mcp` remoto de la

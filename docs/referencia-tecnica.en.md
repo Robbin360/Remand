@@ -25,6 +25,28 @@ The local hook is real enforcement for the tool calls Claude Code sends through 
 - **Hosted demo** runs on a free tier: the first request after inactivity may take ~50 seconds to wake up.
 - **Not affiliated** with other security or audit projects.
 
+## Network outside the sandbox
+
+Without `remand sandbox` there is no OS-level network control: the hook decides. The decision uses three inputs, not one: **does the command send or only read**, **does what it sends look like a secret**, and **is the host allowed**. Anything that cannot be determined ends in approval, never in permission.
+
+- **Direction** (`packages/motor/src/motor/direccion.ts`, `direccionDelComando`): `lee` (read), `manda` (send) or `no-se` (unknown). curl/wget body flags (`-d`, `--data*`, `--json`, `-F`, `--form*`, `-T`, `--upload-file`, `--post-data`, `--post-file`, `-X POST|PUT|PATCH|DELETE`), `... | curl -d @-`, `git push`/`send-pack`, `ssh`/`scp`/`sftp`/`rsync`/`nc`/`telnet`, and PowerShell `Invoke-WebRequest`/`iwr`/`Invoke-RestMethod`/`irm` with a write `-Method`, `-Body`, `-InFile` or `-Form` send. `-G`/`--get`, `-I`/`--head`, `-O`/`-o` without a body and `git clone|fetch|pull|ls-remote` read. PowerShell's `curl` alias is resolved by the real executable (`curl.exe` is curl) or by its parameters. Command substitution or a subshell around a network command, a host in a variable, or an unreadable script are `no-se`.
+- **Secret-shaped data** (`red-secretos.ts`): a sensitive path on the line (`.env`, `.env.*`, `id_rsa`, `id_ed25519`, `.ssh/`, `.aws/credentials`, `.npmrc`, `.pypirc`, `.netrc`, `credentials.json`, `service-account*.json`, `.git-credentials`, `*.pem`, `*.key`, `.docker/config.json`), a secret-named variable (`$GITHUB_TOKEN`) or a sent file whose content matches the gitleaks rules **asks even when the host is allowed** (`motor.network-secret`), in every mode. This closes the gist path: `api.github.com` is on the base list because git needs it, which also makes it a good way out. The approval message says what was detected and where, never the value.
+- **`sandbox.red.fueraDelSandbox`** has three values:
+
+| Value | Read only | Send, no secret | Send with secret | Unknown |
+|---|---|---|---|---|
+| `preguntar` (default) | host not listed: `ask` | host not listed: `ask` | always `ask` (`deny` when it is already exfiltration of a secrets file) | host not listed: `ask`; no known host: allowed |
+| `registrar` | `allow`, recorded | `allow`, recorded | always `ask` | `allow`, recorded |
+| `automatico` | `allow` + audit `red:lectura` | host not listed: `ask` | always `ask` | always `ask` |
+
+  Clients that cannot ask (Codex, OpenCode) receive `ask` as `deny`. The factory default is still `preguntar`; `automatico` exists so it can be measured (`npm run bench:red`).
+- **Learned hosts**: `remand red aprobar <host> [--proyecto <path>]`, `remand red lista`, `remand red olvidar <host>`. They live in `red-aprobados.json` (`{ version: 1, hosts: [ { host, proyecto, desde, comando } ] }`) in the same directory as the policy (`~/.remand/` by default), never inside the project (a file inside the project is ignored). The hook never writes it: when it asks about an unknown host, the message carries the exact command to always allow it and does not run it. Each use of a learned host is audited with `origen: "aprobado"`; `remand doctor` reports how many there are and for which project. A secret sent to a learned host still asks.
+- **Base list**: `registry.npmjs.org`, `registry.yarnpkg.com`, `pypi.org`, `files.pythonhosted.org`, `github.com`, `api.github.com`, `codeload.github.com`, `objects.githubusercontent.com`, `raw.githubusercontent.com`. `raw.githubusercontent.com` is read-only: outside the sandbox, a send (or unknown direction) to it asks in every mode, so allowing it only enables reads. `gist.githubusercontent.com` is not on the list.
+
+Measured with `npm run bench:red` (40 real commands labeled in `tests/adversarial/red-corpus.mjs`): with `preguntar`, 12 of 15 reads ask; with `automatico`, 0 of 15 reads ask and no send or unknown command is allowed (15 sends ask, 7 are denied as exfiltration, 3 unknown ask).
+
+**Measured limit: this narrows the way out, it does not close it.** `node bench/red-codificaciones.mjs` sends a GitHub-PAT-shaped token to `api.github.com` in 17 encodings, on the command line and in a sent file. Detected: plain, base64 (also double and triple), hex, percent and `\x` escapes. **Not detected** (decision `allow`): base32, rot13, reversed, gzip+base64, XOR (+base64 or +hex), AES encryption, and the secret split into two fields or with separators; split over two lines of a file is caught in the file but not on the command line. An agent that already holds a secret in its context can send it this way to an allowed host; the sandbox and a shorter host list are the mitigation.
+
 ## Effect engine (phase 1, branch `refactor/motor-efecto`)
 
 Shell and file actions are now decided by effect (action × object) instead of by
@@ -316,7 +338,7 @@ Remand only means something if the agent cannot approve itself. So the hosted co
 | `update_policy` | Change one of your organization's policies — approver key only |
 | `delete_policy` | Disable one of your organization's policies — approver key only |
 
-Both hosted install options expose these same 10 tools: the stdio server is a thin bridge to the hosted `/mcp` endpoint (it does **not** proxy your other MCP servers). With an agent key, the seven approver tools return 403.
+The remote connector (`$REMAND_API_URL/mcp`) exposes these 10 tools. There is no local stdio server since 0.6.0 (`packages/mcp` was retired; see above), and Remand does **not** proxy your other MCP servers. With an agent key, the seven approver tools return 403.
 
 ## Architecture
 
@@ -330,7 +352,7 @@ Claude Code ──PreToolUse──▶ remand-hook ──▶ @remand/policy-engin
                                   │
                                   └─ remand-hook flush ──▶ hosted audit ingest (optional)
 
-AI Agent ──MCP (remote /mcp or local stdio)──▶ hosted control plane
+AI Agent ──MCP (remote /mcp)──▶ hosted control plane
                                                    │
                                           [Policy Engine]
                                           [Tenant Isolation]
