@@ -18,6 +18,8 @@ import { hallazgosDeSecretos } from './secretos/accion.js';
 import { buscarGitDir, configRepoEjecuta, leerConfigGit } from './gitconfig.js';
 import { hostDe } from './codigo.js';
 import { esLoopback, hostPermitido, redPermitida, variablesSecretas } from './red.js';
+import { analizarDireccion } from './direccion.js';
+import { describirSenales, senalesDeSecreto } from './red-secretos.js';
 import { codigoIndirecto, efectosDeAutoEjecucion, REGLAS_NO_INDIRECTAS } from './automatizacion.js';
 import type { ContextoMotor, Efecto, Juicio, Veredicto } from './tipos.js';
 
@@ -153,8 +155,23 @@ function efectosDeRed(efectos: Efecto[], comando: string, ctx: ContextoMotor): E
       if (secretas.length) extra.push({ ...e, detalle: `env-secreto:${secretas.slice(0, 3).join(',')}` });
     }
   }
+  // Lo que sale tiene forma de secreto: pide aprobación aunque el host esté permitido.
+  const redes = efectos.filter((e) => e.accion === 'network');
+  if (!red.sandbox && redes.length) {
+    const det = analizarDireccion(comando, { cwd: ctx.cwd });
+    const senales = senalesDeSecreto(comando, det, ctx.cwd);
+    if (senales.length) {
+      const host = redes.map((e) => e.host).find((h) => h && !/^[A-Za-z0-9_-]+$/.test(h)) ?? redes.find((e) => e.host)?.host;
+      extra.push({ accion: 'network', objeto: { clase: 'desconocido' }, host, detalle: `red-secreto:${describirSenales(senales)}`, origen: recortarOrigen(comando) });
+    }
+  }
   return extra;
 }
+
+function recortarOrigen(comando: string): string {
+  return comando.length > 200 ? `${comando.slice(0, 197)}...` : comando;
+}
+
 
 /**
  * Capa 3: leer un `.env` que sólo tiene referencias `remand://` (o valores que
