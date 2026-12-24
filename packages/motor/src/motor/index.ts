@@ -17,9 +17,10 @@ import { efectosDeLinea } from './shell.js';
 import { hallazgosDeSecretos } from './secretos/accion.js';
 import { buscarGitDir, configRepoEjecuta, leerConfigGit } from './gitconfig.js';
 import { hostDe } from './codigo.js';
-import { esLoopback, hostPermitido, redPermitida, variablesSecretas } from './red.js';
+import { esLoopback, hostPermitido, normalizarHost, redPermitida, variablesSecretas } from './red.js';
 import { analizarDireccion, type DireccionDetallada } from './direccion.js';
 import { describirSenales, senalesDeSecreto } from './red-secretos.js';
+import { comandoParaAprobar, hostsAprendidos } from './red-aprobados.js';
 import { codigoIndirecto, efectosDeAutoEjecucion, REGLAS_NO_INDIRECTAS } from './automatizacion.js';
 import type { ContextoMotor, Efecto, Juicio, Veredicto } from './tipos.js';
 
@@ -175,19 +176,26 @@ function efectosDeRed(efectos: Efecto[], comando: string, ctx: ContextoMotor): E
         }
         continue;
       }
-      const permitido = hostPermitido(host, red.hosts);
+      // Un host aprendido (remand red aprobar) cuenta como permitido fuera del sandbox y deja constancia.
+      const aprendido = !red.sandbox && !hostPermitido(host, red.hosts) && hostPermitido(host, red.aprendidos ?? []);
+      const permitido = aprendido || hostPermitido(host, red.hosts);
+      const sugerencia = red.sandbox ? undefined : comandoParaAprobar(normalizarHost(host), ctx.cwd);
+      if (aprendido) extra.push({ ...e, host, detalle: `red-aprobado:${host}` });
       if (automatico) {
         vistos.add(host);
         const d = direccion().direccion;
         if (d === 'lee') extra.push({ ...e, host, detalle: `red-lectura:${host}` });
         else if (d === 'no-se') extra.push({ ...e, host, detalle: `red-no-se:${motivo()}` });
-        else if (!permitido) extra.push({ ...e, host, detalle: `host-fuera-manda:${motivo()}` });
+        else if (!permitido) extra.push({ ...e, host, detalle: `host-fuera-manda:${motivo()}`, sugerencia });
         continue;
       }
-      if (permitido) continue;
+      if (permitido) {
+        vistos.add(host);
+        continue;
+      }
       vistos.add(host);
       if (red.sandbox) extra.push({ ...e, host, detalle: `host-fuera-sandbox:${host}` });
-      else if (red.fuera === 'preguntar') extra.push({ ...e, host, detalle: `host-fuera:${host}` });
+      else if (red.fuera === 'preguntar') extra.push({ ...e, host, detalle: `host-fuera:${host}`, sugerencia });
     } else if (!red.sandbox) {
       const secretas = variablesSecretas(e.origen.length > comando.length ? e.origen : comando);
       if (secretas.length) extra.push({ ...e, detalle: `env-secreto:${secretas.slice(0, 3).join(',')}` });
@@ -242,10 +250,13 @@ export function juicioAHallazgo(juicio: Juicio): PolicyFinding {
  * la herramienta no es shell ni archivo (MCP y otras siguen en el engine).
  */
 export function analizarAccion(envelope: ActionEnvelope, snapshot: PolicySnapshot | null, ctx: EvaluationContext): PolicyFinding[] | null {
+  const red = redPermitida(ctx.env, (snapshot as unknown as { sandbox?: unknown } | null)?.sandbox, ctx.cwd);
+  // Hosts aprendidos: sólo se leen (nunca se escriben desde el hook), fuera del sandbox y del modo estricto.
+  if (!red.sandbox && !ctx.strictPolicy) red.aprendidos = hostsAprendidos(ctx.env, ctx.homeDir, ctx.cwd);
   const contexto: ContextoMotor = {
     ...ctx,
     rutasProtegidas: snapshot?.workspace.protectedPaths ?? [],
-    red: redPermitida(ctx.env, (snapshot as unknown as { sandbox?: unknown } | null)?.sandbox, ctx.cwd),
+    red,
   };
   const analisis = analizar(envelope, contexto);
   if (!analisis) {
@@ -381,4 +392,5 @@ export * from './tipos.js';
 export * as boveda from './boveda.js';
 export * as secretos from './secretos/index.js';
 export * as red from './red.js';
+export * as redAprobados from './red-aprobados.js';
 export { direccionDelComando, analizarDireccion, type Direccion, type DireccionDetallada } from './direccion.js';

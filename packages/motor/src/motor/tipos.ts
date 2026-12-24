@@ -73,6 +73,8 @@ export interface Efecto {
   origen: string;
   /** El efecto sale del contenido de un script que el comando ejecuta (ruta del script). */
   via?: string;
+  /** Red: el comando que la persona puede correr para permitir el host siempre (se sugiere; nadie lo corre). */
+  sugerencia?: string;
   /**
    * Rutas absolutas extra que el respaldo de deshacer debe copiar antes de la
    * acción (p. ej. los orígenes de `mv a b`). No se juzgan: sólo se respaldan.

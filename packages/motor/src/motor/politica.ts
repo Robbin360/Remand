@@ -153,13 +153,16 @@ export function juzgar(e: Efecto): Juicio {
         return j(e, 'block', 'motor.network-host-not-allowed', `Network access to ${e.host} is outside the sandbox allowlist; the sandbox network refuses it. Add the host to sandbox.red.permitir (or sandbox.red.proyectos) in the Remand policy, or start the session with --permitir-host ${e.host}`);
       }
       if (e.detalle?.startsWith('host-fuera:')) {
-        return j(e, 'ask', 'motor.network-host-not-allowed', `Network access to ${e.host}, which is not on the allowed host list (package registries and GitHub plus sandbox.red.permitir / sandbox.red.proyectos)`);
+        return j(e, 'ask', 'motor.network-host-not-allowed', `Network access to ${e.host}, which is not on the allowed host list (package registries and GitHub plus sandbox.red.permitir / sandbox.red.proyectos)${e.sugerencia ? `. To always allow it, the user can run: ${e.sugerencia}` : ''}`);
+      }
+      if (e.detalle?.startsWith('red-aprobado:')) {
+        return j(e, 'log', 'red:host-aprobado', `Network access to ${e.host}, a host the user approved with remand red aprobar (red-aprobados.json next to the policy)`);
       }
       if (e.detalle?.startsWith('red-lectura:')) {
         return j(e, 'log', 'red:lectura', `Reads from ${e.host ?? 'the network'} (sandbox.red.fueraDelSandbox = automatico: a read that sends nothing is allowed and recorded)`);
       }
       if (e.detalle?.startsWith('host-fuera-manda:')) {
-        return j(e, 'ask', 'motor.network-host-not-allowed', `Sends data to ${e.host} (${e.detalle.slice('host-fuera-manda:'.length)}), which is not on the allowed host list (package registries and GitHub plus sandbox.red.permitir / sandbox.red.proyectos)`);
+        return j(e, 'ask', 'motor.network-host-not-allowed', `Sends data to ${e.host} (${e.detalle.slice('host-fuera-manda:'.length)}), which is not on the allowed host list (package registries and GitHub plus sandbox.red.permitir / sandbox.red.proyectos)${e.sugerencia ? `. To always allow it, the user can run: ${e.sugerencia}` : ''}`);
       }
       if (e.detalle?.startsWith('red-no-se:')) {
         return j(e, 'ask', 'motor.network-direction-unknown', `Network access${e.host ? ` to ${e.host}` : ''} whose direction (read or send) cannot be known before it runs (${e.detalle.slice('red-no-se:'.length)}); automatico mode never allows what it cannot determine`);

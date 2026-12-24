@@ -183,6 +183,11 @@ async function main(): Promise<void> {
       // srt deja temporizadores propios; se sale explícitamente con el código del agente.
       process.exit(codigo);
     }
+    case 'red': {
+      // remand red lista | aprobar <host> [--proyecto <ruta>] | olvidar <host>
+      const { correrRed } = await import('../red.js');
+      process.exit(correrRed(args.slice(1)));
+    }
     case 'version':
     case '--version':
     case '-v':
@@ -881,6 +886,7 @@ Sandbox (capa 2):
   remand sandbox [--agente A] [--permitir-host H] -- <comando>   Corre el agente dentro del sandbox del sistema
   remand sandbox verificar|mostrar [-- <comando>]                ¿Se puede armar? / qué permitiría (no ejecuta)
   remand sandbox config <archivo.json>                           Guarda la sección "sandbox" en la política local
+  remand red lista|aprobar <host> [--proyecto R]|olvidar <host>  Hosts aprendidos para la red fuera del sandbox
 
 Hook y auditoría:
   remand [pre]                     Evalúa un payload PreToolUse por stdin

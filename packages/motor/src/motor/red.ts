@@ -46,6 +46,11 @@ export interface RedPermitida {
   sandbox: boolean;
   /** Fuera del sandbox: `preguntar` (ask), `registrar` (allow con constancia, como antes) o `automatico` (por dirección). */
   fuera: ModoRedFuera;
+  /**
+   * Hosts aprendidos (`red-aprobados.json` junto a la política, `remand red aprobar`) que
+   * valen en este proyecto. Sólo fuera del sandbox y fuera del modo estricto.
+   */
+  aprendidos?: string[];
 }
 
 /** Host sin puerto ni corchetes, en minúsculas. */
