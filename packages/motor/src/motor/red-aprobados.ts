@@ -46,16 +46,26 @@ export function rutaRedAprobados(env: NodeJS.ProcessEnv | undefined, homeDir: st
   return path.join(path.dirname(rutaPolitica(env, homeDir)), ARCHIVO_RED_APROBADOS);
 }
 
+/**
+ * Ruta canónica aunque no exista todavía: el ancestro existente más cercano pasa por
+ * realpath (nombres largos en Windows, no `RUNNER~1`; symlinks en macOS) y se le suma
+ * el resto. Así dos rutas a la misma carpeta se comparan igual.
+ */
 function real(r: string): string {
-  try {
-    return fs.realpathSync.native(r);
-  } catch {
+  const absoluta = path.resolve(r);
+  const resto: string[] = [];
+  let actual = absoluta;
+  for (let i = 0; i < 64; i++) {
     try {
-      return path.join(fs.realpathSync.native(path.dirname(r)), path.basename(r));
+      return path.join(fs.realpathSync.native(actual), ...resto.reverse());
     } catch {
-      return path.resolve(r);
+      const padre = path.dirname(actual);
+      if (padre === actual) break;
+      resto.push(path.basename(actual));
+      actual = padre;
     }
   }
+  return absoluta;
 }
 
 /** ¿`ruta` está dentro de `base` (o es `base`)? */
@@ -133,7 +143,10 @@ export function hostsAprendidos(env: NodeJS.ProcessEnv | undefined, homeDir: str
 
 /** El comando exacto para permitir un host siempre en este proyecto (la salida del hook lo sugiere; no lo corre). */
 export function comandoParaAprobar(host: string, cwd: string): string {
-  const proyecto = raizDeProyecto(cwd);
-  const citado = /^[\w@%+=:,./-]+$/.test(proyecto) ? proyecto : `'${proyecto.replace(/'/g, `'\\''`)}'`;
+  const proyecto = real(raizDeProyecto(cwd));
+  // En Windows (cmd y PowerShell) la barra invertida es separador: comillas dobles sólo si hay espacios.
+  const citado = process.platform === 'win32'
+    ? /[\s"]/.test(proyecto) ? `"${proyecto.replace(/"/g, '')}"` : proyecto
+    : /^[\w@%+=:,./-]+$/.test(proyecto) ? proyecto : `'${proyecto.replace(/'/g, `'\\''`)}'`;
   return `remand red aprobar ${host} --proyecto ${citado}`;
 }

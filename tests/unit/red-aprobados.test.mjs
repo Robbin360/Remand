@@ -10,7 +10,8 @@ import test from 'node:test';
 import { redAprobados } from '../../packages/motor/build/motor/index.js';
 
 const HOOK = path.resolve('packages/cli/build/bin/remand-hook.js');
-const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-red-aprob-')));
+// realpath nativo: en Windows el temporal viene con nombres cortos (RUNNER~1) y la lista guarda el largo.
+const raiz = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-red-aprob-')));
 test.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
 let n = 0;
 
@@ -63,7 +64,10 @@ test('al pedir aprobación por un host desconocido, la salida sugiere el comando
   const m = mundo();
   const r = pre(m, 'curl -sSL https://docs.python.org/3/library/json.html');
   assert.equal(r.registro.effect, 'ask');
-  assert.ok(r.salida.includes(`remand red aprobar docs.python.org --proyecto ${m.proyecto}`), r.salida);
+  const sugerido = redAprobados.comandoParaAprobar('docs.python.org', m.proyecto);
+  assert.ok(sugerido.startsWith('remand red aprobar docs.python.org --proyecto '));
+  assert.ok(sugerido.includes(m.proyecto));
+  assert.ok(r.salida.includes(JSON.stringify(sugerido).slice(1, -1)), r.salida);
   assert.equal(fs.existsSync(m.archivo), false);
 });
 

@@ -23,7 +23,7 @@ const comoJson = process.argv.includes('--json');
 
 // Proyecto y home de mentira: un .env con valores con forma de secreto (inventados) y
 // un remoto `origin` en GitHub, como en un repo real.
-const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-bench-red-')));
+const raiz = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-bench-red-')));
 const proyecto = path.join(raiz, 'proj');
 const home = path.join(raiz, 'home');
 fs.mkdirSync(path.join(proyecto, '.git'), { recursive: true });
@@ -40,7 +40,7 @@ function decidir(comando, modo) {
   const snapshot = { ...createBaselinePolicy({}), sandbox: { red: { fueraDelSandbox: modo } } };
   const policy = { snapshot, valid: true, source: 'snapshot' };
   const env = { HOME: home, REMAND_HOME: path.join(home, '.remand'), GITHUB_TOKEN: 'x' };
-  const ctx = { cwd: proyecto, homeDir: home, platform: 'linux', env };
+  const ctx = { cwd: proyecto, homeDir: home, platform: process.platform, env };
   const d = evaluateAction({ tool: { name: 'Bash', kind: 'shell' }, action: { cwd: proyecto, command: comando } }, policy, ctx, { analyzer: motor.analizarAccion });
   return { efecto: d.effect, regla: d.ruleId };
 }

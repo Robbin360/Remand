@@ -19,7 +19,7 @@ import { CORPUS } from '../adversarial/red-corpus.mjs';
 const HOOK = path.resolve('packages/cli/build/bin/remand-hook.js');
 const FOTO = JSON.parse(fs.readFileSync(path.resolve('tests/fixtures/red/corpus-preguntar-registrar.json'), 'utf8'));
 
-const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-red-auto-')));
+const raiz = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-red-auto-')));
 test.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
 let n = 0;
 
@@ -42,7 +42,8 @@ function decide(m, comando, modo) {
   return evaluateAction(
     { tool: { name: 'Bash', kind: 'shell' }, action: { cwd: m.proyecto, command: comando } },
     { snapshot, valid: true, source: 'snapshot' },
-    { cwd: m.proyecto, homeDir: m.home, platform: 'linux', env: { HOME: m.home, REMAND_HOME: path.join(m.home, '.remand'), GITHUB_TOKEN: 'x' } },
+    // La plataforma real: con rutas de Windows y platform 'linux', `-o x` caía "fuera del proyecto".
+    { cwd: m.proyecto, homeDir: m.home, platform: process.platform, env: { HOME: m.home, REMAND_HOME: path.join(m.home, '.remand'), GITHUB_TOKEN: 'x' } },
     { analyzer: analizarAccion },
   );
 }
