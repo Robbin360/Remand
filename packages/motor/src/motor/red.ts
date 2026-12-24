@@ -19,6 +19,8 @@ import path from 'node:path';
 /**
  * Lista base mínima: registros de paquetes (npm, pypi) y hosting git (GitHub).
  * `registry.yarnpkg.com` es el espejo de npm que usa yarn clásico por defecto.
+ * `raw.githubusercontent.com` sirve archivos de repos públicos y es de sólo lectura:
+ * fuera del sandbox sólo habilita lecturas (HOSTS_SOLO_LECTURA).
  */
 export const HOSTS_BASE: readonly string[] = [
   'registry.npmjs.org',
@@ -29,7 +31,16 @@ export const HOSTS_BASE: readonly string[] = [
   'api.github.com',
   'codeload.github.com',
   'objects.githubusercontent.com',
+  'raw.githubusercontent.com',
 ];
+
+/**
+ * Hosts de la lista que sólo sirven para leer. Fuera del sandbox, un comando que
+ * manda (o cuya dirección no se sabe) hacia uno de ellos se trata como host fuera de
+ * la lista: permitirlos habilita lecturas y nada más. No incluye nada que acepte
+ * escritura (`gist.githubusercontent.com` no está en la lista).
+ */
+export const HOSTS_SOLO_LECTURA: readonly string[] = ['raw.githubusercontent.com'];
 
 /**
  * Fuera del sandbox: `preguntar` (fábrica) pide aprobación para un host fuera de la

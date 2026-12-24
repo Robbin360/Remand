@@ -821,9 +821,13 @@ function efectosFind(args: Palabra[], ctx: ContextoMotor, origen: string, profun
 
 function efectosRed(programa: string, args: Palabra[], inv: Invocacion, ctx: ContextoMotor, origen: string): Efecto[] {
   const t = args.map((a) => a.texto);
-  // URL, o destino `usuario@host:ruta` de scp/rsync/sftp (también `host:ruta`).
-  const host = t.map((a) => hostDe(a.replace(/^[\w.-]+@/, ''))).find(Boolean) ?? t.map((a) => a.replace(/^[\w.-]+@/, '')).find((a) => /^[\w.-]+:/.test(a) && !a.startsWith('-'))?.split(':')[0];
+  // Primero las URLs con esquema (un `-T notas.txt` o `-o api.github.com` no es el host);
+  // después un host suelto, o el destino `usuario@host:ruta` de scp/rsync/sftp.
+  const hostsUrl = [...new Set(t.filter((a) => /^[a-z][a-z0-9+.-]*:\/\//i.test(a)).map((a) => hostDe(a)).filter((h): h is string => Boolean(h)))];
+  const host = hostsUrl[0] ?? t.map((a) => hostDe(a.replace(/^[\w.-]+@/, ''))).find(Boolean) ?? t.map((a) => a.replace(/^[\w.-]+@/, '')).find((a) => /^[\w.-]+:/.test(a) && !a.startsWith('-'))?.split(':')[0];
   const efectos: Efecto[] = [{ accion: 'network', objeto: { clase: 'desconocido' }, host, origen }];
+  // curl/wget aceptan varias URLs: cada host se juzga (no sólo el primero).
+  for (const otro of hostsUrl.slice(1)) efectos.push({ accion: 'network', objeto: { clase: 'desconocido' }, host: otro, origen });
 
   // archivos que se envían
   const enviados: string[] = [];

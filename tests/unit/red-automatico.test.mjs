@@ -107,6 +107,8 @@ const HOST_CORREGIDO = {
   'git-clone-codeberg': { preguntar: 'ask motor.network-host-not-allowed', motivo: 'git clone --depth 1 URL: el host se leía de "1"' },
   'git-send-pack': { preguntar: 'ask motor.network-host-not-allowed', registrar: 'allow motor.network', motivo: 'git send-pack no se trataba como red' },
   scp: { preguntar: 'ask motor.network-host-not-allowed', motivo: 'usuario@host:ruta de scp no daba host' },
+  // Bloque 5 (cambio pedido, no del modo automatico): raw.githubusercontent.com entra a la lista base.
+  'curl-raw-O': { preguntar: 'allow motor.network', motivo: 'raw.githubusercontent.com está en la lista base desde el Bloque 5' },
 };
 
 test('preguntar y registrar deciden el corpus igual que antes de automatico; sin sección sandbox = preguntar', () => {

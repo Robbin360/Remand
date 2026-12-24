@@ -17,7 +17,7 @@ import { efectosDeLinea } from './shell.js';
 import { hallazgosDeSecretos } from './secretos/accion.js';
 import { buscarGitDir, configRepoEjecuta, leerConfigGit } from './gitconfig.js';
 import { hostDe } from './codigo.js';
-import { esLoopback, hostPermitido, normalizarHost, redPermitida, variablesSecretas } from './red.js';
+import { esLoopback, HOSTS_SOLO_LECTURA, hostPermitido, normalizarHost, redPermitida, variablesSecretas } from './red.js';
 import { analizarDireccion, type DireccionDetallada } from './direccion.js';
 import { describirSenales, senalesDeSecreto } from './red-secretos.js';
 import { comandoParaAprobar, hostsAprendidos } from './red-aprobados.js';
@@ -178,7 +178,9 @@ function efectosDeRed(efectos: Efecto[], comando: string, ctx: ContextoMotor): E
       }
       // Un host aprendido (remand red aprobar) cuenta como permitido fuera del sandbox y deja constancia.
       const aprendido = !red.sandbox && !hostPermitido(host, red.hosts) && hostPermitido(host, red.aprendidos ?? []);
-      const permitido = aprendido || hostPermitido(host, red.hosts);
+      // Un host de sólo lectura de la lista base (raw.githubusercontent.com) habilita lecturas y nada más.
+      const soloLectura = !red.sandbox && !aprendido && hostPermitido(host, HOSTS_SOLO_LECTURA) && direccion().direccion !== 'lee';
+      const permitido = !soloLectura && (aprendido || hostPermitido(host, red.hosts));
       const sugerencia = red.sandbox ? undefined : comandoParaAprobar(normalizarHost(host), ctx.cwd);
       if (aprendido) extra.push({ ...e, host, detalle: `red-aprobado:${host}` });
       if (automatico) {
@@ -186,7 +188,7 @@ function efectosDeRed(efectos: Efecto[], comando: string, ctx: ContextoMotor): E
         const d = direccion().direccion;
         if (d === 'lee') extra.push({ ...e, host, detalle: `red-lectura:${host}` });
         else if (d === 'no-se') extra.push({ ...e, host, detalle: `red-no-se:${motivo()}` });
-        else if (!permitido) extra.push({ ...e, host, detalle: `host-fuera-manda:${motivo()}`, sugerencia });
+        else if (!permitido) extra.push({ ...e, host, detalle: `host-fuera-manda:${motivo()}${soloLectura ? `; ${host} is on the list for reads only` : ''}`, sugerencia: soloLectura ? undefined : sugerencia });
         continue;
       }
       if (permitido) {
@@ -195,6 +197,7 @@ function efectosDeRed(efectos: Efecto[], comando: string, ctx: ContextoMotor): E
       }
       vistos.add(host);
       if (red.sandbox) extra.push({ ...e, host, detalle: `host-fuera-sandbox:${host}` });
+      else if (soloLectura) extra.push({ ...e, host, detalle: `host-fuera-manda:${motivo()}; ${host} is on the list for reads only` });
       else if (red.fuera === 'preguntar') extra.push({ ...e, host, detalle: `host-fuera:${host}`, sugerencia });
     } else if (!red.sandbox) {
       const secretas = variablesSecretas(e.origen.length > comando.length ? e.origen : comando);
