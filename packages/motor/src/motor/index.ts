@@ -320,3 +320,4 @@ export * from './tipos.js';
 export * as boveda from './boveda.js';
 export * as secretos from './secretos/index.js';
 export * as red from './red.js';
+export { direccionDelComando, analizarDireccion, type Direccion, type DireccionDetallada } from './direccion.js';
