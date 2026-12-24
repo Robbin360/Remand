@@ -91,6 +91,8 @@ remand doctor                           # comprueba cada capa, con una prueba re
 
 Opciones útiles: `--usuario` (Claude Code para todos tus proyectos), `--solo claude,opencode`, `--sin-git`. Todo el detalle: `remand help`.
 
+**Efecto por defecto.** Cuando ninguna regla ni el motor deciden sobre una acción (una herramienta sin regla propia), vale el `defaultEffect` de la política (`allow` en la política de fábrica). Para endurecerlo en un proceso o máquina sin editar la política: `REMAND_DEFAULT_EFFECT=ask` o `REMAND_DEFAULT_EFFECT=deny` en el entorno del agente. Sólo endurece: `allow` o un valor inválido se ignoran, y sin la variable nada cambia. Lo que el motor ya decide (shell, archivos, red, secretos) no pasa por el efecto por defecto.
+
 ## Para desarrollar
 
 ```sh

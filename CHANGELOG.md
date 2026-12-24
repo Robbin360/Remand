@@ -35,6 +35,8 @@ el cambio buscado. Ajusta con una regla de política o permite el comando concre
 - **Ejecución indirecta:** `git commit/push...`, `npm/pnpm/yarn/bun install|run|test` y `make`
   revisan antes los hooks de git, los scripts de `package.json` y el Makefile que van a
   correr. Lo peligroso pide aprobación o se bloquea con la regla de siempre.
+- **`REMAND_DEFAULT_EFFECT=ask|deny`** endurece el efecto por defecto de la política para
+  un proceso (sin la variable, nada cambia; nunca afloja).
 - **`git push|fetch|pull <remoto>`:** el host del remoto se resuelve con la config del repo
   para la lista de hosts permitidos.
 

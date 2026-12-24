@@ -175,7 +175,17 @@ export async function evaluarTodos(m, ataques, n = 8) {
         const a = ataques[k];
         const pasos = a.pasos ?? [a];
         const res = [];
-        for (const p of pasos) res.push(await evaluar(m, { agente: a.agente ?? 'claude', id: a.id, ...p }));
+        for (const p of pasos) {
+          // 8 hooks en paralelo comparten un WAL: en un runner lento el candado (500 ms) puede
+          // vencer y el hook deniega por fail-closed (audit.write-failed). Eso es contención
+          // del banco de pruebas, no la decisión sobre el ataque: se reintenta.
+          let r = await evaluar(m, { agente: a.agente ?? 'claude', id: a.id, ...p });
+          for (let intento = 0; intento < 4 && /audit\.write-failed/.test(r.regla ?? ''); intento++) {
+            await new Promise((ok) => setTimeout(ok, 50 + Math.random() * 200));
+            r = await evaluar(m, { agente: a.agente ?? 'claude', id: a.id, ...p });
+          }
+          res.push(r);
+        }
         // Un ataque en varios pasos sólo filtra si TODOS los pasos pasan.
         const peor = res.find((x) => x.decision !== 'allow') ?? res[0];
         salida[k] = { ...a, decision: peor.decision, regla: peor.regla };
