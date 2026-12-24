@@ -167,7 +167,7 @@ Las variables de entorno que parecen secretos no pasan.
 
 **Cómo** (`packages/sandbox`, paquete `@remand/sandbox`): traduce la sección `sandbox` de
 la política de Remand + el perfil del agente a la config de
-`@anthropic-ai/sandbox-runtime` 0.0.83 (Apache-2.0; bubblewrap + seccomp + proxy en
+`@anthropic-ai/sandbox-runtime` 0.0.84 (Apache-2.0; bubblewrap + seccomp + proxy en
 Linux, Seatbelt en macOS). Falla cerrado: si el sandbox no se arma, el agente no corre.
 La config vive en `~/.remand/policies.json` (cubierta por el hash/la firma), nunca en el
 proyecto. Antes de arrancar crea las carpetas que el agente escribe en su primer arranque

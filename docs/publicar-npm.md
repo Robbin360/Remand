@@ -2,7 +2,7 @@
 
 Se publican cinco paquetes con la misma versión:
 
-- **`remand`**: el CLI, con `@remand/*`, `@anthropic-ai/sandbox-runtime` 0.0.83 y
+- **`remand`**: el CLI, con `@remand/*`, `@anthropic-ai/sandbox-runtime` 0.0.84 y
   zod 4.6.7 bundleados en `dist/remand.js`;
 - **`remand-win32-x64`** y **`remand-win32-arm64`**: el binario `bin/srt-win.exe`
   (backend experimental de Windows nativo);

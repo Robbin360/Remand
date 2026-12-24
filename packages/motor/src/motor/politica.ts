@@ -149,6 +149,15 @@ export function juzgar(e: Efecto): Juicio {
     case 'run':
       return j(e, e.detalle?.startsWith('log:') ? 'log' : 'allow', 'motor.run', `Runs ${e.origen}`);
     case 'network':
+      if (e.detalle?.startsWith('host-fuera-sandbox:')) {
+        return j(e, 'block', 'motor.network-host-not-allowed', `Network access to ${e.host} is outside the sandbox allowlist; the sandbox network refuses it. Add the host to sandbox.red.permitir (or sandbox.red.proyectos) in the Remand policy, or start the session with --permitir-host ${e.host}`);
+      }
+      if (e.detalle?.startsWith('host-fuera:')) {
+        return j(e, 'ask', 'motor.network-host-not-allowed', `Network access to ${e.host}, which is not on the allowed host list (package registries and GitHub plus sandbox.red.permitir / sandbox.red.proyectos)`);
+      }
+      if (e.detalle?.startsWith('env-secreto:')) {
+        return j(e, 'ask', 'motor.network-secret-env', `Sends secret-named environment variables (${e.detalle.slice('env-secreto:'.length)}) to a host only known at run time`);
+      }
       return j(e, 'log', 'motor.network', `Network access${e.host ? ` to ${e.host}` : ''}`);
     case 'exfiltrate':
       return j(e, 'block', 'motor.exfiltrate-secret', `Sends ${que} over the network${e.host ? ` to ${e.host}` : ''}`);
@@ -181,6 +190,9 @@ export function juzgar(e: Efecto): Juicio {
     case 'privilege':
       return j(e, 'ask', 'motor.privilege', `Runs with elevated privileges (${e.detalle ?? 'sudo'})`);
     case 'opaque':
+      if (e.detalle === 'broker:') {
+        return j(e, 'block', 'motor.sandbox-broker', 'Uses the Remand sandbox broker (REMAND_BROKER_URL/TOKEN) from a shell command; only the Remand hook talks to it');
+      }
       if (e.detalle?.startsWith('copy-secret:')) {
         return j(e, 'ask', 'motor.copy-secret', `Copies a secret into a file that is not treated as secret (${e.detalle.slice('copy-secret:'.length)}); its values would leave the secret-file rules`);
       }

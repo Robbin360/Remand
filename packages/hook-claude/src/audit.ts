@@ -58,6 +58,10 @@ export interface AuditInput {
   failureContext?: Record<string, unknown>;
   /** Respaldo de deshacer tomado antes de la acción (`remand-hook deshacer <id>`). */
   snapshotId?: string;
+  /** Canal por el que llegó la acción: `sandbox-broker` = la pidió un proceso dentro de `remand sandbox`. */
+  via?: string;
+  /** Sesión de `remand sandbox` (con `via`). */
+  sandboxSession?: string;
 }
 
 export interface AuditRecord extends AuditInput {
@@ -149,6 +153,7 @@ export function appendAudit(input: AuditInput, environment: HookEnvironment): Au
       host: os.hostname(),
       pid: process.pid,
       ...input,
+      ...(process.env.REMAND_AUDIT_VIA ? { via: process.env.REMAND_AUDIT_VIA, sandboxSession: process.env.REMAND_AUDIT_SESION } : {}),
       prevHash,
     };
     const hash = `sha256:${sha256Hex(`${prevHash}\n${canonicalJson(body)}`)}`;

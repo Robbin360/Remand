@@ -96,4 +96,6 @@ export interface ContextoMotor extends EvaluationContext {
   rutasProtegidas?: string[];
   /** Variables de la línea asignadas con `$(mktemp ...)`: nombre -> ruta temporal simbólica. */
   varsTemporales?: Map<string, string>;
+  /** Hosts permitidos para la red de los comandos de shell (lista base + política + sesión de sandbox). */
+  red?: import('./red.js').RedPermitida;
 }

@@ -18,7 +18,7 @@ remand sandbox config mi.json      # guarda la sección "sandbox" en la polític
 ```
 
 Usa [`@anthropic-ai/sandbox-runtime`](https://github.com/anthropics/sandbox-runtime)
-(Apache-2.0, versión fija 0.0.83, incluido en el bundle del CLI), el mismo motor que usa
+(Apache-2.0, versión fija 0.0.84, incluido en el bundle del CLI), el mismo motor que usa
 Claude Code para su sandbox: bubblewrap + seccomp + un proxy de red en Linux, Seatbelt en
 macOS y, en Windows nativo (experimental), un usuario `srt-sandbox` con WFP y ACL.
 
@@ -43,8 +43,8 @@ macOS y, en Windows nativo (experimental), un usuario `srt-sandbox` con WFP y AC
 | `~/.remand` | se lee la política y la auditoría; **nada se escribe desde adentro** (el broker escribe en el equipo) |
 | La bóveda (`~/.remand/boveda`, o `REMAND_BOVEDA_DIR` y `REMAND_BOVEDA_LLAVE`) | **ni se lee ni se escribe**: con la llave y el archivo cifrado se podría descifrar todo |
 | Hooks de Cursor y Codex en el proyecto (`.cursor/hooks.json`, `.cursor/mcp.json`, `.codex/hooks.json`, `.codex/config.toml`) | **no se escriben** |
-| Red | sólo la API del modelo del agente y los registros de paquetes (npm, PyPI); el resto se niega |
-| Variables de entorno que parecen secretos (`*_TOKEN`, `*_SECRET`, `AWS_*`, `GITHUB_*`, `SSH_AUTH_SOCK`...) | **se quitan**; pasa la llave del modelo del agente |
+| Red | lista estricta: la API del modelo del agente y la lista base (`registry.npmjs.org`, `registry.yarnpkg.com`, `pypi.org`, `files.pythonhosted.org`, `github.com`, `api.github.com`, `codeload.github.com`, `objects.githubusercontent.com`) más `red.permitir` y `red.proyectos`; el resto se niega (también DNS directo, IPv6, IP literales, loopback del equipo y 169.254.169.254) |
+| Variables de entorno | **lista de permitidas**: pasan `PATH`, `HOME`, `LANG`, `TERM`, `LC_*`, `NODE_*`, configuración de herramientas y la llave del modelo del agente; el resto se quita (también `HTTP_PROXY` del equipo y cualquier variable cuyo **valor** parezca una credencial según las reglas de gitleaks, aunque el nombre sea inocente) |
 | `/tmp` | cada sesión tiene su propio temporal, que se borra al salir |
 
 `remand sandbox mostrar -- <agente>` imprime exactamente esta lista para tu proyecto.
@@ -87,7 +87,13 @@ recalcular, la política deja de valer y el sandbox no arranca.
 
 ```json
 {
-  "red": { "permitir": ["api.miempresa.com", "*.cdn.example.com"], "denegar": [], "porDefecto": true },
+  "red": {
+    "permitir": ["api.miempresa.com", "*.cdn.example.com"],
+    "denegar": [],
+    "porDefecto": true,
+    "proyectos": { "~/trabajo/api": ["staging.miempresa.dev"] },
+    "fueraDelSandbox": "preguntar"
+  },
   "archivos": { "escribir": ["~/datos-de-prueba"], "noEscribir": ["db/prod.sqlite"], "noLeer": [], "leer": ["~/.config/mi-herramienta"] },
   "hogar": "oculto",
   "git": "escritura",
@@ -104,7 +110,26 @@ recalcular, la política deja de valer y el sandbox no arranca.
 | `git` | `escritura` (fábrica) / `solo-lectura` | `solo-lectura`: `.git` intocable (no hay commits) |
 | `env` | `solo-lectura` (fábrica) / `oculto` | `oculto`: los `.env*` ni se leen |
 | `remand` | `escritura` (fábrica, A) / `solo-lectura` (B) | A: el broker crea respaldos fuera y el agente sólo lee; B: no se crean, cada borrado pregunta (en OpenCode, se bloquea) |
-| `entorno` | `filtrar` (fábrica) / `heredar` | `heredar`: pasan todas las variables |
+| `entorno` | `filtrar` (fábrica) / `heredar` | `filtrar`: lista de permitidas + revisión del valor; `heredar`: pasan todas las variables |
+| `entornoPermitir` | lista de nombres | variables extra que pasan aunque no estén en la lista (su valor se pasa tal cual) |
+| `red.porDefecto` | `true` (fábrica) / `false` | `false`: ni la API del agente ni la lista base; sólo lo que pongas en `permitir` |
+| `red.permitir` / `red.denegar` | hosts (`api.x.com`, `*.x.com`, `host:puerto`) | `denegar` gana sobre todo |
+| `red.proyectos` | `{ "<ruta absoluta o ~/...>": ["host", ...] }` | hosts extra sólo para esa carpeta y lo que tenga dentro. Viven en la política (fuera del proyecto), nunca en un archivo del proyecto |
+| `red.fueraDelSandbox` | `preguntar` (fábrica) / `registrar` | sólo el hook, **fuera** de `remand sandbox`: un comando de shell a un host fuera de la lista pide aprobación (`ask`; donde el agente no puede preguntar, se niega). `registrar` vuelve al comportamiento anterior: se permite y queda en la auditoría |
+
+**Red: hook y sandbox usan la misma lista.** Dentro de `remand sandbox` la red del sistema
+operativo niega lo que no está en la lista (`strictAllowlist` de srt) y el hook lo dice
+antes con un `deny` (aprobar no abriría la red). Fuera del sandbox no hay control de red
+del sistema: el hook pide aprobación (`ask`). Además, fuera del sandbox, mandar una
+variable con nombre de secreto (`$GITHUB_TOKEN`, `${API_KEY}`) a un host que sólo se
+conoce al ejecutar pide aprobación, y cualquier comando que use `REMAND_BROKER_URL` o
+`REMAND_BROKER_TOKEN` se niega (sólo el hook habla con el broker).
+
+**Broker y auditoría.** Las entradas que el hook escribe a pedido de un proceso dentro del
+sandbox llevan `via: "sandbox-broker"` y `sandboxSession` (dentro de la cadena de hashes).
+El broker limita los pedidos (ráfaga 120, 30 por segundo, 8 simultáneos; lo que exceda
+recibe 429 y esa acción se bloquea). El token del broker no se puede ocultar del agente
+(mismo usuario, mismo sandbox): estas dos medidas son la mitigación.
 
 Una clave desconocida o un valor inválido es un **error** (un typo no afloja nada en
 silencio). Para una sola sesión: `--permitir-host <host>`.
@@ -173,7 +198,9 @@ Lo que este sandbox **no** resuelve:
    manda su contexto al modelo; si leyó un archivo del proyecto (o un `.env`, que se
    puede leer), eso puede viajar al proveedor del modelo. El sandbox no lo ve.
 2. **El proxy filtra por host, no por contenido.** Hacia un host permitido (la API del
-   modelo, npm) se puede mandar cualquier cosa.
+   modelo, npm, GitHub) se puede mandar cualquier cosa: la lista base es un canal
+   residual (por ejemplo, un gist o un issue en `api.github.com`). Quita la lista base
+   con `red.porDefecto: false` si el proyecto no la necesita.
 3. **Los programas que ignoran `HTTP_PROXY` no tienen red.** No es un agujero (quedan sin
    red), pero algunas herramientas fallan raro adentro.
 4. **Con `git: "escritura"`, el agente puede borrar `.git/objects`.** Puede romper el

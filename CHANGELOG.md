@@ -10,6 +10,20 @@ se instala desde el repositorio con `npm run empaquetar`.
 Estos ajustes cierran agujeros reales; si un flujo legítimo tuyo ahora se detiene, es
 el cambio buscado. Ajusta con una regla de política o permite el comando concreto.
 
+- **Red con lista de hosts permitidos (hook y sandbox).** Lista base: `registry.npmjs.org`,
+  `registry.yarnpkg.com`, `pypi.org`, `files.pythonhosted.org`, `github.com`,
+  `api.github.com`, `codeload.github.com`, `objects.githubusercontent.com`, más
+  `sandbox.red.permitir` y `sandbox.red.proyectos`. Fuera del sandbox, un comando de shell
+  a otro host pasa de `allow` (registrado) a `ask`; `sandbox.red.fueraDelSandbox:
+  "registrar"` vuelve a lo anterior. Dentro del sandbox, `deny` (srt con
+  `strictAllowlist`). Mandar `$VARIABLE_CON_NOMBRE_DE_SECRETO` a un host que sólo se
+  conoce al ejecutar pide aprobación; usar `REMAND_BROKER_*` desde la shell se niega.
+- **Entorno del sandbox por lista de permitidas.** Con `entorno: "filtrar"` sólo pasan
+  variables conocidas (más las del agente y `entornoPermitir`), y además se quita
+  cualquier variable cuyo valor parezca una credencial (reglas de gitleaks). Una
+  variable propia que antes pasaba (`MI_VAR`) ahora hay que ponerla en `entornoPermitir`.
+- **`@anthropic-ai/sandbox-runtime` 0.0.84** (antes 0.0.83).
+
 - **`remand init` confirma el destino antes de escribir.** Resuelve el home de forma
   explícita (HOME/USERPROFILE) y verifica que sea escribible; si no puede confirmarlo,
   sale con error y **no escribe nada** (antes caía al perfil real `os.homedir()` e hacía
@@ -172,7 +186,7 @@ de su `seq` cuando está presente. Se cerró el hueco local que quedaba:
 ### Capa 2: sandbox (Linux, macOS, WSL2 y Windows experimental)
 
 - `remand sandbox -- <agente>` corre al agente dentro de un sandbox del sistema operativo
-  (`@anthropic-ai/sandbox-runtime` 0.0.83: bubblewrap, seccomp y proxy de red en Linux;
+  (`@anthropic-ai/sandbox-runtime` 0.0.84: bubblewrap, seccomp y proxy de red en Linux;
   Seatbelt en macOS; usuario `srt-sandbox` + WFP + ACL en Windows nativo). Sin acceso a
   `$HOME` ni a secretos conocidos, sin escritura fuera del proyecto ni sobre `.env*`,
   `.git/hooks` o la config de los agentes, y red sólo hacia hosts permitidos. Falla

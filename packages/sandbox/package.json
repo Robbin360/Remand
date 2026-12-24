@@ -15,7 +15,8 @@
     "build"
   ],
   "dependencies": {
-    "@anthropic-ai/sandbox-runtime": "0.0.83"
+    "@anthropic-ai/sandbox-runtime": "0.0.84",
+    "@remand/motor": "0.6.0"
   },
   "engines": {
     "node": ">=22.12.0"

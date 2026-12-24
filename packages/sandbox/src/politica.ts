@@ -10,12 +10,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { SandboxRuntimeConfig } from '@anthropic-ai/sandbox-runtime';
+import { red as redMotor, secretos } from '@remand/motor';
 import type { Agente, ConfigSandbox } from './config.js';
 import {
   CACHES_HOGAR,
   CONFIG_OTROS_AGENTES_PROYECTO,
   ENTORNO_PELIGROSO,
+  ENTORNO_PERMITIDO,
   ENV_SIEMPRE,
+  PREFIJOS_PERMITIDOS,
   HERRAMIENTAS_HOGAR,
   HOSTS_REGISTROS,
   PATRON_SECRETO,
@@ -258,6 +261,7 @@ export function generarPolitica(e: EntradaPolitica): PoliticaSandbox {
     ...(cfg.red.porDefecto ? [...perfil.hosts, ...HOSTS_REGISTROS] : []),
     ...hostsDeEntorno(e.entorno, perfil.prefijosEntorno, avisos),
     ...cfg.red.permitir,
+    ...redMotor.hostsDeProyecto(cfg.red.proyectos, proyecto, home),
     ...(e.hostsExtra ?? []),
     // El broker local se alcanza por el proxy de srt (IP literal explícita, no por DNS).
     ...(e.broker ? [new URL(e.broker.url).host] : []),
@@ -279,6 +283,9 @@ export function generarPolitica(e: EntradaPolitica): PoliticaSandbox {
     network: {
       allowedDomains: hosts,
       deniedDomains: unicos(cfg.red.denegar),
+      // Lista determinista: ni una lista por comando ni un callback pueden ampliarla.
+      // Dentro del sandbox nadie puede contestar un "ask" de red: lo que no está, se niega.
+      strictAllowlist: true,
     },
     filesystem: {
       denyRead: unicos(noLeer),
@@ -417,16 +424,39 @@ export function filtrarEntorno(
   const quitado: string[] = [];
   for (const [nombre, valor] of Object.entries(origen)) {
     if (valor === undefined) continue;
+    if (cfg.entorno === 'heredar') {
+      entorno[nombre] = valor;
+      continue;
+    }
+    const mayus = nombre.toUpperCase();
     const delAgente = perfil.entorno.includes(nombre) || perfil.prefijosEntorno.some((p) => nombre.startsWith(p));
     const permitida = cfg.entornoPermitir.includes(nombre);
-    const peligrosa = PATRON_SECRETO.test(nombre) || ENTORNO_PELIGROSO.has(nombre) || /^AWS_|^AZURE_|^GCP_|^GITHUB_|^GH_|^GITLAB_|^NPM_|^DOCKER_/.test(nombre);
-    if (cfg.entorno === 'filtrar' && peligrosa && !delAgente && !permitida) {
+    if (delAgente || permitida) {
+      entorno[nombre] = valor;
+      continue;
+    }
+    const enLista = ENTORNO_PERMITIDO.has(mayus) || PREFIJOS_PERMITIDOS.some((p) => mayus.startsWith(p));
+    const peligrosa = PATRON_SECRETO.test(nombre) || ENTORNO_PELIGROSO.has(nombre) || /^AWS_|^AZURE_|^GCP_|^GITHUB_|^GH_|^GITLAB_|^NPM_TOKEN|^DOCKER_/i.test(nombre);
+    if (!enLista || peligrosa || valorPareceSecreto(nombre, valor)) {
       quitado.push(nombre);
       continue;
     }
     entorno[nombre] = valor;
   }
   return { entorno, quitado: quitado.sort() };
+}
+
+/**
+ * ¿El valor parece una credencial? Reglas de gitleaks (las mismas del motor) sobre
+ * `NOMBRE=valor` (así las reglas genéricas ven la palabra clave) y sobre el valor solo.
+ * Un `http://usuario:clave@host` también cuenta.
+ */
+export function valorPareceSecreto(nombre: string, valor: string): boolean {
+  if (valor.length < 8) return false;
+  if (/^[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@/i.test(valor)) return true;
+  const opciones = { maxCaracteres: 16 * 1024, presupuestoMs: 50, maxHallazgos: 1 };
+  if (secretos.detectarSecretos(`${nombre}=${valor}`, opciones).hallazgos.length > 0) return true;
+  return secretos.detectarSecretos(valor, opciones).hallazgos.length > 0;
 }
 
 /** Si el agente habla con su modelo por una URL propia (`ANTHROPIC_BASE_URL=https://openrouter.ai/api`), ese host se permite. */

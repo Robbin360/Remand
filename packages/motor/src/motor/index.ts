@@ -16,6 +16,7 @@ import { juzgar } from './politica.js';
 import { efectosDeLinea } from './shell.js';
 import { hallazgosDeSecretos } from './secretos/accion.js';
 import { configRepoEjecuta } from './gitconfig.js';
+import { esLoopback, hostPermitido, redPermitida, variablesSecretas } from './red.js';
 import type { ContextoMotor, Efecto, Juicio, Veredicto } from './tipos.js';
 
 export interface Analisis {
@@ -47,7 +48,36 @@ export function analizar(envelope: ActionEnvelope, ctx: ContextoMotor): Analisis
   if (!efectos) return null;
   // Sin efectos (p. ej. sólo `x=1`): se registra como ejecución trivial.
   const lista = (efectos.length ? efectos : [{ accion: 'run' as const, objeto: { clase: 'desconocido' as const }, origen: envelope.tool.name }]).map(conEstadoEnv);
+  if (envelope.tool.kind === 'shell') lista.push(...efectosDeRed(lista, envelope.action.command ?? '', ctx));
   return { efectos: lista, juicios: lista.map(juzgar) };
+}
+
+/**
+ * Red con lista de hosts permitidos (comandos de shell). Marca cada acceso de red a un
+ * host fuera de la lista y cada envío de una variable con nombre de secreto a un host
+ * que no se conoce hasta ejecutar. El broker del sandbox nunca se usa desde la shell.
+ */
+function efectosDeRed(efectos: Efecto[], comando: string, ctx: ContextoMotor): Efecto[] {
+  const extra: Efecto[] = [];
+  if (/REMAND_BROKER_(?:URL|TOKEN)/.test(comando)) {
+    extra.push({ accion: 'opaque', objeto: { clase: 'desconocido' }, detalle: 'broker:', origen: comando.slice(0, 200) });
+  }
+  const red = ctx.red;
+  if (!red) return extra;
+  const vistos = new Set<string>();
+  for (const e of efectos) {
+    if (e.accion !== 'network') continue;
+    if (e.host) {
+      if (esLoopback(e.host) || hostPermitido(e.host, red.hosts) || vistos.has(e.host)) continue;
+      vistos.add(e.host);
+      if (red.sandbox) extra.push({ ...e, detalle: `host-fuera-sandbox:${e.host}` });
+      else if (red.fuera === 'preguntar') extra.push({ ...e, detalle: `host-fuera:${e.host}` });
+    } else if (!red.sandbox) {
+      const secretas = variablesSecretas(e.origen.length > comando.length ? e.origen : comando);
+      if (secretas.length) extra.push({ ...e, detalle: `env-secreto:${secretas.slice(0, 3).join(',')}` });
+    }
+  }
+  return extra;
 }
 
 /**
@@ -75,7 +105,11 @@ export function juicioAHallazgo(juicio: Juicio): PolicyFinding {
  * la herramienta no es shell ni archivo (MCP y otras siguen en el engine).
  */
 export function analizarAccion(envelope: ActionEnvelope, snapshot: PolicySnapshot | null, ctx: EvaluationContext): PolicyFinding[] | null {
-  const contexto: ContextoMotor = { ...ctx, rutasProtegidas: snapshot?.workspace.protectedPaths ?? [] };
+  const contexto: ContextoMotor = {
+    ...ctx,
+    rutasProtegidas: snapshot?.workspace.protectedPaths ?? [],
+    red: redPermitida(ctx.env, (snapshot as unknown as { sandbox?: unknown } | null)?.sandbox, ctx.cwd),
+  };
   const analisis = analizar(envelope, contexto);
   if (!analisis) {
     // MCP, web y otras herramientas: el engine sigue con sus reglas; el motor suma las
@@ -209,3 +243,4 @@ export { clasificarRuta, clasificarPatron, nombreSecreto } from './objetos.js';
 export * from './tipos.js';
 export * as boveda from './boveda.js';
 export * as secretos from './secretos/index.js';
+export * as red from './red.js';
