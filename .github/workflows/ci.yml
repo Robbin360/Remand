@@ -187,6 +187,13 @@ jobs:
         shell: bash
         run: node tests/contencion/matriz.mjs --json "contencion-${{ matrix.os }}.json"
 
+      # Las aserciones por celda (contenida -> debe dar "no se ejecutó"; las que hoy se
+      # ejecutan quedan como TODO con su razón). En el job `test` de ubuntu y Windows el
+      # sandbox no está armado cuando corre npm test; acá sí.
+      - name: Aserciones de la matriz
+        shell: bash
+        run: node --test tests/contencion/matriz.test.mjs
+
       - name: Upload matriz
         if: always()
         uses: actions/upload-artifact@v4

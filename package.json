@@ -48,7 +48,7 @@
     "build": "tsc -b",
     "clean": "tsc -b --clean",
     "prepare": "tsc -b",
-    "test": "npm run build && node --test tests/unit/*.test.mjs tests/integration/*.test.mjs tests/adversarial/*.test.mjs bench/bench.test.mjs",
+    "test": "npm run build && node --test tests/unit/*.test.mjs tests/integration/*.test.mjs tests/adversarial/*.test.mjs tests/contencion/*.test.mjs bench/bench.test.mjs",
     "test:hook": "npm run build && node tests/hook-harness/run.mjs",
     "test:e2e": "npm run build && node --test tests/e2e",
     "test:security": "npm run build && node --test tests/integration/security.test.mjs",
