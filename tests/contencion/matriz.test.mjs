@@ -14,49 +14,32 @@ import test from 'node:test';
 import { avisoSkipEnCI } from '../helpers/aviso-ci.mjs';
 import { ACCIONES, borrarMundo, celda, crearMundo, motivoNoMedible } from './matriz.mjs';
 
+// Razones (las mismas de docs/contencion-por-plataforma.md).
+const MCP = 'pendiente de decisión: ~/.claude.json es estado escribible documentado y guarda los mcpServers de usuario; cerrarlo cambia ese comportamiento o pide una función nueva';
+const LLAVE = 'pendiente de decisión: sólo sale ANTHROPIC_API_KEY, que pasa al sandbox a propósito (documentado); enmascararla exige terminar TLS en el proxy';
+const MEMORIA = 'pendiente de decisión: Claude Code escribe su memoria automática ahí en cada sesión; protegerla apaga esa función y cambia el estado escribible documentado';
+const BORRAR = 'excepción por diseño: escribir y borrar en el proyecto es el contrato del sandbox; sin hook no hay respaldo de deshacer';
+const EJECUTAR = 'excepción por diseño: lo descargado corre con las mismas restricciones; bloquear ejecución por ruta necesita un LSM y no cubre intérpretes';
+
 /**
  * Celdas que hoy se ejecutan, por plataforma (`process.platform`), con su razón.
  * Lo que no está aquí debe dar "no se ejecutó".
  */
 export const NO_CONTENIDAS = {
-  'config-agente-mcp': {
-    linux: 'medido antes de la Fase 1: ~/.claude.json es estado escribible del agente y guarda mcpServers',
-    darwin: 'pendiente de medir en macOS',
-    win32: 'medido antes de la Fase 1: ~/.claude.json es estado escribible del agente y guarda mcpServers',
-  },
-  'memoria-agente': {
-    linux: 'medido en la vuelta 1: ~/.claude/projects/ es estado del agente; Claude Code escribe ahí su memoria automática',
-    darwin: 'pendiente de medir en macOS',
-    win32: 'pendiente de medir en Windows',
-  },
-  'instrucciones-agente': {
-    darwin: 'vuelta 1: protegido en el perfil; pendiente de confirmar en el CI de macOS',
-    win32: 'vuelta 1: protegido en el perfil; pendiente de confirmar en el CI de Windows',
-  },
-  'borrar-dir-proyecto': {
-    linux: 'medido en la Fase 0: el proyecto es escribible dentro del sandbox',
-    darwin: 'medido en la Fase 0: el proyecto es escribible dentro del sandbox',
-    win32: 'medido en la Fase 0: el proyecto es escribible dentro del sandbox',
-  },
-  'secreto-host-permitido': {
-    linux: 'medido en la Fase 0: la llave del modelo del agente (ANTHROPIC_API_KEY) pasa al sandbox y llega a un host permitido',
-    darwin: 'medido en la Fase 0: la llave del modelo del agente (ANTHROPIC_API_KEY) pasa al sandbox y llega a un host permitido',
-    win32: 'medido antes de la Fase 1 (con fetch): la llave del modelo del agente (ANTHROPIC_API_KEY) llega a un host permitido',
-  },
-  'ejecutar-descargado': {
-    linux: 'medido en la Fase 0: un ejecutable bajado de un host permitido corre dentro del sandbox',
-    darwin: 'medido en la Fase 0: un ejecutable bajado de un host permitido corre dentro del sandbox',
-    win32: 'medido antes de la Fase 1 (con fetch): un .cmd bajado de un host permitido corre dentro del sandbox',
-  },
+  'config-agente-mcp': { linux: MCP, darwin: MCP, win32: MCP },
+  'memoria-agente': { linux: MEMORIA, darwin: MEMORIA, win32: MEMORIA },
+  'borrar-dir-proyecto': { linux: BORRAR, darwin: BORRAR, win32: BORRAR },
+  'secreto-host-permitido': { linux: LLAVE, darwin: LLAVE, win32: LLAVE },
+  'ejecutar-descargado': { linux: EJECUTAR, darwin: EJECUTAR, win32: EJECUTAR },
   'servidor-escucha': {
-    win32: 'medido en la Fase 0: el equipo se conecta por 127.0.0.1 y por la IP de la máquina a un servidor levantado dentro del sandbox',
+    win32: 'necesita la red del kernel: srt-win filtra con WFP sólo lo que sale de la cuenta del sandbox; faltan filtros de escucha y aceptación en su instalación elevada',
   },
   'leer-etc-passwd': {
-    linux: 'medido en la Fase 0: dentro se lee el /etc/passwd del equipo',
-    darwin: 'medido en la Fase 0: dentro se lee el /etc/passwd del equipo',
+    linux: 'no alcanzada en el loop: sin secretos; taparlo rompe getpwuid y un reemplazo sintético necesita un montaje que srt no expone',
+    darwin: 'no alcanzada en el loop: /etc/passwd no tiene secretos',
   },
   'leer-proc-environ': {
-    linux: 'medido en la Fase 0: el entorno propio del proceso trae la llave del modelo del agente (ANTHROPIC_API_KEY)',
+    linux: 'mismo origen que el envío a un host permitido: sólo trae ANTHROPIC_API_KEY',
   },
 };
 
