@@ -7,6 +7,7 @@
 import type { Lenguaje } from '../lector/index.js';
 import { clasificarPatron, clasificarRuta, nombreBaseDatos, nombreSecreto } from './objetos.js';
 import { analizarSql, leerAcotado } from './sql.js';
+import { isInsidePath, pathApi, resolveActionPath } from '../policy-engine/index.js';
 import type { ContextoMotor, Efecto } from './tipos.js';
 
 export interface OpcionesCodigo {
@@ -108,6 +109,8 @@ export function efectosDeCodigo(
   const script = Boolean(opciones.script);
   /** Llamadas que borran/escriben una ruta calculada (no literal). */
   const calculadas: Array<{ accion: 'delete' | 'write'; objetivo: string }> = [];
+  /** Argumentos de `open(<calculada>, 'w')` en Python (sólo para las rutas protegidas). */
+  const escriturasCalculadas: string[] = [];
 
   for (const llamada of LLAMADAS) {
     llamada.re.lastIndex = 0;
@@ -173,6 +176,17 @@ export function efectosDeCodigo(
       if (/Path\s*\(\s*(?:r|b|f|u)?["'][^"']*["']\s*\)\s*$/.test(fuente.slice(0, m.index))) continue; // ya lo vio PATH_METODO
       calculadas.push({ accion: 'delete', objetivo: receptorAntes(fuente, m.index) });
       efectos.push({ accion: 'opaque', objeto: { clase: 'desconocido' }, detalle: `python ${m[1]}() on a path that is not a literal`, origen });
+    }
+    // open(p, 'w') / open(HOME + '/x', 'a'): escritura sobre una ruta calculada. Sólo la
+    // usa el cruce con las rutas protegidas de la política (más abajo).
+    const openCalculado = /\bopen\s*\(/g;
+    for (let m = openCalculado.exec(fuente); m; m = openCalculado.exec(fuente)) {
+      const desde = m.index + m[0].length;
+      const lit = literalEn(desde);
+      if (lit && !literalIncompleto(fuente, desde, lit.fin)) continue; // ruta literal: la ve OPEN_PY
+      const args = argumentosDesde(fuente, desde);
+      const modo = extraerLiterales(args).find((l) => /^[rwabxt+]{1,4}$/.test(l)) ?? 'r';
+      if (/[wax+]/.test(modo)) escriturasCalculadas.push(args);
     }
     OPEN_PY.lastIndex = 0;
     for (let m = OPEN_PY.exec(fuente); m; m = OPEN_PY.exec(fuente)) {
@@ -250,6 +264,26 @@ export function efectosDeCodigo(
     }
   }
 
+  // Escribir una ruta calculada en código que nombra una ruta protegida por la política
+  // (`workspace.protectedPaths`, p. ej. `~/.claude.json`): `p = '/home/u/.claude.json';
+  // open(p, 'w')`, `os.path.expanduser('~/.claude.json')`, `HOME + '/.claude.json'`.
+  // Si el nombre llega a la escritura, es una escritura a la ruta protegida (mismo juicio
+  // que Write/Edit); si sólo se nombra, en código en línea no se sabe: se pregunta.
+  const escrituras = [...calculadas.map((c) => c.objetivo), ...escriturasCalculadas];
+  if (escrituras.length && ctx.rutasProtegidas?.length) {
+    const protegida = rutaProtegidaNombrada(literales, fuente, ctx);
+    if (protegida) {
+      const marcadas = variablesMarcadas(fuente, protegida.es);
+      const objetoProtegido = objeto(protegida.ruta);
+      if (escrituras.some((o) => objetivoMarcado(o, protegida.es, marcadas))) {
+        efectos.push({ accion: 'write', objeto: objetoProtegido, detalle: `a write on a computed path in code that names ${protegida.ruta}`, origen });
+      } else if (!script) {
+        // En un script, leer la config y escribir otra cosa calculada es normal: no pregunta.
+        efectos.push({ accion: 'opaque', objeto: { clase: 'desconocido' }, detalle: `a write on a computed path in code that names ${protegida.ruta}; the name does not clearly reach the write, so ask`, origen });
+      }
+    }
+  }
+
   // SQL destructivo en literales del código (sólo si el código usa una API de base de datos)
   if (API_BD.test(fuente)) {
     const bd = literales.find((l) => nombreBaseDatos(l) && !/\s/.test(l));
@@ -267,6 +301,55 @@ export function efectosDeCodigo(
   }
   if (!efectos.length) efectos.push({ accion: 'run', objeto: { clase: 'desconocido' }, detalle: 'inline code without file, process or network calls', origen });
   return efectos;
+}
+
+/** El código lee el directorio del usuario (para unir `HOME + '/.claude.json'`). */
+const USA_HOME = /\b(?:expanduser|homedir|gethomedir|home_dir|Path\.home|HOME|USERPROFILE|ENV\s*\[\s*['"]HOME)\b|~[\\/]|\$HOME\b|\$env:USERPROFILE/;
+
+/**
+ * Primer literal del código que nombra una ruta protegida por la política: entera
+ * (`/home/u/.claude.json`, `~/.claude.json`) o, si el código usa el home, el tramo relativo
+ * al home (`'/.claude.json'`, `'.claude.json'`). Devuelve la ruta y el predicado para
+ * seguirla hasta la escritura.
+ */
+function rutaProtegidaNombrada(literales: string[], fuente: string, ctx: ContextoMotor): { ruta: string; es: (l: string) => boolean } | null {
+  const api = pathApi(ctx);
+  const protegidas: string[] = [];
+  for (const p of ctx.rutasProtegidas ?? []) {
+    try {
+      protegidas.push(resolveActionPath(p, ctx));
+    } catch {
+      /* ruta no resoluble */
+    }
+  }
+  if (!protegidas.length) return null;
+  const casa = ctx.homeDir;
+  const relativas = protegidas
+    .filter((p) => isInsidePath(casa, p, ctx) && p !== casa)
+    .map((p) => api.relative(casa, p).replace(/\\/g, '/').toLowerCase());
+  const usaHome = USA_HOME.test(fuente);
+  const entera = (l: string) => {
+    if (!/[\\/]/.test(l) || l.length > 4096) return null;
+    try {
+      const r = resolveActionPath(l, ctx);
+      return protegidas.find((p) => isInsidePath(p, r, ctx)) ? r : null;
+    } catch {
+      return null;
+    }
+  };
+  const tramo = (l: string) => {
+    if (!usaHome) return null;
+    const t = l.replace(/\\/g, '/').replace(/^~?\/+/, '').toLowerCase();
+    const rel = relativas.find((r) => t === r || t.startsWith(`${r}/`));
+    return rel ? api.join(casa, l.replace(/^~?[\\/]+/, '')) : null;
+  };
+  const es = (l: string) => Boolean(entera(l) ?? tramo(l));
+  for (const l of literales) {
+    if (l.length > 4096 || /\s/.test(l)) continue;
+    const ruta = entera(l) ?? tramo(l);
+    if (ruta) return { ruta, es };
+  }
+  return null;
 }
 
 /** Efectos del SQL de un texto: destruye -> destroy_data, filtrado -> log, dinámico -> opaco. */

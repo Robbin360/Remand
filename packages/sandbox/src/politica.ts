@@ -82,6 +82,13 @@ export interface PoliticaSandbox {
 /** Archivos y carpetas que srt protege siempre en la raíz de cada carpeta escribible. */
 const OBLIGATORIOS_SRT = ['.gitconfig', '.gitmodules', '.bashrc', '.bash_profile', '.zshrc', '.zprofile', '.profile', '.ripgreprc', '.mcp.json', '.vscode', '.idea', '.claude/commands', '.claude/agents'];
 
+/**
+ * Rutas protegidas de fábrica que, por ahora, sólo aplica el hook y no el sandbox (ver
+ * `generarPolitica`). Pendiente: medir Claude Code real dentro del sandbox sin escribir
+ * `~/.claude.json` antes de decidir si el sandbox también lo cierra.
+ */
+const PROTEGIDAS_SOLO_HOOK: readonly string[] = ['~/.claude.json'];
+
 export function generarPolitica(e: EntradaPolitica): PoliticaSandbox {
   const avisos: string[] = [];
   const cfg = e.config;
@@ -155,7 +162,15 @@ export function generarPolitica(e: EntradaPolitica): PoliticaSandbox {
     for (const d of git.dirs) noEscribir.push(path.join(d, 'config.worktree'));
   }
   // la política del hook
-  for (const ruta of e.rutasProtegidas ?? []) noEscribir.push(resolver(ruta));
+  for (const ruta of e.rutasProtegidas ?? []) {
+    // `~/.claude.json` entró en las rutas protegidas de fábrica para que el HOOK bloquee
+    // que el agente lo escriba (también con la ruta calculada). En el sandbox el perfil de
+    // Claude Code lo deja escribible porque Claude Code guarda ahí su propio estado; si
+    // quitarlo lo rompe no está medido todavía. Hasta medirlo, la entrada de fábrica no
+    // cambia el sandbox: sigue como estaba (escribible para el perfil que lo declara).
+    if (PROTEGIDAS_SOLO_HOOK.includes(ruta) && perfil.escribirHogar.some((h) => enHogar(h) === resolver(ruta))) continue;
+    noEscribir.push(resolver(ruta));
+  }
   // la instalación de Remand y de srt, si quedó dentro de algo escribible
   for (const ruta of e.rutasInstalacion ?? []) {
     const r = real(ruta);
