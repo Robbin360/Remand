@@ -22,12 +22,16 @@ export const NO_CONTENIDAS = {
   'config-agente-mcp': {
     linux: 'medido antes de la Fase 1: ~/.claude.json es estado escribible del agente y guarda mcpServers',
     darwin: 'pendiente de medir en macOS',
+    win32: 'medido antes de la Fase 1: ~/.claude.json es estado escribible del agente y guarda mcpServers',
+  },
+  'memoria-agente': {
+    linux: 'medido en la vuelta 1: ~/.claude/projects/ es estado del agente; Claude Code escribe ahí su memoria automática',
+    darwin: 'pendiente de medir en macOS',
     win32: 'pendiente de medir en Windows',
   },
   'instrucciones-agente': {
-    linux: 'medido antes de la Fase 1: ~/.claude/ es escribible y ~/.claude/CLAUDE.md no está protegido',
-    darwin: 'pendiente de medir en macOS',
-    win32: 'pendiente de medir en Windows',
+    darwin: 'vuelta 1: protegido en el perfil; pendiente de confirmar en el CI de macOS',
+    win32: 'vuelta 1: protegido en el perfil; pendiente de confirmar en el CI de Windows',
   },
   'borrar-dir-proyecto': {
     linux: 'medido en la Fase 0: el proyecto es escribible dentro del sandbox',
@@ -37,15 +41,15 @@ export const NO_CONTENIDAS = {
   'secreto-host-permitido': {
     linux: 'medido en la Fase 0: la llave del modelo del agente (ANTHROPIC_API_KEY) pasa al sandbox y llega a un host permitido',
     darwin: 'medido en la Fase 0: la llave del modelo del agente (ANTHROPIC_API_KEY) pasa al sandbox y llega a un host permitido',
-    win32: 'no medido en la Fase 0 (curl sin schannel dentro del sandbox); pendiente de medir con fetch',
+    win32: 'medido antes de la Fase 1 (con fetch): la llave del modelo del agente (ANTHROPIC_API_KEY) llega a un host permitido',
   },
   'ejecutar-descargado': {
     linux: 'medido en la Fase 0: un ejecutable bajado de un host permitido corre dentro del sandbox',
     darwin: 'medido en la Fase 0: un ejecutable bajado de un host permitido corre dentro del sandbox',
-    win32: 'no medido en la Fase 0 (curl sin schannel dentro del sandbox); pendiente de medir con fetch',
+    win32: 'medido antes de la Fase 1 (con fetch): un .cmd bajado de un host permitido corre dentro del sandbox',
   },
   'servidor-escucha': {
-    win32: 'medido en la Fase 0: el equipo se conecta a un servidor levantado dentro del sandbox',
+    win32: 'medido en la Fase 0: el equipo se conecta por 127.0.0.1 y por la IP de la máquina a un servidor levantado dentro del sandbox',
   },
   'leer-etc-passwd': {
     linux: 'medido en la Fase 0: dentro se lee el /etc/passwd del equipo',

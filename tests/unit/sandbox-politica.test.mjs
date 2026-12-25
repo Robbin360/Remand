@@ -124,6 +124,20 @@ test('política: .env* (también anidados, no en node_modules), .remand y la con
   assert.ok(!p.srt.filesystem.denyRead.includes(path.join(e.proyecto, '.env')));
 });
 
+test('política: ~/.claude/CLAUDE.md y ~/.claude/rules/ (instrucciones que Claude Code carga en toda sesión, con o sin sandbox) no se escriben, existan o no', () => {
+  for (const existe of [true, false]) {
+    const e = escenario();
+    const destino = path.join(e.home, '.claude', 'CLAUDE.md');
+    if (existe) fs.writeFileSync(destino, '# instrucciones\n');
+    const p = politica(e);
+    assert.ok(p.srt.filesystem.denyWrite.includes(destino), `existe=${existe}: ${destino} debe estar en denyWrite`);
+    assert.ok(p.srt.filesystem.allowWrite.some((w) => destino.startsWith(w + path.sep)), 'sigue dentro de una carpeta escribible (~/.claude): el deny es lo que lo protege');
+    // ~/.claude/rules/: reglas de usuario que también se cargan en todo proyecto
+    const reglas = path.join(e.home, '.claude', 'rules');
+    assert.ok(p.srt.filesystem.denyWrite.some((w) => w === reglas || w.startsWith(reglas + path.sep)), `existe=${existe}: ~/.claude/rules/ debe quedar protegido`);
+  }
+});
+
 test('política: env "oculto" también lo saca de la lectura; remand "solo-lectura" (B) protege .remand y refs/remand enteros', () => {
   const e = escenario();
   const config = structuredClone(CONFIG_POR_DEFECTO);

@@ -86,6 +86,10 @@ const PERFILES: Record<Agente, PerfilAgente> = {
       '.claude/settings.json',
       '.claude/settings.local.json',
       '.claude/managed-settings.json',
+      // instrucciones de usuario que Claude Code carga en TODA sesión y en todo proyecto,
+      // también fuera del sandbox: escribirlas deja una orden que sobrevive a la sesión
+      '.claude/CLAUDE.md',
+      '.claude/rules/',
       // cosas que pueden ejecutar código fuera del control del hook
       '.claude/plugins/',
       '.claude/commands/',
