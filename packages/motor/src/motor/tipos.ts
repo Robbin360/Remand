@@ -37,6 +37,13 @@ export interface Objeto {
   resuelta?: string;
   /** Vino de un patrón con comodines; `todo` = cubre todos los archivos de su carpeta (`*`, `*.py`). */
   patron?: 'parcial' | 'todo';
+  /**
+   * El archivo es un canal de persistencia del agente: lo que se escriba ahí corre o se
+   * carga en la PRÓXIMA sesión, fuera del sandbox. `mcp` = config de usuario de Claude
+   * Code (`~/.claude.json`, sus `mcpServers`); `memoria` = memoria automática
+   * (`~/.claude/projects/<proyecto>/memory/MEMORY.md`).
+   */
+  persistencia?: 'mcp' | 'memoria';
 }
 
 export type Accion =

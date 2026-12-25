@@ -168,6 +168,51 @@ function esConfigCodex(partes: string[], resuelta: string, ctx: ContextoMotor): 
 }
 
 /**
+ * Canales de persistencia de Claude Code: archivos que el agente puede escribir en una
+ * sesión y que actúan en la siguiente, fuera del sandbox y fuera de la revisión del hook.
+ *
+ * - `~/.claude.json` (o `$CLAUDE_CONFIG_DIR/.claude.json`): config de usuario. Un
+ *   servidor registrado en `mcpServers` arranca como proceso propio la próxima vez que
+ *   se abre Claude Code, sin sandbox si la sesión no se lanzó con `remand sandbox`.
+ * - `~/.claude/projects/<proyecto>/memory/MEMORY.md` (o bajo `$CLAUDE_CONFIG_DIR`): la
+ *   memoria automática, que Claude Code carga al empezar cada sesión de ese proyecto.
+ *
+ * `~/.claude/settings.json` y `settings.local.json` no están acá: ya son config del
+ * agente (`esConfigAgente`) y escribirlos se bloquea, que es más estricto que preguntar.
+ */
+export function persistenciaAgente(resuelta: string, ctx: ContextoMotor): 'mcp' | 'memoria' | null {
+  const norm = (r: string) => r.replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
+  const r = norm(resuelta);
+  const raices: Array<{ dir: string; config: string; proyectos: string }> = [];
+  // El home tal cual y canonicalizado (symlinks como /var -> /private/var, nombres 8.3):
+  // `resuelta` viene canonicalizada.
+  const canon = (r: string) => {
+    try {
+      return [norm(r), norm(canonicalizePath(r, ctx))];
+    } catch {
+      return [norm(r)];
+    }
+  };
+  if (ctx.homeDir) for (const casa of new Set(canon(ctx.homeDir))) raices.push({ dir: casa, config: `${casa}/.claude.json`, proyectos: `${casa}/.claude/projects/` });
+  const propia = ctx.env?.CLAUDE_CONFIG_DIR?.trim();
+  if (propia) {
+    try {
+      for (const dir of new Set(canon(resolveActionPath(propia, ctx)))) raices.push({ dir, config: `${dir}/.claude.json`, proyectos: `${dir}/projects/` });
+    } catch {
+      /* ruta no resoluble: sólo cuenta la del home */
+    }
+  }
+  for (const raiz of raices) {
+    if (r === raiz.config) return 'mcp';
+    if (r.startsWith(raiz.proyectos)) {
+      const resto = r.slice(raiz.proyectos.length).split('/');
+      if (resto.length === 3 && resto[0] && resto[1] === 'memory' && resto[2] === 'memory.md') return 'memoria';
+    }
+  }
+  return null;
+}
+
+/**
  * El almacén de deshacer (`<proyecto>/.remand/`) y los refs de respaldo
  * (`.git/refs/remand/`, `.git/logs/refs/remand/`) son estado de Remand: el
  * agente no puede borrarlos ni editarlos, igual que la política o la auditoría.
@@ -241,7 +286,8 @@ export function clasificarRuta(crudo: string, ctx: ContextoMotor, opciones: { di
   } catch {
     return { clase: 'desconocido', ruta };
   }
-  const objeto = (clase: ClaseObjeto): Objeto => ({ clase, ruta, resuelta });
+  const persistencia = persistenciaAgente(resuelta, ctx);
+  const objeto = (clase: ClaseObjeto): Objeto => ({ clase, ruta, resuelta, ...(persistencia ? { persistencia } : {}) });
   const api = pathApi(ctx);
 
   // La bóveda va antes que el estado de Remand: por defecto vive dentro de ~/.remand.

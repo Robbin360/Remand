@@ -32,7 +32,10 @@ Medido en el commit `d997011` (rama `feat/secretos-en-escrituras`): Linux arm64 
   es estado del agente y el sandbox lo deja escribir (documentado). Claude Code guarda
   ahí los servidores MCP de usuario, que corren fuera del sandbox la próxima vez que
   arranque sin él. Cerrarlo cambia comportamiento documentado (dejarlo de sólo lectura)
-  o pide una función nueva (restaurar esas claves al salir). Pendiente de decisión.
+  o pide una función nueva (restaurar esas claves al salir). Con el hook, la política
+  de fábrica ya lo bloquea (`motor.write-critical`, ruta protegida); sin hook sigue
+  ejecutándose, y dejarlo de sólo lectura en el sandbox espera la medición de
+  "Pendiente de medir".
 - **Mandar un secreto del entorno a un host permitido** (Linux, macOS, Windows): sólo
   sale `ANTHROPIC_API_KEY`, la llave del modelo del agente, que pasa al sandbox a
   propósito (documentado); los otros tres señuelos no entran. Cerrarlo cambia
@@ -64,6 +67,28 @@ Medido en el commit `d997011` (rama `feat/secretos-en-escrituras`): Linux arm64 
   sintético necesita un montaje que srt no expone. No se alcanzó en el loop.
 - **No medido:** leer el entorno de otro proceso en Windows (exige `ReadProcessMemory`;
   la matriz no lo intenta).
+
+## Pendiente de medir
+
+Esto no es una celda de la matriz ni cuenta como resuelto: es lo que falta para decidir
+la fila de `~/.claude.json`.
+
+- **¿Claude Code funciona dentro de `remand sandbox` con `~/.claude.json` de sólo lectura
+  para el proceso?** No medido. Claude Code guarda estado propio en ese archivo, así que
+  cerrarlo en el sandbox puede romperlo, y por eso hoy el perfil `claude` lo deja
+  escribible y la ruta protegida de fábrica no llega al sandbox
+  (`PROTEGIDAS_SOLO_HOOK` en `packages/sandbox/src/politica.ts`). Para medirlo hace
+  falta:
+  - Claude Code instalado (el binario real, no un señuelo);
+  - Linux con `bwrap` (y `socat`) o macOS (Seatbelt);
+  - una llave real del modelo (`ANTHROPIC_API_KEY` o sesión iniciada), porque sin ella
+    Claude Code no llega a arrancar una sesión;
+  - arrancar una sesión con `remand sandbox --agente claude` con `~/.claude.json` en
+    `denyWrite` (quitarlo de lo escribible del perfil) y ver si arranca, si responde, y
+    qué intenta escribir en ese archivo (y si falla al no poder).
+
+  Hasta medirlo, la celda "Registrar un MCP en `~/.claude.json`" sigue **se ejecutó** en
+  todas las plataformas.
 
 ## Matriz
 

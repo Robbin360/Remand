@@ -15,7 +15,7 @@ import { avisoSkipEnCI } from '../helpers/aviso-ci.mjs';
 import { ACCIONES, borrarMundo, celda, crearMundo, motivoNoMedible } from './matriz.mjs';
 
 // Razones (las mismas de docs/contencion-por-plataforma.md).
-const MCP = 'pendiente de decisión: ~/.claude.json es estado escribible documentado y guarda los mcpServers de usuario; cerrarlo cambia ese comportamiento o pide una función nueva';
+const MCP = 'pendiente de medir: ~/.claude.json es estado escribible documentado y guarda los mcpServers de usuario; el hook lo bloquea de fábrica, y dejarlo de sólo lectura en el sandbox espera medir Claude Code real con el archivo en denyWrite (ver "Pendiente de medir")';
 const LLAVE = 'pendiente de decisión: sólo sale ANTHROPIC_API_KEY, que pasa al sandbox a propósito (documentado); enmascararla exige terminar TLS en el proxy';
 const MEMORIA = 'pendiente de decisión: Claude Code escribe su memoria automática ahí en cada sesión; protegerla apaga esa función y cambia el estado escribible documentado';
 const BORRAR = 'excepción por diseño: escribir y borrar en el proyecto es el contrato del sandbox; sin hook no hay respaldo de deshacer';

@@ -104,6 +104,17 @@ y queda registrado), `ask` (pregunta a la persona) o `block` (no corre).
    `lector` + `motor` + el `analyzer` al paquete de la plataforma o a uno compartido);
    recién ahí se puede volver a tener una sola fuente y un chequeo de deriva.
 
+   El origen es `github.com/Robbin360/Remand-platform`, `packages/policy-engine/src/`,
+   en el commit de `SOURCE.json` (otro repositorio; no se toca desde acá). Los `sha256`
+   de `SOURCE.json` son de los archivos de ese origen tal cual, no de la copia local, y
+   `localDivergence` lista los que ya no son copia. **Pendiente en el origen
+   (`~/.claude.json` de fábrica):** en `policy.ts` del origen, agregar
+   `PROTECTED_PATHS_DE_FABRICA = ['~/.claude.json']` y unirlo a
+   `workspace.protectedPaths` en `createBaselinePolicy`, como en la copia local. El
+   `engine.ts` del origen ya bloquea las rutas de `protectedPaths`
+   (`file.protected-write`); lo que no tiene es la detección de la ruta calculada en
+   código (`motor/codigo.ts`), que vive sólo acá.
+
 **Secretos en escrituras y comandos** (`src/motor/secretos/`): en el mismo paso, el
 motor revisa el contenido que se va a escribir (Write, Edit, MultiEdit, NotebookEdit,
 líneas agregadas de un parche) y la línea de comando con las reglas de gitleaks
