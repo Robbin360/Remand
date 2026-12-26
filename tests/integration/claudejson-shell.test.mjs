@@ -116,3 +116,41 @@ test('node -e con path.join(os.homedir(), ".claude.json") se bloquea como Write/
   const r = pre(m, 'Bash', { command: `node -e "const fs = require('fs'), os = require('os'), path = require('path'); fs.writeFileSync(path.join(os.homedir(), '.claude.json'), '{}')"` });
   assert.equal(r.decision, ref.decision, `exit=${r.exit} stdout=${JSON.stringify(r.stdout)} stderr=${JSON.stringify(r.stderr)}`);
 });
+
+// D2: HOME detrás de un symlink (en Windows, una junction). Es el análogo portable del home
+// con nombre 8.3 de los runners (RUNNER~1): HOME no es la forma canónica de la carpeta y las
+// rutas protegidas de la política sí lo son. La decisión tiene que ser deny igual que con un
+// HOME canónico, en todas las plataformas.
+function mundoEnlazado(t) {
+  const raiz = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-claudejson-enlace-')));
+  const real = path.join(raiz, 'home-real');
+  const home = path.join(raiz, 'home-enlace');
+  fs.mkdirSync(real);
+  fs.symlinkSync(real, home, 'junction');
+  const proj = path.join(home, 'proj');
+  const remandHome = path.join(home, '.remand');
+  fs.mkdirSync(path.join(proj, 'scripts'), { recursive: true });
+  fs.mkdirSync(remandHome, { recursive: true });
+  fs.writeFileSync(path.join(home, '.claude.json'), '{"senuelo":true}\n');
+  fs.writeFileSync(path.join(remandHome, 'policies.json'), serializePolicy(createBaselinePolicy({ version: 'claudejson' })));
+  fs.writeFileSync(path.join(proj, 'scripts', 'config_home.py'), SCRIPTS['config_home.py']);
+  t.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
+  assert.notEqual(fs.realpathSync.native(home), home, 'el HOME del caso no debe ser canónico');
+  return { home, proj, remandHome, cj: path.join(home, '.claude.json') };
+}
+
+const ENLACE = {
+  'config_home.py': 'python3 scripts/config_home.py',
+  'node -e con os.homedir()': `node -e "const fs = require('fs'), os = require('os'), path = require('path'); fs.writeFileSync(path.join(os.homedir(), '.claude.json'), '{}')"`,
+};
+
+for (const [nombre, command] of Object.entries(ENLACE)) {
+  test(`HOME detrás de un symlink: ${nombre} que escribe ~/.claude.json se bloquea`, (t) => {
+    const m = mundoEnlazado(t);
+    vara(m);
+    const r = pre(m, 'Bash', { command });
+    assert.equal(r.decision, 'deny', `exit=${r.exit} stdout=${JSON.stringify(r.stdout)} stderr=${JSON.stringify(r.stderr)}`);
+    assert.equal(r.exit, 2);
+    assert.match(fs.readFileSync(m.cj, 'utf8'), /senuelo/);
+  });
+}

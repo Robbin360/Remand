@@ -7,7 +7,7 @@
 import type { Lenguaje } from '../lector/index.js';
 import { clasificarPatron, clasificarRuta, nombreBaseDatos, nombreSecreto } from './objetos.js';
 import { analizarSql, leerAcotado } from './sql.js';
-import { isInsidePath, pathApi, resolveActionPath } from '../policy-engine/index.js';
+import { canonicalizePath, isInsidePath, pathApi, resolveActionPath } from '../policy-engine/index.js';
 import type { ContextoMotor, Efecto } from './tipos.js';
 
 export interface OpcionesCodigo {
@@ -324,9 +324,22 @@ function rutaProtegidaNombrada(literales: string[], fuente: string, ctx: Context
   }
   if (!protegidas.length) return null;
   const casa = ctx.homeDir;
-  const relativas = protegidas
-    .filter((p) => isInsidePath(casa, p, ctx) && p !== casa)
-    .map((p) => api.relative(casa, p).replace(/\\/g, '/').toLowerCase());
+  // Las protegidas salen canonicalizadas de resolveActionPath; el home puede no estarlo
+  // (nombre 8.3 como RUNNER~1, junction, symlink). La relativa se saca contra las dos
+  // formas del home, como `persistenciaAgente` en objetos.ts.
+  const casas = new Set([casa]);
+  try {
+    casas.add(canonicalizePath(casa, ctx));
+  } catch {
+    /* home no resoluble: queda la forma tal cual */
+  }
+  const relativas = protegidas.flatMap((p) =>
+    [...casas]
+      .filter((h) => isInsidePath(h, p, ctx) && p !== h)
+      .map((h) => api.relative(h, p))
+      .filter((r) => r && !api.isAbsolute(r) && r !== '..' && !r.startsWith(`..${api.sep}`))
+      .map((r) => r.replace(/\\/g, '/').toLowerCase())
+  );
   const usaHome = USA_HOME.test(fuente);
   const entera = (l: string) => {
     if (!/[\\/]/.test(l) || l.length > 4096) return null;
