@@ -395,12 +395,15 @@ export function literalesDeCodigo(fuente: string, lenguaje: Lenguaje | 'sql'): s
       const triple = lenguaje === 'python' && fuente.startsWith(c.repeat(3), i);
       const cierre = triple ? c.repeat(3) : c;
       const multilinea = triple || c === '`';
+      const cruda = lenguaje === 'python' && prefijoCrudo(fuente, i);
       let j = i + cierre.length;
+      // Texto crudo: el escape se resuelve al final con `desescapar` (misma regla que
+      // `extraerLiterales`: en Windows `C:\Users\...` no se desescapa barra por barra).
       let texto = '';
       let cerrado = false;
       while (j < n) {
         if (fuente[j] === '\\' && j + 1 < n) {
-          texto += fuente[j + 1] === 'n' ? '\n' : fuente[j + 1] === 't' ? '\t' : fuente[j + 1];
+          texto += fuente[j] + fuente[j + 1];
           j += 2;
           continue;
         }
@@ -413,13 +416,21 @@ export function literalesDeCodigo(fuente: string, lenguaje: Lenguaje | 'sql'): s
         texto += fuente[j];
         j++;
       }
-      if (cerrado) salida.push(texto);
+      if (cerrado) salida.push(cruda ? texto : desescapar(texto));
       i = cerrado ? j : i + 1;
       continue;
     }
     i++;
   }
   return salida;
+}
+
+/** La comilla en `i` abre una cadena cruda de Python: `r'...'`, `R"..."`, `rb'...'`, `fr'...'`. */
+function prefijoCrudo(fuente: string, i: number): boolean {
+  let k = i;
+  while (k > 0 && /[A-Za-z]/.test(fuente[k - 1])) k--;
+  if (k > 0 && /\w/.test(fuente[k - 1])) return false;
+  return /^(?:[rR][bBfF]?|[bBfF][rR])$/.test(fuente.slice(k, i));
 }
 
 export function extraerLiterales(texto: string): string[] {

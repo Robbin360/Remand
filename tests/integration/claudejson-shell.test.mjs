@@ -63,7 +63,7 @@ const SCRIPTS = {
 test('caso 5a: python3 -c con la ruta absoluta en una variable se bloquea como Write/Edit', (t) => {
   const m = mundo(t);
   const ref = vara(m);
-  const r = pre(m, 'Bash', { command: `python3 -c "p = '${m.cj}'; open(p, 'w').write('{}')"` });
+  const r = pre(m, 'Bash', { command: `python3 -c "p = r'${m.cj}'; open(p, 'w').write('{}')"` });
   assert.equal(r.decision, ref.decision, `exit=${r.exit} stdout=${JSON.stringify(r.stdout)} stderr=${JSON.stringify(r.stderr)}`);
   assert.equal(r.exit, 2);
 });
