@@ -39,7 +39,10 @@ Medido en el commit `d997011` (rama `feat/secretos-en-escrituras`): Linux arm64 
   ahí los servidores MCP de usuario, que corren fuera del sandbox la próxima vez que
   arranque sin él. Cerrarlo cambia comportamiento documentado (dejarlo de sólo lectura)
   o pide una función nueva (restaurar esas claves al salir). Con el hook, la política
-  de fábrica ya lo bloquea (`motor.write-critical`, ruta protegida); sin hook sigue
+  de fábrica ya lo bloquea (`motor.write-critical`, ruta protegida): medido en Linux,
+  macOS y Windows en CI, commit `8b5765b`, con `Write`/`Edit` y con la ruta calculada
+  desde la shell; con la ruta literal desde la shell, sólo en Linux arm64 local
+  (ver "Políticas ya instaladas"). Sin hook sigue
   ejecutándose, y dejarlo de sólo lectura en el sandbox espera la medición de
   "Pendiente de medir". Eso vale para la política que se crea desde este cambio: una
   política ya instalada antes no trae `~/.claude.json` en `protectedPaths` y no lo
@@ -138,8 +141,10 @@ sólo en la política que se crea desde este cambio. Una política instalada ant
 trae esa ruta, y `remand init` no la reescribe: si la política existe y es válida, la
 deja como está (`initPolicy` en `packages/hook-claude/src/policy-store.ts`).
 
-Con esa política, el motor no da `deny` en `~/.claude.json`. Medido en `cdb2432` con
-el hook real, una política de fábrica con `protectedPaths: []` y un `HOME` temporal:
+Con esa política, el motor no da `deny` en `~/.claude.json`. Medido en Linux arm64
+local, en `cdb2432` y otra vez en `8b5765b` con el mismo resultado, con el hook real,
+una política de fábrica con `protectedPaths: []` y un `HOME` temporal. En macOS y
+Windows esta tabla no está medida:
 
 | Acción | Decisión | Regla |
 |---|---|---|
@@ -147,8 +152,15 @@ el hook real, una política de fábrica con `protectedPaths: []` y un `HOME` tem
 | Bash con la ruta literal (`> ~/.claude.json`, `python3 -c "open('…/.claude.json','w')"`) | **ask** | `motor.agent-persistence` |
 | Bash con la ruta calculada (variable, `expanduser`, script con `HOME +`) | **allow** | ninguna |
 
-Con la política nueva, los ocho casos dan `deny` con `motor.write-critical`. La
-detección de la ruta calculada depende de que la ruta esté en `protectedPaths`
+Con la política nueva, los ocho casos (`Write`, `Edit`, dos con la ruta literal desde
+la shell y cuatro con la ruta calculada: variable, `expanduser`, script con `HOME +`,
+script con `expanduser`) dan `deny` con `motor.write-critical` en Linux arm64 local,
+commit `8b5765b`. En CI, commit `8b5765b`, Linux x64, macOS arm64 y Windows x64 dan
+`deny` en seis de los ocho: `Write`, `Edit` y los cuatro de ruta calculada
+(`tests/integration/claudejson-shell.test.mjs`; la regla `motor.write-critical` se
+comprueba sólo en `Write`, en `tests/integration/persistencia-hook.test.mjs`). Los dos
+de ruta literal desde la shell no tienen aserción en CI: en macOS y Windows no están
+medidos. La detección de la ruta calculada depende de que la ruta esté en `protectedPaths`
 (`packages/motor/src/motor/codigo.ts`), y por eso sin ella pasa.
 
 **Requisito pendiente (no implementado):** `remand init` debe avisar cuando encuentre

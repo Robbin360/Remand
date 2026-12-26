@@ -131,6 +131,12 @@ el cambio buscado. Ajusta con una regla de política o permite el comando concre
     exfiltración; `remand git-guard servidor` escribe hooks.
   - Auditoría: las escrituras del WAL y de `local-head.json` se completan aunque
     `writeSync` escriba menos bytes de los pedidos, o fallan cerrado (`audit.short-write`).
+- **Analizador de código: barra invertida al final de línea dentro de una cadena.** Desde
+  que `literalesDeCodigo` conserva las barras de las rutas de Windows (`8f7bb70`), una `\`
+  seguida de salto de línea dentro de una cadena deja en el literal la barra y el salto;
+  antes dejaba sólo el salto. Medido en Linux con el build de `8c09d54` y de `8b5765b`:
+  `'abc\` + salto + `def'` da `"abc\ndef"` antes y `"abc\\\ndef"` ahora (Python con
+  comilla simple y triple, Node con comilla doble y backtick). No lo cubre ningún test.
 
 ### Secretos en escrituras y en comandos
 
