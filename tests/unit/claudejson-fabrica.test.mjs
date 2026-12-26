@@ -15,7 +15,7 @@ test('política de fábrica: protectedPaths trae ~/.claude.json y conserva las d
 });
 
 function generar(agente, rutasProtegidas) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-cj-sbx-')));
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'remand-cj-sbx-')));
   const home = path.join(base, 'home');
   const proyecto = path.join(home, 'proj');
   const tmp = path.join(base, 'tmp');
