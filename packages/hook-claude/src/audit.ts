@@ -58,6 +58,12 @@ export interface AuditInput {
   failureContext?: Record<string, unknown>;
   /** Respaldo de deshacer tomado antes de la acción (`remand-hook deshacer <id>`). */
   snapshotId?: string;
+  /** Canal por el que llegó la acción: `sandbox-broker` = la pidió un proceso dentro de `remand sandbox`. */
+  via?: string;
+  /** Sesión de `remand sandbox` (con `via`). */
+  sandboxSession?: string;
+  /** Red fuera del sandbox: lecturas permitidas (`red:lectura`) y hosts aprendidos (`origen: "aprobado"`). */
+  red?: Array<{ regla: string; host?: string; origen?: string }>;
 }
 
 export interface AuditRecord extends AuditInput {
@@ -89,6 +95,21 @@ export interface LocalAuditHead {
 }
 
 /** O(1) append: validate only the current tail/HWM, never the whole WAL. */
+/**
+ * Escribe el texto entero. `fs.writeSync` puede escribir menos bytes de los pedidos
+ * (disco casi lleno, cuotas, FS de red) sin lanzar: una línea a medias rompería la
+ * cadena de hashes. Se reintenta el resto; si no avanza, se lanza (fail-closed).
+ */
+export function escribirTodo(fd: number, texto: string): void {
+  const datos = Buffer.from(texto, 'utf8');
+  let hecho = 0;
+  while (hecho < datos.length) {
+    const n = fs.writeSync(fd, datos, hecho, datos.length - hecho);
+    if (!Number.isInteger(n) || n <= 0) throw new Error(`audit.short-write: wrote ${hecho} of ${datos.length} bytes`);
+    hecho += n;
+  }
+}
+
 export function appendAudit(input: AuditInput, environment: HookEnvironment): AuditRecord {
   const auditExisted = fs.existsSync(environment.auditPath);
   ensureAuditDirectory(environment, !auditExisted);
@@ -134,6 +155,7 @@ export function appendAudit(input: AuditInput, environment: HookEnvironment): Au
       host: os.hostname(),
       pid: process.pid,
       ...input,
+      ...(process.env.REMAND_AUDIT_VIA ? { via: process.env.REMAND_AUDIT_VIA, sandboxSession: process.env.REMAND_AUDIT_SESION } : {}),
       prevHash,
     };
     const hash = `sha256:${sha256Hex(`${prevHash}\n${canonicalJson(body)}`)}`;
@@ -147,7 +169,7 @@ export function appendAudit(input: AuditInput, environment: HookEnvironment): Au
     }
     const fd = fs.openSync(environment.auditPath, 'a', 0o600);
     try {
-      fs.writeSync(fd, line, null, 'utf8');
+      escribirTodo(fd, line);
       fs.fsyncSync(fd);
     } finally {
       fs.closeSync(fd);
@@ -402,7 +424,7 @@ function writeLocalHead(environment: HookEnvironment, head: LocalAuditHead): voi
   const temporary = `${filePath}.${process.pid}.tmp`;
   const fd = fs.openSync(temporary, 'w', 0o600);
   try {
-    fs.writeSync(fd, `${JSON.stringify(head, null, 2)}\n`, null, 'utf8');
+    escribirTodo(fd, `${JSON.stringify(head, null, 2)}\n`);
     fs.fsyncSync(fd);
   } finally {
     fs.closeSync(fd);
@@ -642,7 +664,7 @@ function writeHookFailureFallback(
     fs.mkdirSync(path.dirname(environment.hookFallbackLogPath), { recursive: true, mode: 0o700 });
     const fd = fs.openSync(environment.hookFallbackLogPath, 'a', 0o600);
     try {
-      fs.writeSync(fd, line, null, 'utf8');
+      escribirTodo(fd, line);
       fs.fsyncSync(fd);
     } finally {
       fs.closeSync(fd);

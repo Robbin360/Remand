@@ -1,6 +1,9 @@
 {
   "package": "@remand/policy-engine",
+  "sourceRepo": "github.com/Robbin360/Remand-platform",
+  "sourcePath": "packages/policy-engine/src",
   "sourceCommit": "484244559a0d5a6b6824539ae863d76c227e1547",
+  "hashMethod": "sha256 de los bytes del archivo de origen, tal cual está en sourceRepo/sourcePath en sourceCommit (verificado 2026-12-25 contra la API de GitHub; main del origen da los mismos 8 hashes). Describe el ORIGEN, no la copia local: la copia agrega una cabecera de 4 líneas (sin ella, canonical.ts, index.ts y signatures.ts coinciden byte a byte), y los archivos de localDivergence ya no son copia del origen.",
   "files": [
     {
       "path": "canonical.ts",
@@ -34,5 +37,12 @@
       "path": "types.ts",
       "sha256": "dc114298df78683989e048bc9e5c3c90ac233c4e6e6861b559679a275321184b"
     }
-  ]
+  ],
+  "localDivergence": {
+    "engine.ts": "motor de efectos (analyzer), defaults que nunca son allow, allowlist estricta; ver cabecera del archivo",
+    "paths.ts": "sigue a mano enlaces simbólicos colgantes al canonicalizar",
+    "shell.ts": "reins -> remand; edición en el sitio (sed/perl/ruby -i) por segmento",
+    "types.ts": "esquemas reins.* -> remand.*; campo red en la acción",
+    "policy.ts": "esquemas reins.policy.* -> remand.policy.*; y PROTECTED_PATHS_DE_FABRICA = ['~/.claude.json'] unido a workspace.protectedPaths en createBaselinePolicy (bloque 2). Pendiente en el origen: el mismo cambio en Remand-platform packages/policy-engine/src/policy.ts (ver docs/ARQUITECTURA.md)."
+  }
 }

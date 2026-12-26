@@ -8,15 +8,33 @@
  * y no acepta comandos arbitrarios. Un agente sólo puede pedir lo que ya podía
  * pedirle al hook; no puede editar ni eliminar el historial.
  */
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
 import http from 'node:http';
 
 export interface BrokerRemand {
   url: string;
   token: string;
+  /** Identificador de la sesión de sandbox (va en cada entrada de auditoría que llega por el broker). */
+  sesion: string;
+  /** Hosts permitidos de la sesión: el hook del equipo los usa para juzgar la red igual que el proxy. */
+  hostsSesion?: string[];
   cerrar: () => Promise<void>;
 }
+
+/**
+ * Cuota del broker. El token del broker NO es un secreto frente al agente: el hook
+ * corre como hijo del agente, dentro del mismo sandbox y con el mismo usuario, así que
+ * todo lo que el hook puede leer (entorno, archivo, fd heredado) también lo puede leer
+ * el agente. El token sólo deja afuera a otros procesos del equipo. Contra el agente,
+ * el broker se defiende del lado del host:
+ * - cada entrada que escribe lleva `via: "sandbox-broker"` y la sesión, dentro de la
+ *   cadena de hashes del host: una entrada forjada no se hace pasar por una del equipo
+ *   y no se puede editar ni reordenar;
+ * - cuota de pedidos: una inundación recibe 429 (el hook de adentro bloquea esa acción)
+ *   en vez de llenar el búfer de auditoría.
+ */
+export const CUOTA_BROKER = { rafaga: 120, porSegundo: 30, simultaneos: 8 };
 
 /**
  * Rango de loopback que el filtro WFP de srt-win permite al usuario del sandbox
@@ -34,11 +52,27 @@ export interface OpcionesBroker {
   sinRespaldos?: boolean;
   /** Resuelve una referencia de la bóveda sólo si el comando exacto está permitido. */
   resolverValor?: (pedido: { nombre: string; args: string[]; cwd: string }) => Promise<string | undefined>;
+  /** Cuota (pruebas). */
+  cuota?: typeof CUOTA_BROKER;
 }
 
 export async function iniciarBrokerRemand(op: OpcionesBroker): Promise<BrokerRemand> {
   const token = randomBytes(24).toString('base64url');
+  const sesion = randomUUID();
   const hijos = new Set<ChildProcess>();
+  const cuota = op.cuota ?? CUOTA_BROKER;
+  let fichas = cuota.rafaga;
+  let ultimaRecarga = Date.now();
+  let enCurso = 0;
+  const tomarFicha = (): boolean => {
+    const ahora = Date.now();
+    fichas = Math.min(cuota.rafaga, fichas + ((ahora - ultimaRecarga) / 1000) * cuota.porSegundo);
+    ultimaRecarga = ahora;
+    if (fichas < 1 || enCurso >= cuota.simultaneos) return false;
+    fichas -= 1;
+    return true;
+  };
+  const broker: BrokerRemand = { url: '', token, sesion, cerrar: async () => {} };
   const server = http.createServer((req, res) => {
     const trozos: Buffer[] = [];
     let bytes = 0;
@@ -68,6 +102,13 @@ export async function iniciarBrokerRemand(op: OpcionesBroker): Promise<BrokerRem
             res.end('{}');
             return;
           }
+          if (!tomarFicha()) {
+            res.writeHead(429, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({ code: 2, stdout: '', stderr: 'remand broker: demasiados pedidos desde el sandbox; acción bloqueada\n' }));
+            return;
+          }
+          enCurso++;
+          res.on('close', () => { enCurso--; });
           const body = JSON.parse(Buffer.concat(trozos).toString('utf8')) as { args?: unknown; payload?: unknown; nombre?: unknown; cwd?: unknown };
           if (!Array.isArray(body.args) || !body.args.every((a) => typeof a === 'string')) {
             res.writeHead(400, { 'content-type': 'application/json' });
@@ -93,6 +134,9 @@ export async function iniciarBrokerRemand(op: OpcionesBroker): Promise<BrokerRem
           const entorno = { ...op.entorno };
           delete entorno.REMAND_BROKER_URL;
           delete entorno.REMAND_BROKER_TOKEN;
+          entorno.REMAND_AUDIT_VIA = 'sandbox-broker';
+          entorno.REMAND_AUDIT_SESION = sesion;
+          if (broker.hostsSesion) entorno.REMAND_SANDBOX_HOSTS = JSON.stringify(broker.hostsSesion);
           if (op.sinRespaldos) entorno.REMAND_DESHACER_SOLO_LECTURA = '1';
           else delete entorno.REMAND_DESHACER_SOLO_LECTURA;
           // REMAND_SANDBOX=1 se conserva: el modo B de deshacer depende de ella,
@@ -153,12 +197,10 @@ export async function iniciarBrokerRemand(op: OpcionesBroker): Promise<BrokerRem
   if (puerto === 0) await listen(0);
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('no se pudo abrir el broker local de Remand');
-  return {
-    url: `http://127.0.0.1:${address.port}`,
-    token,
-    cerrar: async () => {
-      for (const hijo of hijos) hijo.kill('SIGKILL');
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    },
+  broker.url = `http://127.0.0.1:${address.port}`;
+  broker.cerrar = async () => {
+    for (const hijo of hijos) hijo.kill('SIGKILL');
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   };
+  return broker;
 }

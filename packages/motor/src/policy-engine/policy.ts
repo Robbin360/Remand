@@ -33,6 +33,19 @@ export interface BaselineOptions {
   rules?: PolicyRule[];
 }
 
+/**
+ * Rutas protegidas de fábrica (`workspace.protectedPaths`). Escribirlas se bloquea
+ * (`file.protected-write` en el motor de políticas, `motor.write-critical` en el motor):
+ *
+ * - `~/.claude.json`: config de usuario de Claude Code. Un servidor en `mcpServers` arranca
+ *   como proceso propio la próxima vez que se abre el agente, fuera del sandbox y fuera de
+ *   la revisión del hook. Es config del agente con el mismo peso que `.mcp.json` o
+ *   `~/.claude/settings.json`, que ya se bloquean: preguntar sería aflojar. Estar en la
+ *   política (y no sólo en una regla del motor) hace que el análisis de código reconozca
+ *   también la ruta calculada (`HOME + '/.claude.json'`, `expanduser`).
+ */
+export const PROTECTED_PATHS_DE_FABRICA: readonly string[] = ['~/.claude.json'];
+
 export function createBaselinePolicy(options: BaselineOptions = {}): PolicySnapshotV1 {
   const document: Omit<PolicySnapshotV1, 'hash'> = {
     schema: POLICY_SCHEMA,
@@ -43,7 +56,7 @@ export function createBaselinePolicy(options: BaselineOptions = {}): PolicySnaps
     defaultEffect: 'allow',
     workspace: {
       writeOutside: 'deny',
-      protectedPaths: [...(options.protectedPaths ?? [])],
+      protectedPaths: [...new Set([...PROTECTED_PATHS_DE_FABRICA, ...(options.protectedPaths ?? [])])],
     },
     rules: [
       {

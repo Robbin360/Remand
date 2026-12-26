@@ -42,33 +42,27 @@
     "packages/hook-codex",
     "packages/cli",
     "packages/opencode",
-    "packages/sandbox",
-    "packages/mcp"
+    "packages/sandbox"
   ],
   "scripts": {
     "build": "tsc -b",
     "clean": "tsc -b --clean",
     "prepare": "tsc -b",
-    "test": "npm run build && node --test tests/unit/*.test.mjs tests/integration/*.test.mjs bench/bench.test.mjs",
+    "test": "npm run build && node --test tests/unit/*.test.mjs tests/integration/*.test.mjs tests/adversarial/*.test.mjs tests/contencion/*.test.mjs bench/bench.test.mjs",
     "test:hook": "npm run build && node tests/hook-harness/run.mjs",
     "test:e2e": "npm run build && node --test tests/e2e",
     "test:security": "npm run build && node --test tests/integration/security.test.mjs",
     "bench": "npm run build && node --test bench/bench.test.mjs",
     "bench:report": "npm run build && node bench/run.mjs",
-    "empaquetar": "node scripts/empaquetar-cli.mjs"
+    "bench:red": "npm run build && node bench/red.mjs",
+    "empaquetar": "node scripts/empaquetar-cli.mjs",
+    "test:adversarial": "npm run build && node --test tests/adversarial/*.test.mjs",
+    "redteam": "npm run build && node tests/adversarial/explorar.mjs"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
     "esbuild": "^0.28.2",
     "tsx": "^4.16.0",
     "typescript": "^5.5.0"
-  },
-  "overrides": {
-    "zod": "4.6.7",
-    "cross-spawn": "7.1.1",
-    "body-parser": "^2.4.0",
-    "@hono/node-server": "^2.1.6",
-    "hono": "^4.13.16",
-    "fast-uri": "^3.1.9"
   }
 }

@@ -30,8 +30,23 @@ export interface ConfigSandbox {
     permitir: string[];
     /** Hosts denegados siempre (ganan sobre `permitir` y sobre los del agente). */
     denegar: string[];
-    /** Sumar los hosts por defecto del agente (API del modelo) y de los registros de paquetes. */
+    /** Sumar los hosts por defecto del agente (API del modelo) y la lista base (registros de paquetes y GitHub). */
     porDefecto: boolean;
+    /**
+     * Hosts por proyecto: `{ "/ruta/absoluta" | "~/ruta": ["host", ...] }`. Valen para esa
+     * carpeta y lo que tenga dentro. Viven en la política (fuera del proyecto, cubierta
+     * por su hash o firma), nunca en un archivo del proyecto.
+     */
+    proyectos: Record<string, string[]>;
+    /**
+     * Fuera de `remand sandbox` (sólo el hook): qué hace un comando de shell que va a un
+     * host fuera de la lista. `preguntar` (fábrica): ask (deny donde no se puede
+     * preguntar). `registrar`: allow con constancia, como antes de la lista.
+     * `automatico`: decide por dirección (lee / manda / no-se) además del host: las
+     * lecturas pasan y quedan en la auditoría (`red:lectura`); un envío a un host fuera
+     * de la lista y lo indeterminado preguntan.
+     */
+    fueraDelSandbox: 'preguntar' | 'registrar' | 'automatico';
   };
   archivos: {
     /** Rutas extra donde el agente puede escribir (absolutas, `~/...` o relativas al proyecto). */
@@ -66,7 +81,7 @@ export interface ConfigSandbox {
 }
 
 export const CONFIG_POR_DEFECTO: ConfigSandbox = {
-  red: { permitir: [], denegar: [], porDefecto: true },
+  red: { permitir: [], denegar: [], porDefecto: true, proyectos: {}, fueraDelSandbox: 'preguntar' },
   archivos: { escribir: [], noEscribir: [], noLeer: [], leer: [] },
   hogar: 'oculto',
   git: 'escritura',
@@ -82,7 +97,7 @@ export interface LecturaConfig {
 }
 
 const CLAVES = new Set(['red', 'archivos', 'hogar', 'git', 'env', 'remand', 'entorno', 'entornoPermitir']);
-const CLAVES_RED = new Set(['permitir', 'denegar', 'porDefecto']);
+const CLAVES_RED = new Set(['permitir', 'denegar', 'porDefecto', 'proyectos', 'fueraDelSandbox']);
 const CLAVES_ARCHIVOS = new Set(['escribir', 'noEscribir', 'noLeer', 'leer']);
 
 /**
@@ -128,6 +143,21 @@ export function leerConfigSandbox(crudo: unknown): LecturaConfig {
         if (typeof red.porDefecto !== 'boolean') errores.push('sandbox.red.porDefecto debe ser true o false');
         else config.red.porDefecto = red.porDefecto;
       }
+      if (red.proyectos !== undefined) {
+        if (!red.proyectos || typeof red.proyectos !== 'object' || Array.isArray(red.proyectos)) errores.push('sandbox.red.proyectos debe ser un objeto { "ruta": ["host", ...] }');
+        else {
+          for (const [ruta, hosts] of Object.entries(red.proyectos as Record<string, unknown>)) {
+            if (!(ruta.startsWith('/') || ruta.startsWith('~/') || /^[A-Za-z]:[\\/]/.test(ruta))) errores.push(`sandbox.red.proyectos: '${ruta}' debe ser una ruta absoluta o empezar con ~/`);
+            const lista = listaTextos(hosts, `sandbox.red.proyectos['${ruta}']`);
+            config.red.proyectos[ruta] = lista;
+            for (const host of lista) {
+              const error = validarHost(host);
+              if (error) errores.push(`sandbox.red.proyectos: ${error}`);
+            }
+          }
+        }
+      }
+      config.red.fueraDelSandbox = opcion(red.fueraDelSandbox, 'sandbox.red.fueraDelSandbox', ['preguntar', 'registrar', 'automatico'] as const, config.red.fueraDelSandbox);
       for (const host of [...config.red.permitir, ...config.red.denegar]) {
         const error = validarHost(host);
         if (error) errores.push(`sandbox.red: ${error}`);

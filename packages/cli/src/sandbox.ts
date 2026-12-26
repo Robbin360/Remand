@@ -350,6 +350,7 @@ export async function correrSandbox(args: string[]): Promise<number> {
   const preparadas: CarpetasPreparadas = { creadas: [], temporales: [] };
   try {
     const politica = armar(op, tmpSesion, modo === 'ejecutar' ? preparadas : undefined, broker);
+    if (broker) broker.hostsSesion = politica.resumen.hosts;
     for (const a of politica.avisos) process.stderr.write(`remand sandbox: aviso: ${a}\n`);
     // Diagnóstico de CI: la allowlist y los hosts exactos de la sesión, sin valores.
     if (process.env.REMAND_SANDBOX_DEBUG) {

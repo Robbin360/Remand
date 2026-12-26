@@ -20,6 +20,7 @@ import { initPolicy } from '@remand/hook-claude/policy-store';
 import './capas.js';
 import './capa-sandbox.js';
 import './capa-boveda.js';
+import './capa-red.js';
 import './integraciones/index.js';
 import { buscarIntegracion, listarCapas, listarIntegraciones, type Cambio, type Chequeo, type Contexto, type EstadoChequeo } from './registro.js';
 import { confirmarHomeDestino, crearContexto, escribir, escribirError, flag, legible } from './util.js';

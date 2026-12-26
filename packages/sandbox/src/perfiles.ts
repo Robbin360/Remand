@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { red as redMotor } from '@remand/motor';
 import type { Agente } from './config.js';
 
 /**
@@ -51,13 +52,11 @@ export interface PerfilAgente {
  */
 export const CONFIG_OTROS_AGENTES_PROYECTO = ['.cursor/hooks.json', '.cursor/mcp.json', '.codex/hooks.json', '.codex/config.toml'];
 
-/** Registros de paquetes: `npm install` / `pip install` dentro del proyecto. */
-export const HOSTS_REGISTROS = [
-  'registry.npmjs.org',
-  'registry.yarnpkg.com',
-  'pypi.org',
-  'files.pythonhosted.org',
-];
+/**
+ * Lista base de la red (la misma que usa el motor): registros de paquetes (npm, pypi)
+ * y hosting git (GitHub). Ver `@remand/motor` red.ts.
+ */
+export const HOSTS_REGISTROS: readonly string[] = redMotor.HOSTS_BASE;
 
 /**
  * Lo que, dentro de una carpeta de config de OpenCode (`~/.config/opencode/` o
@@ -87,6 +86,10 @@ const PERFILES: Record<Agente, PerfilAgente> = {
       '.claude/settings.json',
       '.claude/settings.local.json',
       '.claude/managed-settings.json',
+      // instrucciones de usuario que Claude Code carga en TODA sesión y en todo proyecto,
+      // también fuera del sandbox: escribirlas deja una orden que sobrevive a la sesión
+      '.claude/CLAUDE.md',
+      '.claude/rules/',
       // cosas que pueden ejecutar código fuera del control del hook
       '.claude/plugins/',
       '.claude/commands/',
@@ -256,6 +259,34 @@ export const ENV_SIEMPRE = ['.env', '.env.local'];
 
 /** Variables de entorno que parecen secretos (se quitan con `entorno: "filtrar"`). */
 export const PATRON_SECRETO = /(TOKEN|SECRET|PASSW(OR)?D|PRIVATE|CREDENTIAL|API_?KEY|ACCESS_?KEY|SESSION|COOKIE|AUTH)/i;
+
+/**
+ * Entorno con lista de permitidas (`entorno: "filtrar"`): sólo pasan estas variables
+ * (y las que el agente necesita, y `entornoPermitir`). Todo lo demás se quita, aunque
+ * no parezca secreto. Las permitidas se revisan igual por nombre y por contenido
+ * (reglas de gitleaks): un valor con pinta de credencial no pasa.
+ * Los proxies del usuario (HTTP_PROXY...) no pasan: srt pone los suyos.
+ */
+export const ENTORNO_PERMITIDO = new Set([
+  'PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LANGUAGE', 'TERM', 'TERM_PROGRAM', 'TERM_PROGRAM_VERSION',
+  'COLORTERM', 'COLUMNS', 'LINES', 'TZ', 'PWD', 'SHLVL', 'EDITOR', 'VISUAL', 'PAGER', 'LESS', 'MANPATH', 'INFOPATH',
+  'NO_COLOR', 'FORCE_COLOR', 'CLICOLOR', 'CI', 'HOSTNAME', 'TMPDIR', 'TMP', 'TEMP',
+  'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_EXTRA_CA_CERTS', 'REQUESTS_CA_BUNDLE', 'CURL_CA_BUNDLE', 'PIP_CERT',
+  'VIRTUAL_ENV', 'JAVA_HOME', 'GOPATH', 'GOROOT', 'GOBIN', 'GOCACHE', 'GOMODCACHE', 'GOFLAGS', 'CARGO_HOME', 'RUSTUP_HOME',
+  'PNPM_HOME', 'BUN_INSTALL', 'DENO_DIR', 'VOLTA_HOME', 'NVM_DIR', 'NVM_BIN', 'NVM_INC', 'FNM_DIR', 'PYENV_ROOT', 'RBENV_ROOT',
+  'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL', 'GIT_EDITOR', 'GIT_PAGER',
+  // Windows (los nombres se comparan en mayúsculas)
+  'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'PATHEXT', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'USERNAME', 'USERDOMAIN',
+  'HOMEDRIVE', 'HOMEPATH', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMW6432', 'PROGRAMDATA', 'COMMONPROGRAMFILES',
+  'COMMONPROGRAMFILES(X86)', 'COMMONPROGRAMW6432', 'SYSTEMDRIVE', 'PUBLIC', 'ALLUSERSPROFILE', 'OS',
+  'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'PROCESSOR_IDENTIFIER', 'PSMODULEPATH', 'DRIVERDATA',
+]);
+
+/** Prefijos permitidos (configuración de herramientas, nunca credenciales por sí mismos). */
+export const PREFIJOS_PERMITIDOS = [
+  'LC_', 'XDG_CONFIG_', 'XDG_DATA_', 'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'NODE_', 'NPM_CONFIG_', 'PYTHON', 'PIP_', 'UV_',
+  'CONDA_', 'POETRY_', 'CARGO_', 'RUSTUP_', 'GO', 'DENO_', 'BUN_', 'PNPM_', 'YARN_', 'COREPACK_', 'HOMEBREW_', 'REMAND_',
+];
 
 /** Variables que no parecen secretos por el nombre pero abren un canal hacia uno. */
 export const ENTORNO_PELIGROSO = new Set([

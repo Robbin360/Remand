@@ -1,0 +1,8 @@
+# Copias de terceros: se guardan y se sacan byte a byte, sin convertir finales
+# de línea (core.autocrlf de Windows las pasaba a CRLF y cambiaba el sha256 que
+# fija third_party/gitleaks/SOURCE.json).
+third_party/** -text
+
+# Módulo generado por scripts/vendorizar-gitleaks.mjs: `--verificar` lo compara
+# byte a byte con lo que genera, que siempre usa LF.
+packages/motor/src/motor/secretos/gitleaks.toml.ts text eol=lf

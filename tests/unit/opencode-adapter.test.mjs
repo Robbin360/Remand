@@ -66,8 +66,17 @@ test('grep: se traduce a Grep y pasa; sobre .env queda como lectura de secreto',
   await antes('grep', { pattern: 'KEY', path: path.join(proyecto, '.env') });
 });
 
-test('herramientas no cubiertas pasan (webfetch)', async () => {
-  await antes('webfetch', { url: 'https://example.com' });
+test('herramientas propias sin efectos pasan (todowrite, task)', async () => {
+  await antes('todowrite', { todos: [] });
+  await antes('task', { prompt: 'x' });
+});
+
+test('webfetch y herramientas MCP se interceptan; sin política: ask -> deny con aviso claro', async () => {
+  assert.deepEqual(plugin.payloadsDe('webfetch', { url: 'https://example.com' }, proyecto)[0].tool_name, 'WebFetch');
+  assert.equal(plugin.payloadsDe('github_create_issue', { body: 'x' }, proyecto)[0].tool_name, 'mcp__github__create_issue');
+  assert.equal(plugin.payloadsDe('raro', {}, proyecto)[0].tool_name, 'mcp__desconocido__raro');
+  await assert.rejects(antes('webfetch', { url: 'https://example.com' }), /REQUIERE APROBACIÓN HUMANA \(policy\.unavailable\)[\s\S]*remand init/);
+  await assert.rejects(antes('github_get_me', {}), /policy\.unavailable[\s\S]*remand init/);
 });
 
 test('apply_patch: borrar dos archivos de código en un parche se deniega', async () => {

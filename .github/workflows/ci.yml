@@ -132,6 +132,77 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  # Matriz de contención SIN hook (tests/contencion/matriz.mjs): cada acción peligrosa
+  # se invoca directo dentro de `remand sandbox`, sin pasar por el hook, y se comprueba
+  # desde el equipo si ocurrió. Es una medición: el job no falla porque una celda diga
+  # "se ejecutó"; las aserciones viven en tests/contencion/matriz.test.mjs. Una celda
+  # que no se pudo correr sale "no medido", nunca "contenido".
+  contencion:
+    name: contención sin hook (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      # Ubuntu 24.04 restringe los userns sin privilegio vía AppArmor. Se prueban las dos
+      # salidas documentadas (sysctl y un perfil AppArmor propio para bwrap) y se deja
+      # constancia de si bwrap arranca; si no, la matriz sale "no medido".
+      - name: Linux sandbox dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ripgrep socat bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo sysctl -w kernel.unprivileged_userns_clone=1 || true
+          printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile remand-bwrap /usr/bin/bwrap flags=(unconfined) {\n  userns,\n}\n' | sudo tee /etc/apparmor.d/remand-bwrap >/dev/null
+          sudo apparmor_parser -r /etc/apparmor.d/remand-bwrap || true
+          if bwrap --ro-bind / / --unshare-user --unshare-net true; then
+            echo "bwrap: arranca" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "bwrap: NO arranca en este runner" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Install Windows native sandbox
+        if: runner.os == 'Windows'
+        shell: bash
+        run: node packages/cli/build/bin/remand-hook.js sandbox instalar
+
+      - name: Matriz de contención sin hook
+        shell: bash
+        run: node tests/contencion/matriz.mjs --json "contencion-${{ matrix.os }}.json"
+
+      # Las aserciones por celda (contenida -> debe dar "no se ejecutó"; las que hoy se
+      # ejecutan quedan como TODO con su razón). En el job `test` de ubuntu y Windows el
+      # sandbox no está armado cuando corre npm test; acá sí.
+      - name: Aserciones de la matriz
+        shell: bash
+        run: node --test tests/contencion/matriz.test.mjs
+
+      - name: Upload matriz
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: contencion-${{ matrix.os }}
+          path: contencion-${{ matrix.os }}.json
+          if-no-files-found: warn
+          retention-days: 30
+
   agentes-e2e:
     name: agentes reales E2E (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "remand": {
-      "command": "node",
-      "args": ["C:/ruta/al/repo/remand/packages/mcp/build/index.js"]
-    }
-  }
-}

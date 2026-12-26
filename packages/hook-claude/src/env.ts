@@ -107,6 +107,8 @@ export function hookEnvironment(
     protectedStatePaths: [
       remandHome,
       policyPath,
+      // Hosts aprendidos (remand red aprobar): junto a la política; el agente no los escribe.
+      path.join(path.dirname(policyPath), 'red-aprobados.json'),
       policyStatePath,
       auditPath,
       cursorPath,

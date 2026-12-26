@@ -154,7 +154,7 @@ export function evaluateAction(
   }
 
   // Nothing matched and no policy says otherwise: ask, never allow.
-  const defaultEffect = policy.snapshot?.defaultEffect ?? 'ask';
+  const defaultEffect = efectoPorDefecto(policy.snapshot?.defaultEffect ?? 'ask', ctx.env);
   if ((options.strictAllowlist || ctx.strictAllowlist) && defaultEffect === 'allow') {
     const allowlist = evaluateStrictAllowlist(envelope, ctx);
     if (allowlist.effect !== 'allow') {
@@ -214,8 +214,12 @@ function evaluateBuiltins(
       return [deny('engine.analyzer-error', 'critical', `Fail-closed: action analysis failed (${message(error)})`)];
     }
     if (supplied) {
-      // Legacy builtins stay as a deny-only safety net while they are ported.
-      const legacy = legacyBuiltins(envelope, snapshot, ctx).filter((finding) => finding.effect === 'deny');
+      // Legacy builtins stay as a deny-only safety net while they are ported. MCP,
+      // network and other tools are not ported: the analyzer only adds findings
+      // there, so every legacy finding (ask included) is kept.
+      const kind = envelope.tool.kind;
+      const portado = kind === 'shell' || kind === 'file.write' || kind === 'file.read';
+      const legacy = legacyBuiltins(envelope, snapshot, ctx).filter((finding) => !portado || finding.effect === 'deny');
       return [...supplied, ...legacy];
     }
   }
@@ -453,4 +457,18 @@ function stringArg(args: Record<string, unknown> | undefined, keys: string[]): s
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+const ORDEN_EFECTO: Record<Effect, number> = { allow: 0, ask: 1, deny: 2 };
+
+/**
+ * Efecto cuando ninguna regla coincide. La política lo fija (`defaultEffect`, por defecto
+ * `allow` en la política de fábrica). `REMAND_DEFAULT_EFFECT=ask|deny` lo endurece para
+ * este proceso (por ejemplo en CI o en una máquina compartida); nunca lo afloja: un valor
+ * más permisivo que el de la política, o inválido, se ignora.
+ */
+export function efectoPorDefecto(dePolitica: Effect, env: NodeJS.ProcessEnv | undefined): Effect {
+  const pedido = env?.REMAND_DEFAULT_EFFECT?.trim().toLowerCase();
+  if (pedido !== 'ask' && pedido !== 'deny') return dePolitica;
+  return ORDEN_EFECTO[pedido] > ORDEN_EFECTO[dePolitica] ? pedido : dePolitica;
 }

@@ -46,7 +46,6 @@ packages/
   hook-cursor/  @remand/hook-cursor  adaptador de los hooks de Cursor (`remand hook cursor`, `remand install cursor`)
   hook-codex/   @remand/hook-codex   adaptador de los hooks de Codex CLI (`remand hook codex`, `remand install codex`)
   sandbox/      @remand/sandbox      capa 2: corre el agente dentro de un sandbox del sistema operativo
-  mcp/          @remand/mcp          puerta MCP opcional hacia la plataforma (no es el núcleo)
 bench/          casos de riesgo y benignos contra el hook compilado
 tests/          unitarios, integración y hook-harness (usan los builds de packages/*)
 docs/           esta documentación
@@ -60,7 +59,7 @@ cli ──> hook-claude ──> motor
   │                       ^
   ├───> deshacer ─────────┤
   └───> boveda ──> deshacer, motor
-opencode ──(proceso)──> cli          mcp (independiente)
+opencode ──(proceso)──> cli
 ```
 
 Por qué `deshacer` es un paquete aparte y no parte de `motor`: depende del motor sólo
@@ -105,6 +104,25 @@ y queda registrado), `ask` (pregunta a la persona) o `block` (no corre).
    `lector` + `motor` + el `analyzer` al paquete de la plataforma o a uno compartido);
    recién ahí se puede volver a tener una sola fuente y un chequeo de deriva.
 
+   El origen es `github.com/Robbin360/Remand-platform`, `packages/policy-engine/src/`,
+   en el commit de `SOURCE.json` (otro repositorio; no se toca desde acá). Los `sha256`
+   de `SOURCE.json` son de los archivos de ese origen tal cual, no de la copia local, y
+   `localDivergence` lista los que ya no son copia. **Pendiente en el origen
+   (`~/.claude.json` de fábrica):** en `policy.ts` del origen, agregar
+   `PROTECTED_PATHS_DE_FABRICA = ['~/.claude.json']` y unirlo a
+   `workspace.protectedPaths` en `createBaselinePolicy`, como en la copia local. El
+   `engine.ts` del origen ya bloquea las rutas de `protectedPaths`
+   (`file.protected-write`); lo que no tiene es la detección de la ruta calculada en
+   código (`motor/codigo.ts`), que vive sólo acá.
+
+**Secretos en escrituras y comandos** (`src/motor/secretos/`): en el mismo paso, el
+motor revisa el contenido que se va a escribir (Write, Edit, MultiEdit, NotebookEdit,
+líneas agregadas de un parche) y la línea de comando con las reglas de gitleaks
+(copia textual en `third_party/gitleaks/gitleaks.toml`, MIT; el texto embebido se
+regenera con `node scripts/vendorizar-gitleaks.mjs`). Un hallazgo da `ask`
+(`motor.secret-in-write` / `motor.secret-in-command`); con `REMAND_SECRETOS=block` o en
+modo estricto, `deny`. El motivo lleva la regla, la línea y una vista tapada.
+
 **Dónde se engancha** (`packages/hook-claude` + `packages/cli`): el binario `remand pre`
 recibe el payload por stdin, decide, escribe la auditoría (WAL encadenado con hashes,
 anclado con firma del servidor cuando hay plataforma) y responde. Si algo falla, falla
@@ -115,8 +133,9 @@ cerrado (exit 2). `remand install` escribe el hook en `.claude/settings.json` co
 - Claude Code: nativo (PreToolUse/PostToolUse).
 - OpenCode: `packages/opencode/remand-opencode.js` llama a `remand pre`. OpenCode no
   tiene "preguntar", así que un `ask` se entrega como `block`.
-- MCP: `packages/mcp`, puerta opcional hacia la plataforma de gobierno. No intercepta
-  otros servidores MCP.
+- MCP: Remand no ofrece un servidor MCP propio (el paquete `packages/mcp`, un puente
+  stdio hacia el `/mcp` de la plataforma, se retiró en 0.6.0). Las llamadas MCP de los
+  agentes se juzgan en sus hooks (`mcp__<servidor>__<herramienta>`).
 - Cursor: `packages/hook-cursor` (`.cursor/hooks.json`, `failClosed: true`). Shell y MCP
   pueden preguntar (`permission: "ask"`); lectura y edición no (ask → deny).
 - Codex CLI: `packages/hook-codex` (`~/.codex/hooks.json`, PreToolUse). Codex no sabe
@@ -159,7 +178,7 @@ Las variables de entorno que parecen secretos no pasan.
 
 **Cómo** (`packages/sandbox`, paquete `@remand/sandbox`): traduce la sección `sandbox` de
 la política de Remand + el perfil del agente a la config de
-`@anthropic-ai/sandbox-runtime` 0.0.83 (Apache-2.0; bubblewrap + seccomp + proxy en
+`@anthropic-ai/sandbox-runtime` 0.0.84 (Apache-2.0; bubblewrap + seccomp + proxy en
 Linux, Seatbelt en macOS). Falla cerrado: si el sandbox no se arma, el agente no corre.
 La config vive en `~/.remand/policies.json` (cubierta por el hash/la firma), nunca en el
 proyecto. Antes de arrancar crea las carpetas que el agente escribe en su primer arranque
