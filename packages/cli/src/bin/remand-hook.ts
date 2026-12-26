@@ -839,6 +839,16 @@ function runDeshacer(args: string[]): void {
     const id = sub === 'restaurar' || sub === 'restore' ? resto[1] : sub;
     if (!id || !idValido(id)) throw new Error(`subcomando o id desconocido '${id ?? sub}'\n${AYUDA_DESHACER}`);
     const r = restaurarRespaldo(raiz, id, configDeshacer());
+    const m = leerManifiesto(raiz, id);
+    if (!r.restaurados.length && !m.git) {
+      // Un respaldo sin archivos ni git: lo que cubría no existía cuando se tomó (p. ej. el
+      // "estado anterior" de una restauración que recreó un archivo borrado). Volver a ese
+      // estado sería borrar, y la restauración sólo repone lo que el respaldo guarda.
+      writeStdout(`No restauré nada de ${id}: cuando se tomó ese respaldo, lo que cubre no existía (no guarda ningún archivo).\n`);
+      writeStdout(`  Volver a ese estado sería borrar, y deshacer sólo repone lo que el respaldo guarda: no cambié nada.\n`);
+      for (const nota of r.notas) writeStdout(`  ${nota}\n`);
+      process.exit(0);
+    }
     writeStdout(`Restaurado ${id}.\n`);
     if (r.previo) writeStdout(`  El estado anterior quedó en ${r.previo.id} (para volver: remand deshacer ${r.previo.id})\n`);
     for (const ruta of r.restaurados) writeStdout(`  restaurado: ${ruta}\n`);
