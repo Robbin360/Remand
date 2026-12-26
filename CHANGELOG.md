@@ -22,6 +22,12 @@ el cambio buscado. Ajusta con una regla de política o permite el comando concre
   variables conocidas (más las del agente y `entornoPermitir`), y además se quita
   cualquier variable cuyo valor parezca una credencial (reglas de gitleaks). Una
   variable propia que antes pasaba (`MI_VAR`) ahora hay que ponerla en `entornoPermitir`.
+- **`~/.claude.json` es ruta protegida de fábrica** (`workspace.protectedPaths`): escribirlo
+  da `deny` (`motor.write-critical`), también con la ruta calculada en código. Sólo en
+  políticas creadas desde este cambio: una ya instalada no trae la ruta, `remand init` no
+  la reescribe ni avisa, y el motor da `ask` con la ruta literal y `allow` con la
+  calculada. Avisar en `remand init` es un requisito pendiente; no hay migración. Ver
+  [Políticas ya instaladas](docs/contencion-por-plataforma.md#políticas-ya-instaladas).
 - **`@anthropic-ai/sandbox-runtime` 0.0.84** (antes 0.0.83).
 - **Cursor: el contenido de `Write`/`Edit`/`MultiEdit` se escanea** (antes sólo la ruta).
   Nuevo evento `afterFileEdit` en `.cursor/hooks.json`: revisa el archivo resultante y

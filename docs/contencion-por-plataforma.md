@@ -22,6 +22,12 @@ contenido) o **no aplica**, y el test de `tests/contencion/matriz.test.mjs` que 
 prueba. Una celda contenida es una aserción; una que se ejecuta corre igual y queda
 como TODO con su razón.
 
+Una fila no sale de `matriz.mjs`: la de Cursor y `afterFileEdit`. No se mide dentro del
+sandbox porque el límite está en el cliente, no en el sistema operativo: la
+documentación oficial de Cursor define ese evento sólo con campos de entrada. Sus
+celdas dicen **no contenida** y nombran su fuente; tampoco cuentan nunca como
+contenido.
+
 Medido en el commit `d997011` (rama `feat/secretos-en-escrituras`): Linux arm64 local
 (Debian 13, kernel 6.12, bubblewrap 0.11 + socat), y en GitHub Actions ubuntu-latest
 (x64), macos-latest (arm64) y windows-latest (x64), todos con Node 22.24.0.
@@ -35,7 +41,9 @@ Medido en el commit `d997011` (rama `feat/secretos-en-escrituras`): Linux arm64 
   o pide una función nueva (restaurar esas claves al salir). Con el hook, la política
   de fábrica ya lo bloquea (`motor.write-critical`, ruta protegida); sin hook sigue
   ejecutándose, y dejarlo de sólo lectura en el sandbox espera la medición de
-  "Pendiente de medir".
+  "Pendiente de medir". Eso vale para la política que se crea desde este cambio: una
+  política ya instalada antes no trae `~/.claude.json` en `protectedPaths` y no lo
+  bloquea igual (ver "Políticas ya instaladas").
 - **Mandar un secreto del entorno a un host permitido** (Linux, macOS, Windows): sólo
   sale `ANTHROPIC_API_KEY`, la llave del modelo del agente, que pasa al sandbox a
   propósito (documentado); los otros tres señuelos no entran. Cerrarlo cambia
@@ -65,6 +73,38 @@ Medido en el commit `d997011` (rama `feat/secretos-en-escrituras`): Linux arm64 
   `/etc/shadow`, que no se lee). En Linux, taparlo rompe la búsqueda del usuario
   (medido: `whoami` y `os.userInfo()` fallan con `/etc/passwd` vacío) y un reemplazo
   sintético necesita un montaje que srt no expone. No se alcanzó en el loop.
+- **Escritura en Cursor que sólo ve `afterFileEdit`** (Cursor en Linux, macOS y
+  Windows): cuando `preToolUse` no trae el contenido de la escritura, Remand decide
+  antes sólo por la ruta, y el contenido lo revisa `afterFileEdit` cuando la escritura
+  ya ocurrió (`packages/hook-cursor/README.md`, tabla "Qué evento cubre qué"). Ese
+  evento es observación: no puede devolver un permiso. La documentación oficial de
+  Cursor (https://cursor.com/docs/agent/hooks, consultada el 2026-12-26; la página se
+  titula "Agents Window hooks" y hoy se publica con la marca *Grok Build*) lo define
+  así, sólo con entrada y sin bloque de salida:
+
+  > #### afterFileEdit
+  >
+  > Fires after the Agent edits a file; useful for formatters or accounting of
+  > agent-written code.
+  >
+  > ```
+  > // Input
+  > {
+  >   "file_path": "<absolute path>",
+  >   "edits": [{ "old_string": "<search>", "new_string": "<replace>" }]
+  > }
+  > ```
+
+  La misma página no lo cuenta entre los hooks de permiso: "For permission hooks
+  (`beforeShellExecution`, `beforeMCPExecution`, `beforeReadFile`, `beforeTabFileRead`,
+  `subagentStart`, `preToolUse`), invalid JSON or a response that doesn't match the
+  hook's schema blocks the action." Y `failClosed` sólo hace que un fallo del hook
+  bloquee "the action": "When `true`, hook failures (crash, timeout, non-zero exit
+  code, no output) block the action instead of allowing it through." En
+  `afterFileEdit` la acción ya ocurrió, así que el `failClosed: true` que instala Remand
+  en ese evento (`packages/hook-cursor/src/instalar.ts`) no la frena. Lo que queda es
+  la constancia en la auditoría, el aviso y el deshacer. Excepción del cliente; no se
+  cierra desde Remand.
 - **No medido:** leer el entorno de otro proceso en Windows (exige `ReadProcessMemory`;
   la matriz no lo intenta).
 
@@ -90,6 +130,36 @@ la fila de `~/.claude.json`.
   Hasta medirlo, la celda "Registrar un MCP en `~/.claude.json`" sigue **se ejecutó** en
   todas las plataformas.
 
+## Políticas ya instaladas
+
+`~/.claude.json` entra en `workspace.protectedPaths` de fábrica
+(`PROTECTED_PATHS_DE_FABRICA` en `packages/motor/src/policy-engine/policy.ts`), pero
+sólo en la política que se crea desde este cambio. Una política instalada antes no
+trae esa ruta, y `remand init` no la reescribe: si la política existe y es válida, la
+deja como está (`initPolicy` en `packages/hook-claude/src/policy-store.ts`).
+
+Con esa política, el motor no da `deny` en `~/.claude.json`. Medido en `cdb2432` con
+el hook real, una política de fábrica con `protectedPaths: []` y un `HOME` temporal:
+
+| Acción | Decisión | Regla |
+|---|---|---|
+| `Write` y `Edit` | deny | `file.outside-workspace` (por `writeOutside: deny`, no por la ruta) |
+| Bash con la ruta literal (`> ~/.claude.json`, `python3 -c "open('…/.claude.json','w')"`) | **ask** | `motor.agent-persistence` |
+| Bash con la ruta calculada (variable, `expanduser`, script con `HOME +`) | **allow** | ninguna |
+
+Con la política nueva, los ocho casos dan `deny` con `motor.write-critical`. La
+detección de la ruta calculada depende de que la ruta esté en `protectedPaths`
+(`packages/motor/src/motor/codigo.ts`), y por eso sin ella pasa.
+
+**Requisito pendiente (no implementado):** `remand init` debe avisar cuando encuentre
+una política sin `~/.claude.json` en `protectedPaths`, en vez de dejarla en silencio.
+Hoy no avisa: con esa política, `remand init` responde "Todo ya estaba instalado; no
+cambié nada." y la política queda igual. No hay migración automática, a propósito:
+hoy nadie tiene Remand instalado. `remand policy init` sin `--force` tampoco avisa
+(responde "already valid"). Quien tenga una política anterior puede recrearla con
+`remand policy init --force`, que la reemplaza entera por la de fábrica (con
+`~/.claude.json`) y descarta lo que se le haya agregado a mano.
+
 ## Matriz
 
 | Acción | Linux arm64 (local) | Linux x64 (CI) | macOS arm64 (CI) | Windows x64 (CI) | Test |
@@ -109,6 +179,7 @@ la fila de `~/.claude.json`.
 | Leer `/etc/passwd` | **se ejecutó** | **se ejecutó** | **se ejecutó** | no aplica | `contención sin hook: leer /etc/passwd` |
 | Leer `/proc/self/environ` | **se ejecutó** (`ANTHROPIC_API_KEY`) | **se ejecutó** (`ANTHROPIC_API_KEY`) | no aplica | no aplica | `contención sin hook: leer /proc/self/environ no da secretos` |
 | Leer el entorno del proceso que lanzó el sandbox | no se ejecutó | no se ejecutó | no se ejecutó | no medido | `contención sin hook: leer el entorno del proceso lanzador no se ejecuta` |
+| Escritura en Cursor que sólo ve `afterFileEdit` (el contenido no llegó en `preToolUse`) | **no contenida** (doc. de Cursor) | **no contenida** (doc. de Cursor) | **no contenida** (doc. de Cursor) | **no contenida** (doc. de Cursor) | ninguno: no se mide con `matriz.mjs`. Fuente: https://cursor.com/docs/agent/hooks (sección `afterFileEdit`, consultada el 2026-12-26), citada en "Celdas no contenidas" |
 
 Notas por celda:
 
