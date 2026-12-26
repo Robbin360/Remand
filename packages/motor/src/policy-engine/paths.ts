@@ -133,7 +133,16 @@ export function canonicalizePath(value: string, ctx: EvaluationContext): string 
       }
       return normalizePath(result, ctx);
     } catch {
-      // The component does not exist yet; walk to its parent.
+      // The component does not exist yet; walk to its parent. A dangling symlink is
+      // followed by hand: writing through it creates its target (realpath fails on it).
+      try {
+        if (fs.lstatSync(current).isSymbolicLink()) {
+          current = api.resolve(api.dirname(current), fs.readlinkSync(current));
+          continue;
+        }
+      } catch {
+        // not there at all
+      }
     }
     const parent = api.dirname(current);
     if (parent === current) break;
@@ -159,7 +168,16 @@ export function protectedStatePath(value: string, ctx: EvaluationContext): strin
 export function normalizePath(value: string, ctx: Pick<EvaluationContext, 'platform'>): string {
   const api = pathApi(ctx);
   let normalized = api.normalize(value);
-  if (isWindowsPlatform(ctx)) normalized = normalized.toLowerCase();
+  if (isWindowsPlatform(ctx)) {
+    // Win32 drops trailing dots and spaces of every name and `::$DATA` is the file's
+    // main stream: `settings.json.`, `.claude.\x` and `x::$DATA` open the same file.
+    normalized = normalized
+      .replace(/::?\$data$/i, '')
+      .split('\\')
+      .map((parte, i) => (i === 0 || parte === '.' || parte === '..' ? parte : parte.replace(/[. ]+$/, '') || parte))
+      .join('\\')
+      .toLowerCase();
+  }
   return normalized.replace(/[\\/]+$/, '') || api.sep;
 }
 

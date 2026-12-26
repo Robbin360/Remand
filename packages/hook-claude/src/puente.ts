@@ -158,6 +158,35 @@ export function rutasDeParche(texto: unknown): Array<{ ruta: string; borrar: boo
   return rutas;
 }
 
+/**
+ * Texto que un parche estilo apply_patch agrega a cada archivo (líneas `+` de
+ * `*** Add File` y de los hunks de `*** Update File`; tras `*** Move to` cuenta
+ * para el destino). Lo que se quita (`-`) no se devuelve.
+ */
+export function agregadoDeParche(texto: unknown): Map<string, string> {
+  const agregado = new Map<string, string[]>();
+  let actual: string | undefined;
+  for (const linea of String(texto ?? '').split(/\r?\n/)) {
+    const t = linea.trim();
+    const m = /^\*\*\* (Add|Update|Delete) File: (.+)$/.exec(t);
+    if (m) {
+      actual = m[1] === 'Delete' ? undefined : m[2].trim();
+      continue;
+    }
+    const mv = /^\*\*\* Move to: (.+)$/.exec(t);
+    if (mv) {
+      actual = mv[1].trim();
+      continue;
+    }
+    if (/^\*\*\* (?:Begin|End) Patch/.test(t)) {
+      actual = undefined;
+      continue;
+    }
+    if (actual && linea.startsWith('+')) agregado.set(actual, [...(agregado.get(actual) ?? []), linea.slice(1)]);
+  }
+  return new Map([...agregado].map(([ruta, lineas]) => [ruta, lineas.join('\n')]));
+}
+
 /** Cita una ruta o argumento para la shell sin dejar expansiones. */
 export function citarShell(t: string): string {
   return `'${String(t).replace(/'/g, `'\\''`)}'`;
@@ -175,7 +204,12 @@ export function payloadsDeParche(parche: unknown, base: HookPayload): HookPayloa
   const borrados = [...new Set(rutas.filter((r) => r.borrar).map((r) => r.ruta))];
   // Un archivo que se actualiza y después se mueve sólo cuenta como borrado (el destino es la escritura).
   const escritos = [...new Set(rutas.filter((r) => !r.borrar && !borrados.includes(r.ruta)).map((r) => r.ruta))];
-  const salida: HookPayload[] = escritos.map((ruta) => ({ ...base, tool_name: 'Write', tool_input: { file_path: ruta } }));
+  // Las líneas que el parche agrega viajan como `content`: el motor busca secretos en ellas.
+  const agregado = agregadoDeParche(parche);
+  const salida: HookPayload[] = escritos.map((ruta) => {
+    const contenido = agregado.get(ruta);
+    return { ...base, tool_name: 'Write', tool_input: contenido ? { file_path: ruta, content: contenido } : { file_path: ruta } };
+  });
   if (borrados.length) {
     salida.unshift({ ...base, tool_name: 'Bash', tool_input: { command: `rm -- ${borrados.map(citarShell).join(' ')}` } });
   }

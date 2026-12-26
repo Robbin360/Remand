@@ -85,12 +85,30 @@ test('cursor: los fixtures de la doc se traducen al payload del motor', () => {
   const del = traducirCursor(JSON.parse(fixture('cursor/preToolUse-delete.json', { __RUTA__: 'src/a.py' })));
   assert.deepEqual(del.payloads[0].tool_input, { command: "rm -- 'src/a.py'" });
   const wr = traducirCursor(JSON.parse(fixture('cursor/preToolUse-write.json', { __RUTA__: 'src/a.py' })));
-  assert.deepEqual(wr.payloads[0], { ...wr.payloads[0], tool_name: 'Write', tool_input: { file_path: 'src/a.py' } });
+  // Decisión de producto (2026-12-24): el contenido de Write/Edit viaja al motor y se escanea.
+  assert.deepEqual(wr.payloads[0], { ...wr.payloads[0], tool_name: 'Write', tool_input: { file_path: 'src/a.py', content: 'x' } });
+});
+
+test('cursor: Write/Edit/MultiEdit mandan el contenido al motor; afterFileEdit revisa el archivo resultante', () => {
+  const ev = (tool_name, tool_input) => traducirCursor({ hook_event_name: 'preToolUse', tool_name, tool_input, cwd: proyecto, workspace_roots: [proyecto] }).payloads[0];
+  assert.deepEqual(ev('Write', { file_path: 'a.js', contents: 'k=1' }).tool_input, { file_path: 'a.js', content: 'k=1' });
+  assert.deepEqual(ev('StrReplace', { path: 'a.js', old_string: 'a', new_string: 'b' }), { ...ev('StrReplace', { path: 'a.js', old_string: 'a', new_string: 'b' }), tool_name: 'Edit', tool_input: { file_path: 'a.js', old_string: 'a', new_string: 'b' } });
+  assert.deepEqual(ev('MultiEdit', { file_path: 'a.js', edits: [{ old_string: 'a', new_string: 'b' }] }).tool_input, { file_path: 'a.js', edits: [{ old_string: 'a', new_string: 'b' }] });
+  assert.deepEqual(ev('Write', { file_path: 'a.js' }).tool_input, { file_path: 'a.js' }, 'sin contenido: sólo la ruta');
+  // afterFileEdit: contenido del archivo resultante + lo agregado; no bloquea (exit 0) pero avisa.
+  fs.writeFileSync(path.join(proyecto, 'resultado.js'), 'const k = 1;\n');
+  const af = traducirCursor({ hook_event_name: 'afterFileEdit', file_path: 'resultado.js', edits: [{ old_string: '', new_string: 'NUEVO' }], workspace_roots: [proyecto] });
+  assert.equal(af.cliente, 'cursor-sin-ask');
+  assert.equal(af.payloads[0].tool_name, 'Write');
+  assert.match(af.payloads[0].tool_input.content, /NUEVO[\s\S]*const k = 1;/);
+  const r = respuestaCursor('afterFileEdit', { efecto: 'deny', regla: 'motor.secret-in-write', motivo: 'x' });
+  assert.equal(r.exitCode, 0);
+  assert.match(r.stderr, /después de la edición/);
 });
 
 test('cursor: sin cwd ni workspace_roots, evento desconocido o sin comando → error (el adaptador lo vuelve deny)', () => {
   assert.throws(() => traducirCursor({ hook_event_name: 'beforeShellExecution', command: 'ls' }, {}), /cwd/);
-  assert.throws(() => traducirCursor({ hook_event_name: 'afterFileEdit', file_path: '/x' }, {}), /no soportado/);
+  assert.throws(() => traducirCursor({ hook_event_name: 'afterAgentThought', file_path: '/x', cwd: proyecto }, {}), /no soportado/);
   assert.throws(() => traducirCursor({ hook_event_name: 'beforeShellExecution', cwd: proyecto }, {}), /sin comando/);
   assert.throws(() => traducirCursor({ hook_event_name: 'preToolUse', tool_name: 'Delete', tool_input: {}, cwd: proyecto }, {}), /Delete sin ruta/);
 });
@@ -325,7 +343,7 @@ test('install cursor: crea, es idempotente, conserva hooks ajenos, respalda y de
   assert.equal(r1.respaldo, undefined);
   const cfg = JSON.parse(fs.readFileSync(archivo, 'utf8'));
   assert.equal(cfg.version, 1);
-  for (const ev of ['beforeShellExecution', 'beforeMCPExecution', 'beforeReadFile', 'preToolUse']) {
+  for (const ev of ['beforeShellExecution', 'beforeMCPExecution', 'beforeReadFile', 'preToolUse', 'afterFileEdit']) {
     assert.deepEqual(cfg.hooks[ev], [{ command: '/bin/remand hook cursor', timeout: 30, failClosed: true }]);
   }
   const r2 = instalarCursor({ proyecto: dir, comando: '/bin/remand' });
@@ -333,7 +351,7 @@ test('install cursor: crea, es idempotente, conserva hooks ajenos, respalda y de
   assert.equal(fs.readdirSync(path.dirname(archivo)).filter((f) => f.includes('remand-backup')).length, 0);
 
   // Hook ajeno: se conserva, y el archivo se respalda antes de cambiarlo.
-  cfg.hooks.afterFileEdit = [{ command: './format.sh' }];
+  cfg.hooks.afterShellExecution = [{ command: './format.sh' }];
   cfg.hooks.beforeShellExecution.push({ command: './otro.sh' });
   fs.writeFileSync(archivo, JSON.stringify(cfg));
   const r3 = instalarCursor({ proyecto: dir, comando: '/usr/bin/remand' });
@@ -341,13 +359,13 @@ test('install cursor: crea, es idempotente, conserva hooks ajenos, respalda y de
   assert.ok(r3.respaldo && fs.existsSync(r3.respaldo));
   const cfg3 = JSON.parse(fs.readFileSync(archivo, 'utf8'));
   assert.deepEqual(cfg3.hooks.beforeShellExecution.map((h) => h.command), ['/usr/bin/remand hook cursor', './otro.sh']);
-  assert.deepEqual(cfg3.hooks.afterFileEdit, [{ command: './format.sh' }]);
+  assert.deepEqual(cfg3.hooks.afterShellExecution, [{ command: './format.sh' }]);
 
   const u = desinstalarCursor({ proyecto: dir });
-  assert.equal(u.quitadas, 4);
+  assert.equal(u.quitadas, 5);
   assert.ok(u.respaldo);
   const cfg4 = JSON.parse(fs.readFileSync(archivo, 'utf8'));
-  assert.deepEqual(cfg4.hooks, { beforeShellExecution: [{ command: './otro.sh' }], afterFileEdit: [{ command: './format.sh' }] });
+  assert.deepEqual(cfg4.hooks, { beforeShellExecution: [{ command: './otro.sh' }], afterShellExecution: [{ command: './format.sh' }] });
   assert.equal(desinstalarCursor({ proyecto: dir }).escrito, false);
 });
 

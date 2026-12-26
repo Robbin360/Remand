@@ -1,0 +1,12 @@
+{
+  "proyecto": "gitleaks/gitleaks",
+  "archivo": "config/gitleaks.toml",
+  "tag": "v8.30.1",
+  "commit": "83d9cd684c87d95d656c1458ef04895a7f1cbd8e",
+  "url": "https://raw.githubusercontent.com/gitleaks/gitleaks/83d9cd684c87d95d656c1458ef04895a7f1cbd8e/config/gitleaks.toml",
+  "urlLicencia": "https://raw.githubusercontent.com/gitleaks/gitleaks/83d9cd684c87d95d656c1458ef04895a7f1cbd8e/LICENSE",
+  "licencia": "MIT",
+  "copyright": "Copyright (c) 2019 Zachary Rice",
+  "sha256": "e163e53b9e7e8a8511e77271e2b323ed057759542a6d988258afe3a1fa329caf",
+  "descargado": "2026-12-23"
+}

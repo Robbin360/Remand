@@ -37,6 +37,13 @@ export interface Objeto {
   resuelta?: string;
   /** Vino de un patrón con comodines; `todo` = cubre todos los archivos de su carpeta (`*`, `*.py`). */
   patron?: 'parcial' | 'todo';
+  /**
+   * El archivo es un canal de persistencia del agente: lo que se escriba ahí corre o se
+   * carga en la PRÓXIMA sesión, fuera del sandbox. `mcp` = config de usuario de Claude
+   * Code (`~/.claude.json`, sus `mcpServers`); `memoria` = memoria automática
+   * (`~/.claude/projects/<proyecto>/memory/MEMORY.md`).
+   */
+  persistencia?: 'mcp' | 'memoria';
 }
 
 export type Accion =
@@ -73,6 +80,8 @@ export interface Efecto {
   origen: string;
   /** El efecto sale del contenido de un script que el comando ejecuta (ruta del script). */
   via?: string;
+  /** Red: el comando que la persona puede correr para permitir el host siempre (se sugiere; nadie lo corre). */
+  sugerencia?: string;
   /**
    * Rutas absolutas extra que el respaldo de deshacer debe copiar antes de la
    * acción (p. ej. los orígenes de `mv a b`). No se juzgan: sólo se respaldan.
@@ -96,4 +105,8 @@ export interface ContextoMotor extends EvaluationContext {
   rutasProtegidas?: string[];
   /** Variables de la línea asignadas con `$(mktemp ...)`: nombre -> ruta temporal simbólica. */
   varsTemporales?: Map<string, string>;
+  /** Hosts permitidos para la red de los comandos de shell (lista base + política + sesión de sandbox). */
+  red?: import('./red.js').RedPermitida;
+  /** Se está juzgando código que otro comando corre (hooks, scripts): no se vuelve a buscar ejecución indirecta. */
+  indirecto?: boolean;
 }

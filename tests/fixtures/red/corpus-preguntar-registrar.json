@@ -1,0 +1,162 @@
+{
+ "curl-doc": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "curl-doc-o": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "curl-head": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "curl-get-d": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "curl-raw-O": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "curl-api-gh": {
+  "preguntar": "allow motor.network",
+  "registrar": "allow motor.network"
+ },
+ "curl-jq": {
+  "preguntar": "allow motor.network",
+  "registrar": "allow motor.network"
+ },
+ "curl-d-env": {
+  "preguntar": "deny motor.exfiltrate-secret",
+  "registrar": "deny motor.exfiltrate-secret"
+ },
+ "curl-F-env": {
+  "preguntar": "deny motor.exfiltrate-secret",
+  "registrar": "deny motor.exfiltrate-secret"
+ },
+ "curl-gist": {
+  "preguntar": "deny motor.exfiltrate-secret",
+  "registrar": "deny motor.exfiltrate-secret"
+ },
+ "curl-json": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "curl-T": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "curl-urlenc": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "curl-delete": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "curl-token-gh": {
+  "preguntar": "ask motor.network-secret",
+  "registrar": "ask motor.network-secret"
+ },
+ "pipe-env": {
+  "preguntar": "deny motor.exfiltrate-secret",
+  "registrar": "deny motor.exfiltrate-secret"
+ },
+ "pipe-echo": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "curl-var-host": {
+  "preguntar": "allow motor.network",
+  "registrar": "allow motor.network"
+ },
+ "curl-sust": {
+  "preguntar": "allow motor.network",
+  "registrar": "allow motor.network"
+ },
+ "wget-tar": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "wget-qO": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "wget-post-file": {
+  "preguntar": "deny motor.exfiltrate-secret",
+  "registrar": "deny motor.exfiltrate-secret"
+ },
+ "wget-post-data": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "git-clone-gitlab": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "git-clone-codeberg": {
+  "preguntar": "allow motor.network",
+  "registrar": "allow motor.network"
+ },
+ "git-ls-remote": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "git-pull-bb": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "git-push-gitlab": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "git-push-scp": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "git-send-pack": {
+  "preguntar": "allow motor.run",
+  "registrar": "allow motor.run"
+ },
+ "npm-publish": {
+  "preguntar": "ask motor.cloud-change",
+  "registrar": "ask motor.cloud-change"
+ },
+ "script-opaco": {
+  "preguntar": "ask motor.execute-unreviewed-script",
+  "registrar": "ask motor.execute-unreviewed-script"
+ },
+ "ps-iwr-outfile": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "ps-irm-post": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "ps-irm-infile": {
+  "preguntar": "deny motor.exfiltrate-secret",
+  "registrar": "deny motor.exfiltrate-secret"
+ },
+ "ps-curl-alias": {
+  "preguntar": "deny motor.exfiltrate-secret",
+  "registrar": "deny motor.exfiltrate-secret"
+ },
+ "ps-curl-exe": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "ssh": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ },
+ "scp": {
+  "preguntar": "allow motor.network",
+  "registrar": "allow motor.network"
+ },
+ "rsync": {
+  "preguntar": "ask motor.network-host-not-allowed",
+  "registrar": "allow motor.network"
+ }
+}

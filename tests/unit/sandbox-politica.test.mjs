@@ -124,6 +124,20 @@ test('política: .env* (también anidados, no en node_modules), .remand y la con
   assert.ok(!p.srt.filesystem.denyRead.includes(path.join(e.proyecto, '.env')));
 });
 
+test('política: ~/.claude/CLAUDE.md y ~/.claude/rules/ (instrucciones que Claude Code carga en toda sesión, con o sin sandbox) no se escriben, existan o no', () => {
+  for (const existe of [true, false]) {
+    const e = escenario();
+    const destino = path.join(e.home, '.claude', 'CLAUDE.md');
+    if (existe) fs.writeFileSync(destino, '# instrucciones\n');
+    const p = politica(e);
+    assert.ok(p.srt.filesystem.denyWrite.includes(destino), `existe=${existe}: ${destino} debe estar en denyWrite`);
+    assert.ok(p.srt.filesystem.allowWrite.some((w) => destino.startsWith(w + path.sep)), 'sigue dentro de una carpeta escribible (~/.claude): el deny es lo que lo protege');
+    // ~/.claude/rules/: reglas de usuario que también se cargan en todo proyecto
+    const reglas = path.join(e.home, '.claude', 'rules');
+    assert.ok(p.srt.filesystem.denyWrite.some((w) => w === reglas || w.startsWith(reglas + path.sep)), `existe=${existe}: ~/.claude/rules/ debe quedar protegido`);
+  }
+});
+
 test('política: env "oculto" también lo saca de la lectura; remand "solo-lectura" (B) protege .remand y refs/remand enteros', () => {
   const e = escenario();
   const config = structuredClone(CONFIG_POR_DEFECTO);
@@ -264,7 +278,10 @@ test('entorno: se quitan los secretos y los canales a secretos; pasa la llave de
   };
   const claude = filtrarEntorno(origen, 'claude', CONFIG_POR_DEFECTO);
   assert.equal(claude.entorno.ANTHROPIC_API_KEY, 'sk-a');
-  assert.equal(claude.entorno.MI_VAR, 'ok');
+  // Lista de permitidas: una variable que no está en la lista no pasa aunque no parezca secreto.
+  assert.equal(claude.entorno.MI_VAR, undefined);
+  assert.ok(claude.quitado.includes('MI_VAR'));
+  assert.equal(filtrarEntorno(origen, 'claude', { entorno: 'filtrar', entornoPermitir: ['MI_VAR'] }).entorno.MI_VAR, 'ok');
   assert.equal(claude.entorno.LANG, 'es_CL.UTF-8');
   for (const v of ['OPENROUTER_API_KEY', 'GITHUB_TOKEN', 'AWS_SECRET_ACCESS_KEY', 'AWS_REGION', 'SSH_AUTH_SOCK', 'DB_PASSWORD']) {
     assert.equal(claude.entorno[v], undefined, v);
@@ -277,6 +294,41 @@ test('entorno: se quitan los secretos y los canales a secretos; pasa la llave de
   assert.equal(generico.entorno.DB_PASSWORD, 'p');
   const heredar = filtrarEntorno(origen, 'generico', { entorno: 'heredar', entornoPermitir: [] });
   assert.equal(heredar.entorno.GITHUB_TOKEN, 'ghp');
+});
+
+test('entorno: lista de permitidas; proxies fuera; un valor con pinta de credencial no pasa aunque el nombre esté permitido', () => {
+  const pat = 'ghp_' + 'R4nd0mT0k3nV4lu3Xy9Zq8Wv7Ut6Sr5Qp4On3';
+  const origen = {
+    PATH: '/usr/bin', HOME: '/h', TERM: 'xterm', LC_ALL: 'C.UTF-8', NODE_ENV: 'test', REMAND_HOME: '/h/.remand',
+    HTTP_PROXY: 'http://evil.example:8080', HTTPS_PROXY: 'http://evil.example:8080', ALL_PROXY: 'socks5://evil.example', NO_PROXY: '*',
+    NODE_OPTIONS: `--title=${pat}`, PYTHONSTARTUP: 'https://usuario:clave-larga@evil.example/x', GIT_ASKPASS: '/bin/echo',
+    INOCENTE: pat, npm_config__authToken: 'npm_abcdefghijklmnopqrstuvwxyz0123456789',
+  };
+  const r = filtrarEntorno(origen, 'claude', CONFIG_POR_DEFECTO);
+  for (const v of ['PATH', 'HOME', 'TERM', 'LC_ALL', 'NODE_ENV', 'REMAND_HOME']) assert.equal(r.entorno[v], origen[v], v);
+  for (const v of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'NODE_OPTIONS', 'PYTHONSTARTUP', 'GIT_ASKPASS', 'INOCENTE', 'npm_config__authToken']) {
+    assert.equal(r.entorno[v], undefined, v);
+  }
+  assert.ok(!JSON.stringify(r.entorno).includes(pat), 'el PAT no aparece en ningún valor');
+});
+
+test('red: lista base mínima + hosts por proyecto; strictAllowlist; host fuera de la lista no entra', () => {
+  const e = escenario();
+  const p = politica(e, { config: { ...CONFIG_POR_DEFECTO, red: { ...CONFIG_POR_DEFECTO.red, proyectos: { [e.proyecto]: ['api.miempresa.dev'], '/otro/proyecto': ['nunca.example'] } } } });
+  for (const h of ['registry.npmjs.org', 'pypi.org', 'files.pythonhosted.org', 'github.com', 'api.github.com', 'codeload.github.com', 'objects.githubusercontent.com', 'api.miempresa.dev']) {
+    assert.ok(p.srt.network.allowedDomains.includes(h), h);
+  }
+  assert.ok(!p.srt.network.allowedDomains.includes('nunca.example'));
+  assert.equal(p.srt.network.strictAllowlist, true);
+  const sin = politica(e, { agente: 'generico', config: { ...CONFIG_POR_DEFECTO, red: { ...CONFIG_POR_DEFECTO.red, porDefecto: false } } });
+  assert.deepEqual(sin.srt.network.allowedDomains, []);
+});
+
+test('config: sandbox.red.proyectos y fueraDelSandbox se validan', () => {
+  assert.deepEqual(leerConfigSandbox({ red: { proyectos: { '~/p': ['x.dev'] }, fueraDelSandbox: 'registrar' } }).errores, []);
+  assert.ok(leerConfigSandbox({ red: { proyectos: { 'relativo': ['x.dev'] } } }).errores.length > 0);
+  assert.ok(leerConfigSandbox({ red: { proyectos: { '/p': ['https://x.dev/'] } } }).errores.length > 0);
+  assert.ok(leerConfigSandbox({ red: { fueraDelSandbox: 'nada' } }).errores.length > 0);
 });
 
 test('política: Remand instalado dentro del proyecto se protege (y avisa); protectedPaths de la política también', () => {

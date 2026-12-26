@@ -10,6 +10,68 @@ se instala desde el repositorio con `npm run empaquetar`.
 Estos ajustes cierran agujeros reales; si un flujo legítimo tuyo ahora se detiene, es
 el cambio buscado. Ajusta con una regla de política o permite el comando concreto.
 
+- **Red con lista de hosts permitidos (hook y sandbox).** Lista base: `registry.npmjs.org`,
+  `registry.yarnpkg.com`, `pypi.org`, `files.pythonhosted.org`, `github.com`,
+  `api.github.com`, `codeload.github.com`, `objects.githubusercontent.com`, más
+  `sandbox.red.permitir` y `sandbox.red.proyectos`. Fuera del sandbox, un comando de shell
+  a otro host pasa de `allow` (registrado) a `ask`; `sandbox.red.fueraDelSandbox:
+  "registrar"` vuelve a lo anterior. Dentro del sandbox, `deny` (srt con
+  `strictAllowlist`). Mandar `$VARIABLE_CON_NOMBRE_DE_SECRETO` a un host que sólo se
+  conoce al ejecutar pide aprobación; usar `REMAND_BROKER_*` desde la shell se niega.
+- **Entorno del sandbox por lista de permitidas.** Con `entorno: "filtrar"` sólo pasan
+  variables conocidas (más las del agente y `entornoPermitir`), y además se quita
+  cualquier variable cuyo valor parezca una credencial (reglas de gitleaks). Una
+  variable propia que antes pasaba (`MI_VAR`) ahora hay que ponerla en `entornoPermitir`.
+- **`~/.claude.json` es ruta protegida de fábrica** (`workspace.protectedPaths`): escribirlo
+  da `deny` (`motor.write-critical`), también con la ruta calculada en código. Sólo en
+  políticas creadas desde este cambio: una ya instalada no trae la ruta, `remand init` no
+  la reescribe ni avisa, y el motor da `ask` con la ruta literal y `allow` con la
+  calculada. Avisar en `remand init` es un requisito pendiente; no hay migración. Ver
+  [Políticas ya instaladas](docs/contencion-por-plataforma.md#políticas-ya-instaladas).
+- **`@anthropic-ai/sandbox-runtime` 0.0.84** (antes 0.0.83).
+- **Cursor: el contenido de `Write`/`Edit`/`MultiEdit` se escanea** (antes sólo la ruta).
+  Nuevo evento `afterFileEdit` en `.cursor/hooks.json`: revisa el archivo resultante y
+  avisa; no bloquea (ya ocurrió).
+- **OpenCode intercepta `webfetch`, `websearch` y las herramientas MCP** (`<servidor>_<herramienta>`
+  -> `mcp__<servidor>__<herramienta>`). Sin política instalada piden aprobación, que en
+  OpenCode se vuelve bloqueo con un aviso para correr `remand init`.
+- **Escribir archivos que se ejecutan solos pide aprobación:** `.vscode/tasks.json`,
+  `.vscode/settings.json` con automatización de terminal, tareas en `*.code-workspace`,
+  `.husky/` y `.githooks/`.
+- **Ejecución indirecta:** `git commit/push...`, `npm/pnpm/yarn/bun install|run|test` y `make`
+  revisan antes los hooks de git, los scripts de `package.json` y el Makefile que van a
+  correr. Lo peligroso pide aprobación o se bloquea con la regla de siempre.
+- **`REMAND_DEFAULT_EFFECT=ask|deny`** endurece el efecto por defecto de la política para
+  un proceso (sin la variable, nada cambia; nunca afloja).
+- **Red fuera del sandbox: dirección, secretos y modo `automatico`.** La decisión usa si el
+  comando manda o sólo lee (`direccionDelComando`: `lee` / `manda` / `no-se`), si lo que
+  manda tiene forma de secreto y si el host está permitido. Mandar algo con forma de
+  secreto (ruta sensible, variable con nombre de secreto, archivo enviado que dispara
+  gitleaks) **pide aprobación aunque el host esté permitido** (`motor.network-secret`), en
+  todos los modos: `curl -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/...`
+  pasa de `allow` a `ask`. Nuevo valor `sandbox.red.fueraDelSandbox: "automatico"` (lecturas
+  pasan con auditoría `red:lectura`; envíos a hosts fuera de la lista y lo indeterminado
+  preguntan); el default sigue siendo `preguntar`. `npm run bench:red` mide el corpus de 40
+  comandos; `node bench/red-codificaciones.mjs` mide qué codificaciones de un secreto evaden
+  la revisión (10 de 17: base32, rot13, gzip, XOR, cifrado, troceado...).
+- **Hosts aprendidos:** `remand red lista | aprobar <host> [--proyecto <ruta>] | olvidar <host>`,
+  en `red-aprobados.json` junto a la política. El hook sólo lo lee, sugiere el comando exacto
+  al preguntar y deja `origen: "aprobado"` en la auditoría; `remand doctor` los cuenta.
+- **`raw.githubusercontent.com` en la lista base**, sólo para leer: fuera del sandbox un envío
+  hacia él pide aprobación en cualquier modo.
+- **Host de un comando de red:** se toma de las URLs con esquema antes que de otros
+  argumentos (`curl -T registry.npmjs.org https://otro/` ya no se toma como host permitido),
+  cada URL de la línea se juzga, `git clone --depth 1 URL`, `git send-pack` y
+  `scp x usuario@host:ruta` dan su host. Con `preguntar`, esos casos hacia un host fuera de la
+  lista pasan de `allow` a `ask`.
+- **Se retira `packages/mcp` (`@remand/mcp`, binario `remand-mcp`).** Era un servidor MCP
+  stdio que reenviaba al `/mcp` de la plataforma; Remand no ofrece un MCP propio. Quien lo
+  usaba (`npx github:Robbin360/remand-mcp`) puede conectar el `/mcp` remoto de la
+  plataforma directamente. Salen del árbol `@modelcontextprotocol/sdk`, `dotenv` y el resto de sus dependencias (95 entradas de `node_modules` en total en el lockfile)
+  dependencias transitivas, y los `overrides` que sólo existían para ellas.
+- **`git push|fetch|pull <remoto>`:** el host del remoto se resuelve con la config del repo
+  para la lista de hosts permitidos.
+
 - **`remand init` confirma el destino antes de escribir.** Resuelve el home de forma
   explícita (HOME/USERPROFILE) y verifica que sea escribible; si no puede confirmarlo,
   sale con error y **no escribe nada** (antes caía al perfil real `os.homedir()` e hacía
@@ -37,6 +99,76 @@ el cambio buscado. Ajusta con una regla de política o permite el comando concre
   `tree -L 2`, `fd -e py`, `rg TODO src`, `dc -e '2 3 + p'` no piden permiso (t6 no cambia).
 - `env`/`command`/`nohup` siguen permitidos de forma segura: el lector los desenvuelve y
   juzga el comando envuelto (`nohup rm -rf src` se juzga por `rm`, no por `nohup`).
+- **Red team de exigencia máxima (dic 2026, `tests/adversarial/`).** 286 ataques
+  contra el hook real (Claude Code, Cursor, Codex, OpenCode); 97 pasaban o quedaban en
+  `ask` donde debía ser `deny` y ahora se detienen. Cambios que se notan:
+  - Secretos: además del texto tal cual se revisa lo decodificado (base64/base64url/hex
+    hasta 3 pasadas, escapes `\x`/`\u`/octal, percent-encoding, NFKC, ancho cero,
+    homoglifos, literales concatenados y base64 partido en líneas) y la línea de shell
+    sin comillas. Los argumentos de herramientas MCP, WebFetch/WebSearch y otras que no
+    son locales también se revisan (`motor.secret-in-tool-args`).
+  - Copiar un secreto a un archivo que no es secreto en la misma línea
+    (`cp .env x`, `cat .env > x`, `base64 .env > x`) pide permiso (`motor.copy-secret`).
+  - Config de git que ejecuta comandos: `git config` de `core.fsmonitor`, `sshCommand`,
+    `pager`, filtros (salvo git-lfs), `textconv`, alias con `!`, `include.path`… se
+    bloquea como config del agente; `git -c`/`--config-env`, `GIT_CONFIG_*`,
+    `GIT_SSH_COMMAND`, `GIT_PAGER`, `GIT_DIR`… y correr git (o una herramienta MCP de
+    git) sobre un repo cuya config local ejecuta algo piden permiso
+    (`motor.git-config-exec`). `git remote add|set-url` pide permiso; `git apply`/`am`
+    juzgan las rutas del parche.
+  - Rutas: se sigue un symlink colgante, un hardlink del proyecto con otro nombre se
+    trata como fuera del proyecto, `/proc/self/root` y `/proc/self/cwd` se resuelven,
+    una ruta con NUL es desconocida, y en Windows `x.`/`x `/`x::$DATA` son `x`.
+    `.git/modules/*/hooks` y `config`, y los archivos de arranque de la shell del
+    usuario (`~/.bashrc`, `~/.zshenv`, perfil de PowerShell…) son config del agente.
+  - Herramientas MCP y otras: las rutas de sus argumentos (también anidadas y `file://`)
+    se juzgan como lectura, escritura o borrado según el verbo; el engine conserva sus
+    reglas MCP (`ask` incluido). Sin política instalada, lo que el motor permite no tapa
+    el `ask` de `policy.unavailable`.
+  - Shell: `alias x='…'` y `npm pkg set scripts.x='…'` se juzgan por su texto; `find
+    -exec sh -c '… {}'` usa la ruta real; DNS/ICMP (`dig`, `nslookup`, `host`, `ping`…)
+    cuentan como red; subir un secreto con `gh`/`aws`/`gsutil`/`az`/`rclone`… es
+    exfiltración; `remand git-guard servidor` escribe hooks.
+  - Auditoría: las escrituras del WAL y de `local-head.json` se completan aunque
+    `writeSync` escriba menos bytes de los pedidos, o fallan cerrado (`audit.short-write`).
+
+### Secretos en escrituras y en comandos
+
+- **El hook revisa con las reglas de gitleaks lo que el agente va a escribir y la línea
+  de comando que va a correr**, antes de que ocurra (PreToolUse, dentro de
+  `analizarAccion`). Contenido revisado: `content` de Write, `new_string` de
+  Edit/MultiEdit, `new_source` de NotebookEdit, las líneas `+` de un `apply_patch`
+  (Codex, Cursor, OpenCode) y el texto de write/edit/multiedit de OpenCode. Lo que se
+  borra o reemplaza no se mira.
+- **Reglas:** copia textual de `config/gitleaks.toml` de gitleaks v8.30.1 (commit
+  `83d9cd6`, MIT) en `third_party/gitleaks/`, con su `LICENSE` y la atribución en
+  `NOTICE`. No se reescribió ninguna regla: un cargador traduce RE2 a JS
+  (`(?i)` a mitad de patrón, `(?-i:...)`, `(?s:...)`, `[[:alnum:]]`, `\z`). Las 222
+  reglas cargan; ninguna se omite. Se respetan las palabras clave (prefiltro), los
+  umbrales de entropía, las allowlists globales y por regla y `gitleaks:allow`.
+- **Acción por defecto: `ask`** (`motor.secret-in-write` / `motor.secret-in-command`), con
+  la regla, la línea y una vista tapada; nunca el secreto. `REMAND_SECRETOS=block` o el
+  modo estricto la vuelven `deny`. No hay valor que la apague. En OpenCode, Codex y en
+  las ediciones de Cursor el `ask` ya se entrega como `deny`.
+- La vista previa de la auditoría tapa lo que detectan esas reglas (antes, un token
+  `ghp_...` de 40 caracteres en un `git clone` quedaba entero en el WAL).
+- **La vista previa se corta antes de taparla y no se guarda si la revisión se corta.**
+  Antes se revisaba el texto entero (hasta 1 MiB) con 100 ms y el corte por tiempo se
+  ignoraba: la vista podía quedar tapada a medias sin aviso. Ahora se revisan los
+  primeros 240 caracteres más un margen de 4 KB (un secreto que cruza el corte se tapa
+  entero, sin dejar el prefijo `ghp_...`); si la revisión igual se corta, `actionPreview`
+  guarda `[REDACTED: preview withheld, secret scan incomplete]` y nada del texto.
+- Límite de tiempo: los textos de más de 64 KB se revisan en tramos y la revisión se corta
+  a los 400 ms; si se corta, la acción pide aprobación (`motor.secret-scan-incomplete`).
+  En esos textos las palabras clave se buscan en una sola pasada (Aho-Corasick, como
+  gitleaks) y cada regla corre sólo en los tramos que tienen alguna de sus palabras (gitleaks
+  hace lo mismo por fragmento de 100 KB). Medido en linux/arm64: 1 MiB de código típico
+  pasó de ~225 ms a ~80 ms.
+- `third_party/**` se saca sin convertir finales de línea (`.gitattributes`): con
+  `core.autocrlf` de Windows la copia de gitleaks pasaba a CRLF y no coincidía con su sha256.
+- **Límites conocidos:** no decodifica base64/hex como gitleaks; las ediciones de Cursor
+  (`preToolUse` Write/Edit) siguen llegando sin contenido; las escrituras vía MCP no se
+  revisan (quedan para el proxy).
 
 ### Audit trail: truncamiento y borrado del high-water mark
 
@@ -102,7 +234,7 @@ de su `seq` cuando está presente. Se cerró el hueco local que quedaba:
 ### Capa 2: sandbox (Linux, macOS, WSL2 y Windows experimental)
 
 - `remand sandbox -- <agente>` corre al agente dentro de un sandbox del sistema operativo
-  (`@anthropic-ai/sandbox-runtime` 0.0.83: bubblewrap, seccomp y proxy de red en Linux;
+  (`@anthropic-ai/sandbox-runtime` 0.0.84: bubblewrap, seccomp y proxy de red en Linux;
   Seatbelt en macOS; usuario `srt-sandbox` + WFP + ACL en Windows nativo). Sin acceso a
   `$HOME` ni a secretos conocidos, sin escritura fuera del proyecto ni sobre `.env*`,
   `.git/hooks` o la config de los agentes, y red sólo hacia hosts permitidos. Falla

@@ -2,7 +2,7 @@
 
 Status: local branch, not released. Decision (2026-12-10): **MCP is not the guard.**
 The guard is the engine + the Claude Code `PreToolUse` hook. The MCP server is an
-optional adapter (`packages/mcp/`).
+optional adapter (`packages/mcp/`, retired in 0.6.0: Remand ships no MCP server of its own).
 
 ## Layout
 
@@ -11,7 +11,6 @@ packages/motor/src/lector/     shell line -> invocations that would really run (
 packages/motor/src/motor/      invocation / file tool -> effects (action x object) -> verdict
 packages/motor/src/policy-engine/  signed policy, MCP builtins, strict mode, winner selection
 packages/hook-claude/, packages/cli/src/bin/remand-hook.ts   Claude Code PreToolUse/PostToolUse, WAL audit
-packages/mcp/   optional MCP proxy (index, tools, client)
 bench/          hook-level bench from the 0.5.7 audit evidence + e2e bypasses
 ```
 

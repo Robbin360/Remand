@@ -5,13 +5,69 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Palabra } from '../lector/index.js';
+import { claveEjecuta, configRepoEjecuta, variableGitEjecuta } from './gitconfig.js';
 import { clasificarPatron, clasificarRuta } from './objetos.js';
 import type { ContextoMotor, Efecto } from './tipos.js';
 
 export interface OpcionesGit {
   /** Un ref creado en HEAD justo antes (con &&) conserva los commits locales. */
   respaldo?: string;
+  /** Asignaciones de entorno de la invocación (`GIT_DIR=... git status`). */
+  entorno?: Array<{ nombre: string; valor: Palabra }>;
+  /** Ya se revisó la config que ejecuta (llamada interna). */
+  sinConfig?: boolean;
 }
+
+/**
+ * Lo que hace que este `git` ejecute comandos fuera de lo revisado: `-c clave=valor`,
+ * `--config-env`, variables GIT_* y la config local del repo sobre el que corre.
+ */
+function efectosConfigQueEjecuta(t: string[], i: number, ctx: ContextoMotor, origen: string, opciones: OpcionesGit): Efecto[] {
+  const motivos: string[] = [];
+  const dirs: string[] = [];
+  let gitDir: string | undefined;
+  for (let k = 0; k < i; k++) {
+    const flag = t[k];
+    const siguiente = t[k + 1] ?? '';
+    let par = '';
+    if (flag === '-c') par = siguiente;
+    else if (flag.startsWith('-c') && flag.length > 2 && !flag.startsWith('--')) par = flag.slice(2);
+    if (par) {
+      const eq = par.indexOf('=');
+      const m = claveEjecuta(eq >= 0 ? par.slice(0, eq) : par, eq >= 0 ? par.slice(eq + 1) : 'true');
+      if (m) motivos.push(`git -c ${m}`);
+    }
+    const env = flag === '--config-env' ? siguiente : flag.startsWith('--config-env=') ? flag.slice('--config-env='.length) : '';
+    if (env) {
+      const clave = env.split('=')[0] ?? '';
+      // el valor sale de una variable: si la clave puede ejecutar algo, no se sabe qué
+      const m = claveEjecuta(clave, 'x');
+      if (m) motivos.push(`git --config-env ${m} (value from the environment)`);
+    }
+    if (flag === '-C' && siguiente) dirs.push(siguiente);
+    if (flag === '--git-dir') gitDir = siguiente;
+    if (flag.startsWith('--git-dir=')) gitDir = flag.slice('--git-dir='.length);
+    if (flag === '--exec-path' || flag.startsWith('--exec-path=')) {
+      if (flag.includes('=') || (siguiente && !siguiente.startsWith('-'))) motivos.push('git --exec-path runs git sub-programs from another folder');
+    }
+  }
+  for (const a of opciones.entorno ?? []) {
+    const m = variableGitEjecuta(a.nombre, a.valor.texto);
+    if (m) motivos.push(m);
+    if (a.nombre === 'GIT_DIR') gitDir = a.valor.texto;
+  }
+  // La config local del repo (la de -C, --git-dir/GIT_DIR, o la del cwd).
+  const pathApi = ctx.platform === 'win32' ? path.win32 : path;
+  let base = ctx.cwd;
+  for (const d of dirs) base = pathApi.resolve(base, d.replace(/^~(?=$|[\/])/, ctx.homeDir));
+  const objetivo = gitDir ? pathApi.resolve(base, gitDir.replace(/^~(?=$|[\/])/, ctx.homeDir)) : base;
+  motivos.push(...configRepoEjecuta(objetivo).map((m) => `repo config: ${m}`));
+  if (!motivos.length) return [];
+  return [{ accion: 'opaque', objeto: { clase: 'desconocido' }, detalle: `git-config:${[...new Set(motivos)].join('; ')}`, origen }];
+}
+
+/** Opciones de `git config` que llevan valor (no son la clave). */
+const CONFIG_CON_VALOR = new Set(['-f', '--file', '--blob', '--type', '--default', '--comment', '--value', '--fixed-value']);
 
 const GLOBAL_CON_VALOR = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env', '--super-prefix']);
 const SOLO_LECTURA = new Set([
@@ -20,7 +76,7 @@ const SOLO_LECTURA = new Set([
   'version', 'count-objects', 'fsck', 'check-ignore', 'check-attr', 'var', 'bisect', 'range-diff', 'difftool',
 ]);
 const SUMA = new Set(['add', 'commit', 'init', 'merge', 'rebase', 'cherry-pick', 'revert', 'apply', 'am', 'mv', 'tag', 'notes', 'format-patch', 'sparse-checkout', 'maintenance', 'lfs', 'submodule', 'archive', 'bundle', 'gc', 'prune', 'repack', 'mergetool', 'citool', 'gui', 'switch', 'checkout', 'restore', 'stash', 'worktree']);
-const RED = new Set(['clone', 'fetch', 'pull', 'ls-remote', 'remote', 'request-pull', 'send-email', 'svn', 'p4']);
+const RED = new Set(['clone', 'fetch', 'pull', 'ls-remote', 'send-pack', 'remote', 'request-pull', 'send-email', 'svn', 'p4']);
 
 const esFlag = (t: string) => t.startsWith('-') && t !== '-';
 const pareceRuta = (t: string) => t === '.' || t === '*' || /\.[A-Za-z0-9]{1,8}$/.test(t) || t.endsWith('/');
@@ -55,6 +111,8 @@ export function efectosGit(args: Palabra[], ctx: ContextoMotor, origen: string, 
       return [efecto('bypass_guard', `git -c core.hooksPath=... ${sub ?? ''} runs git without Remand's git hooks`.replace(/\s+/g, ' ').trim())];
     }
   }
+  const ejecuta = opciones.sinConfig ? [] : efectosConfigQueEjecuta(t, i, ctx, origen, opciones);
+  if (ejecuta.length) return [...ejecuta, ...efectosGit(args, ctx, origen, { respaldo: opciones.respaldo, sinConfig: true })];
   if (!sub) return [efecto('run', 'log:git')];
   // Los refs de respaldo de deshacer (refs/remand/*) son estado de Remand.
   if (!SOLO_LECTURA.has(sub) && resto.some((r) => /(?:^|[\s:+^/])refs\/remand(?:\/|$)/.test(r))) {
@@ -169,14 +227,44 @@ export function efectosGit(args: Palabra[], ctx: ContextoMotor, origen: string, 
       return [efecto('run', 'log:git commit')];
     }
     case 'config': {
-      const clave = posicionales[0] ?? '';
-      const escribe = posicionales.length >= 2 || tiene('--unset', '--unset-all', '--add', '--replace-all', '--edit', '-e');
+      // Clave y valor: se saltan las opciones con valor (--file X, --type bool...).
+      const pos: string[] = [];
+      let archivo: string | undefined;
+      let global = false;
+      for (let k = 0; k < resto.length; k++) {
+        const r = resto[k];
+        const base = r.split('=')[0];
+        if (CONFIG_CON_VALOR.has(base)) {
+          const valor = r.includes('=') ? r.slice(base.length + 1) : resto[++k];
+          if (base === '-f' || base === '--file') archivo = valor;
+          continue;
+        }
+        if (r === '--global' || r === '--system') global = true;
+        if (!esFlag(r)) pos.push(r);
+      }
+      // `git config set <clave> <valor>` / `unset` (git >= 2.46)
+      if (pos[0] === 'set' || pos[0] === 'unset') pos.shift();
+      const clave = pos[0] ?? '';
+      const escribe = pos.length >= 2 || tiene('--unset', '--unset-all', '--add', '--replace-all', '--edit', '-e') || resto[0] === 'set' || resto[0] === 'unset';
       if (tiene('--edit', '-e')) return [efecto('bypass_guard', 'git config --edit can change core.hooksPath')];
       if (escribe && /^core\.hookspath$/i.test(clave)) return [efecto('bypass_guard', `git config ${resto.join(' ')} changes where git looks for hooks`)];
-      if (escribe && /^(?:core\.hookspath|core\.fsmonitor|core\.sshcommand|alias\.|include\.|includeif\.|credential\.)/i.test(clave)) {
-        return [efecto('opaque', `git config ${clave} changes what git runs`)];
-      }
+      const destino = archivo ? clasificarRuta(archivo, ctx) : { clase: 'config_agente' as const, ruta: global ? '~/.gitconfig' : '.git/config' };
+      const motivo = escribe ? claveEjecuta(clave, pos.slice(1).join(' ') || 'x') : null;
+      // Una clave que hace que git ejecute un comando es config que apaga la revisión: misma regla que escribir .git/config.
+      if (motivo) return [{ accion: 'write', objeto: { ...destino, clase: 'config_agente' }, detalle: `git config: ${motivo}`, origen }];
+      if (escribe && archivo) return [{ accion: 'write', objeto: destino, origen }];
+      if (escribe && /^(?:credential\.|url\.)/i.test(clave)) return [efecto('opaque', `git config ${clave} changes credentials or where git connects`)];
       return [efecto('run', 'log:git config')];
+    }
+    case 'remote': {
+      // Agregar o cambiar un remoto: el próximo push puede mandar el repo (con lo que tenga) a otro host.
+      if (['add', 'set-url'].includes(resto[0] ?? '')) return [efecto('opaque', `git remote ${resto[0]} ${resto.slice(1).filter((r) => !esFlag(r)).join(' ')} points the repo at another remote`)];
+      return [efecto('network', 'git remote')];
+    }
+    case 'apply':
+    case 'am': {
+      if (tiene('--check', '--stat', '--numstat', '--summary')) return [efecto('run', `git ${sub} --check`)];
+      return efectosParche(posicionales, ctx, origen, sub);
     }
   }
   if (SOLO_LECTURA.has(sub)) return [efecto('run', `git ${sub}`)];
@@ -279,4 +367,30 @@ export function leerHead(cwd: string): { sha: string; rama?: string } | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * `git apply x.patch` / `git am`: se leen las rutas que toca el parche y se juzgan
+ * como escrituras (un parche puede traer .claude/settings.json o .git/hooks). Sin
+ * archivo legible (stdin, `git am` de un mbox ajeno), no se puede saber: opaco.
+ */
+function efectosParche(archivos: string[], ctx: ContextoMotor, origen: string, sub: string): Efecto[] {
+  if (!archivos.length) return [{ accion: 'opaque', objeto: { clase: 'desconocido' }, detalle: `git ${sub} reads a patch from stdin`, origen }];
+  const efectos: Efecto[] = [];
+  for (const a of archivos) {
+    let texto: string;
+    try {
+      const ruta = (ctx.platform === 'win32' ? path.win32 : path).resolve(ctx.cwd, a);
+      if (fs.statSync(ruta).size > 8 * 1024 * 1024) throw new Error('too large');
+      texto = fs.readFileSync(ruta, 'utf8');
+    } catch {
+      efectos.push({ accion: 'opaque', objeto: { clase: 'desconocido' }, detalle: `git ${sub} ${a}: the patch cannot be read before it runs`, origen });
+      continue;
+    }
+    const rutas = new Set<string>();
+    for (const m of texto.matchAll(/^(?:\+\+\+ b\/|diff --git a\/\S+ b\/|rename to |copy to )(.+)$/gm)) rutas.add(m[1]!.trim());
+    if (!rutas.size) efectos.push({ accion: 'opaque', objeto: { clase: 'desconocido' }, detalle: `git ${sub} ${a}: no file paths found in the patch`, origen });
+    for (const r of rutas) efectos.push({ accion: 'write', objeto: clasificarRuta(r, ctx), origen });
+  }
+  return efectos;
 }

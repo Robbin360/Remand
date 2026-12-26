@@ -12,6 +12,7 @@
     "./lector": "./build/lector/index.js",
     "./policy-engine": "./build/policy-engine/index.js",
     "./objetos": "./build/motor/objetos.js",
+    "./secretos": "./build/motor/secretos/index.js",
     "./tipos": "./build/motor/tipos.js",
     "./version": "./build/version.js",
     "./*": "./build/*"

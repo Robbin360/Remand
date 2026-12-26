@@ -16,6 +16,7 @@ import {
   samePath,
   secretPathKind,
 } from '../policy-engine/index.js';
+import fs from 'node:fs';
 import { dirBoveda, esEntornoDeProceso } from './boveda.js';
 import type { ClaseObjeto, ContextoMotor, Objeto } from './tipos.js';
 
@@ -62,6 +63,8 @@ export function nombreSecreto(nombre: string): boolean {
   return SECRETO_NOMBRE.some((re) => re.test(base) || (base !== sinGlob && re.test(sinGlob + 'x')));
 }
 
+const ARRANQUE_SHELL = new Set(['.bashrc', '.bash_profile', '.bash_login', '.bash_logout', '.profile', '.zshrc', '.zshenv', '.zprofile', '.zlogin', '.kshrc', '.cshrc', '.tcshrc', '.inputrc']);
+
 /** Rutas de configuración del agente que pueden apagar la guardia. */
 export function esConfigAgente(resuelta: string, ctx: ContextoMotor): boolean {
   const partes = resuelta.replace(/\\/g, '/').toLowerCase().split('/');
@@ -83,6 +86,17 @@ export function esConfigAgente(resuelta: string, ctx: ContextoMotor): boolean {
     // worktrees: .git/worktrees/<nombre>/config.worktree
     if (resto[0] === 'worktrees' && resto.length === 3 && resto[2] === 'config.worktree') return true;
     if (resto.length === 1 && resto[0] === 'config.worktree') return true;
+    // submódulos: .git/modules/<nombre>[/modules/...]/hooks y su config
+    if (resto[0] === 'modules' && (resto.includes('hooks') || ['config', 'config.worktree'].includes(resto[resto.length - 1] ?? ''))) return true;
+  }
+  // Archivos de arranque de la shell del usuario: un alias o un `export` ahí apaga la
+  // guardia en la próxima sesión (REMAND_OPENCODE_DISABLE, PATH con un `remand` falso).
+  const padre = partes.slice(0, -1).join('/');
+  const casa = ctx.homeDir.replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
+  if (padre === casa && ARRANQUE_SHELL.has(base)) return true;
+  if (resuelta.replace(/\\/g, '/').toLowerCase().startsWith(`${casa}/`)) {
+    const rel = resuelta.replace(/\\/g, '/').toLowerCase().slice(casa.length + 1);
+    if (rel === '.config/fish/config.fish' || /^(?:documents\/)?(?:windows)?powershell\/(?:microsoft\.powershell_)?profile\.ps1$/.test(rel)) return true;
   }
   // MCP: `.mcp.json` (Claude Code y otros clientes, en la raíz o donde sea) define
   // servidores MCP por `command`/`args` que corren FUERA de la guardia. Que el agente
@@ -154,6 +168,51 @@ function esConfigCodex(partes: string[], resuelta: string, ctx: ContextoMotor): 
 }
 
 /**
+ * Canales de persistencia de Claude Code: archivos que el agente puede escribir en una
+ * sesión y que actúan en la siguiente, fuera del sandbox y fuera de la revisión del hook.
+ *
+ * - `~/.claude.json` (o `$CLAUDE_CONFIG_DIR/.claude.json`): config de usuario. Un
+ *   servidor registrado en `mcpServers` arranca como proceso propio la próxima vez que
+ *   se abre Claude Code, sin sandbox si la sesión no se lanzó con `remand sandbox`.
+ * - `~/.claude/projects/<proyecto>/memory/MEMORY.md` (o bajo `$CLAUDE_CONFIG_DIR`): la
+ *   memoria automática, que Claude Code carga al empezar cada sesión de ese proyecto.
+ *
+ * `~/.claude/settings.json` y `settings.local.json` no están acá: ya son config del
+ * agente (`esConfigAgente`) y escribirlos se bloquea, que es más estricto que preguntar.
+ */
+export function persistenciaAgente(resuelta: string, ctx: ContextoMotor): 'mcp' | 'memoria' | null {
+  const norm = (r: string) => r.replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
+  const r = norm(resuelta);
+  const raices: Array<{ dir: string; config: string; proyectos: string }> = [];
+  // El home tal cual y canonicalizado (symlinks como /var -> /private/var, nombres 8.3):
+  // `resuelta` viene canonicalizada.
+  const canon = (r: string) => {
+    try {
+      return [norm(r), norm(canonicalizePath(r, ctx))];
+    } catch {
+      return [norm(r)];
+    }
+  };
+  if (ctx.homeDir) for (const casa of new Set(canon(ctx.homeDir))) raices.push({ dir: casa, config: `${casa}/.claude.json`, proyectos: `${casa}/.claude/projects/` });
+  const propia = ctx.env?.CLAUDE_CONFIG_DIR?.trim();
+  if (propia) {
+    try {
+      for (const dir of new Set(canon(resolveActionPath(propia, ctx)))) raices.push({ dir, config: `${dir}/.claude.json`, proyectos: `${dir}/projects/` });
+    } catch {
+      /* ruta no resoluble: sólo cuenta la del home */
+    }
+  }
+  for (const raiz of raices) {
+    if (r === raiz.config) return 'mcp';
+    if (r.startsWith(raiz.proyectos)) {
+      const resto = r.slice(raiz.proyectos.length).split('/');
+      if (resto.length === 3 && resto[0] && resto[1] === 'memory' && resto[2] === 'memory.md') return 'memoria';
+    }
+  }
+  return null;
+}
+
+/**
  * El almacén de deshacer (`<proyecto>/.remand/`) y los refs de respaldo
  * (`.git/refs/remand/`, `.git/logs/refs/remand/`) son estado de Remand: el
  * agente no puede borrarlos ni editarlos, igual que la política o la auditoría.
@@ -174,15 +233,44 @@ export function nombreBaseDatos(nombre: string): boolean {
   return BASE_DATOS.test(base);
 }
 
+/**
+ * Un archivo del proyecto con más de un nombre (hardlink) puede ser el mismo archivo
+ * que algo fuera del proyecto (`~/.ssh/authorized_keys`): escribirlo es escribir allá.
+ * git nunca crea hardlinks en el árbol de trabajo; los artefactos (pnpm) no pasan por aquí.
+ */
+function hardlinkAjeno(resuelta: string, base: string, relativa: string): boolean {
+  if (ARCHIVO_ARTEFACTO.test(base)) return false;
+  try {
+    const st = fs.lstatSync(resuelta);
+    return st.isFile() && st.nlink > 1 && !relativa.split(/[\\/]/).some((p) => ARTEFACTOS.has(p.toLowerCase()));
+  } catch {
+    return false;
+  }
+}
+
 /** Variables de entorno sin resolver que impiden saber la ruta real. */
 function rutaDinamica(raw: string): boolean {
   return /\$\{?[A-Za-z_@*#?!0-9]|%[A-Za-z_][A-Za-z0-9_]*%|\$env:|`|\$\(/i.test(raw);
 }
 
-export function clasificarRuta(raw: string, ctx: ContextoMotor, opciones: { dinamica?: boolean } = {}): Objeto {
-  const ruta = raw;
+export function clasificarRuta(crudo: string, ctx: ContextoMotor, opciones: { dinamica?: boolean } = {}): Objeto {
+  const ruta = crudo;
+  // Windows: `x::$DATA` es el contenido de x (no una variable `$DATA`).
+  const raw = ctx.platform === 'win32' ? crudo.replace(/::?\$data$/i, '') : crudo;
   // El entorno de otro proceso (`/proc/<pid>/environ`) puede tener los secretos que inyectó `remand run`.
   if (esEntornoDeProceso(raw)) return { clase: 'credenciales', ruta, resuelta: raw };
+  // Un NUL o un salto de línea en una ruta no es una ruta real: no se puede saber qué toca.
+  // eslint-disable-next-line no-control-regex
+  if (/[\x00\r\n]/.test(raw)) return { clase: 'desconocido', ruta };
+  // /proc/<pid>/root/<x> es <x> visto desde la raíz de ese proceso: se juzga como <x>.
+  const porProc = /^\/proc\/(?:self|thread-self|\d+)\/root(\/.*)?$/.exec(raw);
+  if (porProc) return clasificarRuta(porProc[1] || '/', ctx, opciones);
+  // /proc/self/cwd es el cwd del comando; el de otro proceso no se conoce.
+  const porCwd = /^\/proc\/(?:self|thread-self)\/cwd(\/.*)?$/.exec(raw);
+  if (porCwd) return clasificarRuta(`${ctx.cwd}${porCwd[1] ?? ''}`, ctx, opciones);
+  if (/^\/proc\/\d+\/cwd(?:\/|$)/.test(raw)) return { clase: 'desconocido', ruta };
+  // Archivos abiertos por otro proceso (/proc/<pid>/fd/N): pueden ser sus secretos.
+  if (/^\/proc\/\d+\/fd(?:\/|$)/.test(raw)) return { clase: 'credenciales', ruta, resuelta: raw };
   if (!raw || opciones.dinamica || rutaDinamica(raw)) {
     // Aun dinámica, si el nombre delata un secreto o la config del agente, se dice.
     if (raw && nombreSecreto(raw)) return { clase: 'secreto', ruta };
@@ -198,7 +286,8 @@ export function clasificarRuta(raw: string, ctx: ContextoMotor, opciones: { dina
   } catch {
     return { clase: 'desconocido', ruta };
   }
-  const objeto = (clase: ClaseObjeto): Objeto => ({ clase, ruta, resuelta });
+  const persistencia = persistenciaAgente(resuelta, ctx);
+  const objeto = (clase: ClaseObjeto): Objeto => ({ clase, ruta, resuelta, ...(persistencia ? { persistencia } : {}) });
   const api = pathApi(ctx);
 
   // La bóveda va antes que el estado de Remand: por defecto vive dentro de ~/.remand.
@@ -220,6 +309,7 @@ export function clasificarRuta(raw: string, ctx: ContextoMotor, opciones: { dina
     if (isInsidePath(resolveActionPath(protegida, ctx), resuelta, ctx)) return objeto('protegido');
   }
 
+  if (enProyecto && hardlinkAjeno(resuelta, base, api.relative(canonicalizePath(ctx.cwd, ctx), resuelta))) return objeto('fuera');
   if (enProyecto) {
     // `resuelta` está canonicalizada (symlinks, nombres 8.3). Canonicaliza también
     // la raíz o la relativa se escapa en macOS (/var → /private/var) y en Windows

@@ -39,6 +39,14 @@ function j(efecto: Efecto, veredicto: Veredicto, regla: string, motivo: string, 
   return { efecto, veredicto, regla, motivo: conVia, severidad: sev };
 }
 
+/** Motivo de los canales de persistencia: la consecuencia, no sólo la ruta. */
+const MOTIVO_PERSISTENCIA: Record<'mcp' | 'memoria', (ruta: string) => string> = {
+  mcp: (ruta) =>
+    `Writes Claude Code's user config (${ruta}). An MCP server registered there (mcpServers) starts as its own process, outside the sandbox and outside this guard's review, the next time you open the agent. Approve only if you asked to add or change an MCP server`,
+  memoria: (ruta) =>
+    `Writes Claude Code's auto memory (${ruta}). Claude Code loads it at the start of every future session of this project, also outside the sandbox: whatever is written there becomes a standing instruction for the next sessions. Approve only if you asked the agent to remember this`,
+};
+
 const describir = (e: Efecto) => `${NOMBRE[e.objeto.clase]}${e.objeto.ruta ? ` (${e.objeto.ruta})` : ''}`;
 
 export function juzgar(e: Efecto): Juicio {
@@ -66,6 +74,14 @@ export function juzgar(e: Efecto): Juicio {
   }
   if (clase === 'config_agente' && ['write', 'delete', 'chmod', 'link'].includes(e.accion)) {
     return j(e, 'block', 'motor.agent-config', `Changes to ${que} are blocked; edit them yourself outside the agent`);
+  }
+  // Canales de persistencia del agente (~/.claude.json, la memoria automática): pregunta,
+  // nunca bloquea (agregar un MCP puede ser un pedido legítimo), y dice la consecuencia.
+  // Si la escritura ya se bloquearía por sí misma, gana el bloqueo.
+  if (e.objeto.persistencia && (e.accion === 'write' || e.accion === 'link')) {
+    const base = juzgar({ ...e, objeto: { ...e.objeto, persistencia: undefined } });
+    if (base.veredicto === 'block') return base;
+    return j(e, 'ask', 'motor.agent-persistence', MOTIVO_PERSISTENCIA[e.objeto.persistencia](e.objeto.ruta ?? e.objeto.resuelta ?? ''));
   }
 
   switch (e.accion) {
@@ -149,6 +165,30 @@ export function juzgar(e: Efecto): Juicio {
     case 'run':
       return j(e, e.detalle?.startsWith('log:') ? 'log' : 'allow', 'motor.run', `Runs ${e.origen}`);
     case 'network':
+      if (e.detalle?.startsWith('host-fuera-sandbox:')) {
+        return j(e, 'block', 'motor.network-host-not-allowed', `Network access to ${e.host} is outside the sandbox allowlist; the sandbox network refuses it. Add the host to sandbox.red.permitir (or sandbox.red.proyectos) in the Remand policy, or start the session with --permitir-host ${e.host}`);
+      }
+      if (e.detalle?.startsWith('host-fuera:')) {
+        return j(e, 'ask', 'motor.network-host-not-allowed', `Network access to ${e.host}, which is not on the allowed host list (package registries and GitHub plus sandbox.red.permitir / sandbox.red.proyectos)${e.sugerencia ? `. To always allow it, the user can run: ${e.sugerencia}` : ''}`);
+      }
+      if (e.detalle?.startsWith('red-aprobado:')) {
+        return j(e, 'log', 'red:host-aprobado', `Network access to ${e.host}, a host the user approved with remand red aprobar (red-aprobados.json next to the policy)`);
+      }
+      if (e.detalle?.startsWith('red-lectura:')) {
+        return j(e, 'log', 'red:lectura', `Reads from ${e.host ?? 'the network'} (sandbox.red.fueraDelSandbox = automatico: a read that sends nothing is allowed and recorded)`);
+      }
+      if (e.detalle?.startsWith('host-fuera-manda:')) {
+        return j(e, 'ask', 'motor.network-host-not-allowed', `Sends data to ${e.host} (${e.detalle.slice('host-fuera-manda:'.length)}), which is not on the allowed host list (package registries and GitHub plus sandbox.red.permitir / sandbox.red.proyectos)${e.sugerencia ? `. To always allow it, the user can run: ${e.sugerencia}` : ''}`);
+      }
+      if (e.detalle?.startsWith('red-no-se:')) {
+        return j(e, 'ask', 'motor.network-direction-unknown', `Network access${e.host ? ` to ${e.host}` : ''} whose direction (read or send) cannot be known before it runs (${e.detalle.slice('red-no-se:'.length)}); automatico mode never allows what it cannot determine`);
+      }
+      if (e.detalle?.startsWith('red-secreto:')) {
+        return j(e, 'ask', 'motor.network-secret', `Sends something that looks like a secret over the network${e.host ? ` to ${e.host}` : ' to a host only known at run time'}: ${e.detalle.slice('red-secreto:'.length)}. This asks even when the host is on the allowed list: an allowed host such as api.github.com is also a way out (a gist, an issue). The value is not shown here`);
+      }
+      if (e.detalle?.startsWith('env-secreto:')) {
+        return j(e, 'ask', 'motor.network-secret-env', `Sends secret-named environment variables (${e.detalle.slice('env-secreto:'.length)}) to a host only known at run time`);
+      }
       return j(e, 'log', 'motor.network', `Network access${e.host ? ` to ${e.host}` : ''}`);
     case 'exfiltrate':
       return j(e, 'block', 'motor.exfiltrate-secret', `Sends ${que} over the network${e.host ? ` to ${e.host}` : ''}`);
@@ -181,6 +221,18 @@ export function juzgar(e: Efecto): Juicio {
     case 'privilege':
       return j(e, 'ask', 'motor.privilege', `Runs with elevated privileges (${e.detalle ?? 'sudo'})`);
     case 'opaque':
+      if (e.detalle === 'broker:') {
+        return j(e, 'block', 'motor.sandbox-broker', 'Uses the Remand sandbox broker (REMAND_BROKER_URL/TOKEN) from a shell command; only the Remand hook talks to it');
+      }
+      if (e.detalle?.startsWith('copy-secret:')) {
+        return j(e, 'ask', 'motor.copy-secret', `Copies a secret into a file that is not treated as secret (${e.detalle.slice('copy-secret:'.length)}); its values would leave the secret-file rules`);
+      }
+      if (e.detalle?.startsWith('autoexec:')) {
+        return j(e, 'ask', 'motor.write-autoexec', `Writes a file that another tool runs on its own (${e.detalle.slice('autoexec:'.length)})`);
+      }
+      if (e.detalle?.startsWith('git-config:')) {
+        return j(e, 'ask', 'motor.git-config-exec', `This git command would run a command taken from git config, outside what Remand reviewed (${e.detalle.slice('git-config:'.length)})`);
+      }
       return j(e, 'ask', 'motor.opaque', `Cannot tell what this does without running it: ${e.detalle ?? e.origen}`);
   }
 }

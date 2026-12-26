@@ -107,6 +107,8 @@ export interface PolicyFinding {
   severity: Severity;
   reason: string;
   builtin: boolean;
+  /** Red fuera del sandbox: host y de dónde salió el permiso (para la auditoría `red`). */
+  red?: { host?: string; origen?: string };
 }
 
 export interface Decision {

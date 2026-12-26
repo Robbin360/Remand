@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import type { HookPayload } from '@remand/hook-claude/io';
 import { citarShell, payloadsDeParche, type VeredictoPuente } from '@remand/hook-claude/puente';
@@ -13,9 +14,20 @@ export type EventoCursor =
   | 'beforeShellExecution'
   | 'beforeMCPExecution'
   | 'beforeReadFile'
-  | 'preToolUse';
+  | 'preToolUse'
+  | 'afterFileEdit';
 
-export const EVENTOS_CURSOR: readonly EventoCursor[] = ['beforeShellExecution', 'beforeMCPExecution', 'beforeReadFile', 'preToolUse'];
+export const EVENTOS_CURSOR: readonly EventoCursor[] = ['beforeShellExecution', 'beforeMCPExecution', 'beforeReadFile', 'preToolUse', 'afterFileEdit'];
+
+/**
+ * Eventos que Cursor manda después de actuar: no pueden bloquear. Remand los revisa igual
+ * (detección posterior: queda en la auditoría y se avisa por stderr) para cubrir una
+ * escritura cuyo contenido no llegó en preToolUse.
+ */
+export const EVENTOS_POSTERIORES: ReadonlySet<string> = new Set(['afterFileEdit']);
+
+/** Tope de lo que se lee del archivo resultante en afterFileEdit (el escáner tiene su propio presupuesto). */
+const MAX_LECTURA_POSTERIOR = 1024 * 1024;
 
 /** Eventos donde Cursor hace cumplir `permission: "ask"`. En el resto, ask se entrega como deny. */
 export const EVENTOS_CON_ASK: ReadonlySet<string> = new Set(['beforeShellExecution', 'beforeMCPExecution']);
@@ -183,6 +195,19 @@ export function traducir(e: EntradaCursor, env: NodeJS.ProcessEnv = process.env)
     return { evento: ev, cliente, payloads: [{ ...base(cwdDe(e, env)), tool_name: 'Read', tool_input: { file_path: ruta } }] };
   }
 
+  if (ev === 'afterFileEdit') {
+    const ruta = texto(e.file_path);
+    if (!ruta) throw new Error('afterFileEdit sin file_path');
+    const cwd = cwdDe(e, env);
+    const nuevos = Array.isArray(e.edits)
+      ? e.edits.map((x) => (x && typeof x === 'object' ? texto((x as Record<string, unknown>).new_string) : undefined)).filter((x): x is string => Boolean(x))
+      : [];
+    // Lo que quedó en disco (el archivo resultante) y lo agregado por cada edición.
+    const disco = leerResultado(path.resolve(cwd, ruta));
+    const content = [...nuevos, ...(disco !== undefined ? [disco] : [])].join('\n');
+    return { evento: ev, cliente: 'cursor-sin-ask', payloads: [{ ...base(cwd), tool_name: 'Write', tool_input: { file_path: ruta, content } }] };
+  }
+
   // preToolUse: herramienta genérica.
   const herramienta = texto(e.tool_name);
   if (!herramienta) throw new Error('preToolUse sin tool_name');
@@ -203,14 +228,54 @@ export function traducir(e: EntradaCursor, env: NodeJS.ProcessEnv = process.env)
     const parche = texto(input.patch) ?? texto(input.patchText);
     if (parche && !rutaDe(input)) return { evento: ev, cliente, payloads: payloadsDeParche(parche, base(cwd)) };
     const ruta = rutaDe(input);
-    // Sin ruta reconocible se manda sin ruta: el motor lo trata como opaco (pide aprobación → deny aquí).
-    return { evento: ev, cliente, payloads: [{ ...base(cwd), tool_name: 'Write', tool_input: ruta ? { file_path: ruta } : {} }] };
+    // El contenido viaja al motor (secretos y reglas de escritura), con los nombres de campo
+    // de Claude. Sin ruta reconocible se manda sin ruta: el motor lo trata como opaco.
+    return { evento: ev, cliente, payloads: [{ ...base(cwd), ...escrituraConContenido(herramienta, input, ruta) }] };
   }
   if (herramienta === 'Grep' || herramienta === 'Glob' || herramienta === 'LS') {
     return { evento: ev, cliente, payloads: [{ ...base(cwd), tool_name: herramienta, tool_input: input }] };
   }
   // Task, WebFetch y demás: el motor las registra como "otras" con su política.
   return { evento: ev, cliente, payloads: [{ ...base(cwd), tool_name: herramienta, tool_input: input }] };
+}
+
+/** Campos de contenido de las herramientas de escritura de Cursor, con los nombres que lee el motor. */
+function escrituraConContenido(herramienta: string, input: Record<string, unknown>, ruta: string | undefined): Pick<HookPayload, 'tool_name' | 'tool_input'> {
+  const conRuta: Record<string, unknown> = ruta ? { file_path: ruta } : {};
+  const nuevo = texto(input.new_string) ?? texto(input.newString) ?? texto(input.new_str) ?? texto(input.replacement);
+  const viejo = texto(input.old_string) ?? texto(input.oldString) ?? texto(input.old_str);
+  if (Array.isArray(input.edits)) {
+    const edits = input.edits
+      .filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === 'object')
+      .map((x) => ({ old_string: texto(x.old_string) ?? texto(x.oldString) ?? '', new_string: texto(x.new_string) ?? texto(x.newString) ?? '' }));
+    return { tool_name: 'MultiEdit', tool_input: { ...conRuta, edits } };
+  }
+  if (nuevo !== undefined || (herramienta !== 'Write' && herramienta !== 'Create' && viejo !== undefined)) {
+    return { tool_name: 'Edit', tool_input: { ...conRuta, old_string: viejo ?? '', new_string: nuevo ?? '' } };
+  }
+  if (herramienta === 'EditNotebook') {
+    const fuente = texto(input.new_source) ?? texto(input.new_string) ?? texto(input.content);
+    return { tool_name: 'Write', tool_input: { ...conRuta, ...(fuente !== undefined ? { content: fuente } : {}) } };
+  }
+  const contenido = typeof input.content === 'string' ? input.content : typeof input.contents === 'string' ? input.contents : typeof input.file_text === 'string' ? input.file_text : typeof input.text === 'string' ? input.text : undefined;
+  return { tool_name: 'Write', tool_input: { ...conRuta, ...(contenido !== undefined ? { content: contenido } : {}) } };
+}
+
+function leerResultado(ruta: string): string | undefined {
+  try {
+    const st = fs.statSync(ruta);
+    if (!st.isFile()) return undefined;
+    const fd = fs.openSync(ruta, 'r');
+    try {
+      const buf = Buffer.alloc(Math.min(st.size, MAX_LECTURA_POSTERIOR));
+      fs.readSync(fd, buf, 0, buf.length, 0);
+      return buf.toString('utf8');
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return undefined;
+  }
 }
 
 export interface RespuestaCursor {
@@ -227,6 +292,15 @@ export function respuesta(evento: string | undefined, v: VeredictoPuente, superf
     const r = respuesta(undefined, v);
     const motivo = JSON.parse(r.stdout).agent_message as string;
     return { stdout: `${JSON.stringify({ decision: 'deny', reason: motivo })}\n`, stderr: r.stderr, exitCode: 2 };
+  }
+  if (evento && EVENTOS_POSTERIORES.has(evento)) {
+    // Ya ocurrió: no se puede bloquear. Queda en la auditoría y se avisa.
+    if (v.efecto === 'allow') return { stdout: '{}\n', stderr: '', exitCode: 0 };
+    return {
+      stdout: '{}\n',
+      stderr: `Remand detectó, después de la edición, algo que habría pedido aprobación o bloqueado (${v.regla}): ${v.motivo}. Revísalo; \`remand-hook deshacer\` puede volver atrás.\n`,
+      exitCode: 0,
+    };
   }
   if (v.efecto === 'allow') return { stdout: `${JSON.stringify({ permission: 'allow' })}\n`, stderr: '', exitCode: 0 };
   if (v.efecto === 'ask' && evento && EVENTOS_CON_ASK.has(evento)) {
