@@ -850,7 +850,17 @@ function runDeshacer(args: string[]): void {
       process.exit(0);
     }
     writeStdout(`Restaurado ${id}.\n`);
-    if (r.previo) writeStdout(`  El estado anterior quedó en ${r.previo.id} (para volver: remand deshacer ${r.previo.id})\n`);
+    if (r.previo) {
+      // Si el estado anterior no guarda archivos ni git (lo que cubría no existía, p. ej. el
+      // archivo que esta restauración recreó), `remand deshacer <previo>` no vuelve a nada:
+      // no borra lo restaurado. No se ofrece como camino de vuelta.
+      const previo = leerManifiesto(raiz, r.previo.id);
+      if (!previo.archivos.length && !previo.git) {
+        writeStdout(`  El estado anterior quedó en ${previo.id} (no se puede reponer: lo que cubría no existía, así que ese respaldo no guarda archivos ni git)\n`);
+      } else {
+        writeStdout(`  El estado anterior quedó en ${previo.id} (para volver: remand deshacer ${previo.id})\n`);
+      }
+    }
     for (const ruta of r.restaurados) writeStdout(`  restaurado: ${ruta}\n`);
     for (const nota of r.notas) writeStdout(`  ${nota}\n`);
     process.exit(0);
