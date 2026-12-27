@@ -16,38 +16,38 @@ Estado: beta temprana (0.6.0), sin publicar en npm. Se instala desde el repo ([I
 
 ## Deshacer, en real
 
-Salida real en Windows 11 (PowerShell) con `remand 0.6.0` instalado desde el tarball del repo en un prefijo temporal. `remand pre --client claude-code` recibe el payload `PreToolUse` que manda Claude Code para `rm nota.txt`: permite la acción y guarda el respaldo antes de que el archivo se borre. El borrado se hace a mano en la demo para aislar el deshacer.
+Salida real en Linux (Debian 13 trixie, aarch64, Node 22.24.0) con `remand 0.6.0` instalado desde el tarball del repo (`remand-0.6.0.tgz` y `remand-linux-arm64-0.6.0.tgz`) en un prefijo temporal. `remand pre --client claude-code` recibe el payload `PreToolUse` que manda Claude Code para `rm nota.txt`: permite la acción y guarda el respaldo antes de que el archivo se borre. El borrado se hace a mano en la demo para aislar el deshacer.
 
 ```text
-PS> remand --version
+$ remand --version
 remand 0.6.0
-PS> Get-Content nota.txt
+$ cat nota.txt
 nota importante de la demo
-PS> remand pre --client claude-code < payload.json   # hook PreToolUse de Claude Code: decide y respalda
-PS> Remove-Item nota.txt
-PS> Test-Path nota.txt   # tras borrar
-False
-PS> remand deshacer lista
-Respaldos en C:\Users\felix\AppData\Local\Temp\remand-demo-undo-b3\mi-proyecto (del más nuevo al más viejo):
-  20261218-183940-85eba8  18/12/2026, 6:39:40 p.m.  1 ruta(s), 27 B  Bash: rm nota.txt
+$ remand pre --client claude-code < payload.json   # hook PreToolUse de Claude Code: decide y respalda
+$ rm nota.txt
+$ test -e nota.txt; echo $?   # tras borrar: 1 = no existe
+1
+$ remand deshacer lista
+Respaldos en /tmp/remand-demo/mi-proyecto (del más nuevo al más viejo):
+  20261227-002105-5a47bc  27-12-2026, 12:21:05 a. m.  1 ruta(s), 27 B  Bash: rm nota.txt
 
 Ver detalle: remand deshacer ver <id>    Restaurar: remand deshacer <id>
-PS> remand deshacer ver 20261218-183940-85eba8
-Respaldo 20261218-183940-85eba8
-  creado:      Fri 2026-12-18 6:39 PM (UTC-03:00)
+$ remand deshacer ver 20261227-002105-5a47bc
+Respaldo 20261227-002105-5a47bc
+  creado:      2026-12-27T03:21:05.230Z
   herramienta: Bash (claude-code, cliente claude-code)
   comando:     rm nota.txt
-  cwd:         C:\Users\felix\AppData\Local\Temp\remand-demo-undo-b3\mi-proyecto
+  cwd:         /tmp/remand-demo/mi-proyecto
   veredicto:   allow (motor.delete-file)
   tamaño:      27 B, 1 archivo(s)
   integridad:  OK
   rutas:
     archivo nota.txt  27 B
-PS> remand deshacer 20261218-183940-85eba8
-Restaurado 20261218-183940-85eba8.
-  El estado anterior quedó en 20261218-183943-2fa854 (para volver: remand deshacer 20261218-183943-2fa854)
+$ remand deshacer 20261227-002105-5a47bc
+Restaurado 20261227-002105-5a47bc.
+  El estado anterior quedó en 20261227-002105-d727e2 (no se puede reponer: lo que cubría no existía, así que ese respaldo no guarda archivos ni git)
   restaurado: nota.txt
-PS> Get-Content nota.txt   # restaurado
+$ cat nota.txt   # restaurado
 nota importante de la demo
 ```
 
