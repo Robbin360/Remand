@@ -4,8 +4,8 @@ Listing: no hay un listado activo en Glama.
 
 Use this copy if a listing is created.
 
-**Title:** Remand — Policy, Approval & Audit Control Plane
+**Title:** Remand — Local Supervisor for AI Coding Agents
 
-**Description (≈ 600 chars):**
+**Description:**
 
-Policy, approval and audit control plane for AI agent actions sent to Remand. Each action is checked against your tenant's policies and is blocked, auto-approved, or held for a human. Humans decide out of band: allowlisted Telegram users or a separate approver key. The agent's own key can only check, request, and read the audit trail. Approval and policy tools return 403 for it. The audit trail is append-only, enforced by the database. Enforcement is opt-in: other MCP servers are not intercepted, and there is no transparent proxy yet. A public dry-run demo is available. Early beta. Not affiliated with other security or audit projects.
+Local supervisor for AI coding agents (Claude Code, OpenCode, Cursor, Codex CLI). A hook checks each tool call against your policy before it runs and allows it, asks you, or blocks it, based on what the action does. `remand sandbox` runs the agent inside the OS sandbox for when the hook is not enough. Before a destructive action Remand keeps a local backup, and `remand deshacer <id>` restores it. Decisions go to a local hash-chained file that anyone with the same OS account can edit. No account and no server: everything runs on your machine. It does not proxy MCP servers. Early beta. Not affiliated with other security or audit projects.

@@ -3,7 +3,7 @@
   "sourceRepo": "github.com/Robbin360/Remand-platform",
   "sourcePath": "packages/policy-engine/src",
   "sourceCommit": "484244559a0d5a6b6824539ae863d76c227e1547",
-  "hashMethod": "sha256 de los bytes del archivo de origen, tal cual está en sourceRepo/sourcePath en sourceCommit (verificado 2026-12-25 contra la API de GitHub; main del origen da los mismos 8 hashes). Describe el ORIGEN, no la copia local: la copia agrega una cabecera de 4 líneas (sin ella, canonical.ts, index.ts y signatures.ts coinciden byte a byte), y los archivos de localDivergence ya no son copia del origen.",
+  "hashMethod": "sha256 de los bytes de cada archivo tal como estaba en sourceRepo/sourcePath en sourceCommit. El origen es un repositorio privado: los hashes describen una foto de ese commit, y nadie sin acceso a ese repo puede comprobarlos. Describen el origen, no la copia local: la copia agrega una cabecera de 4 líneas (sin ella, canonical.ts, index.ts y signatures.ts coinciden byte a byte con el origen), y los 5 archivos de localDivergence cambiaron aquí desde entonces, así que ya no son copia del origen.",
   "files": [
     {
       "path": "canonical.ts",
