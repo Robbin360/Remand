@@ -7,7 +7,6 @@ Remand has two independent enforcement paths:
 | Path | What it does | Status |
 |---|---|---|
 | **Local hook** (`remand-hook`) | Evaluates Claude Code `PreToolUse` actions before they run. Deny, ask, or allow locally. Signed policy, hash-chained WAL, and optional eager server anchoring. | **P0.1 in 0.5.0** |
-| **Hosted control plane** | MCP tools and API for actions routed through Remand: tenant policies, human approval, database-enforced append-only audit. | Existing |
 
 The local hook is real enforcement for the tool calls Claude Code sends through its hook API. The hosted plane governs the actions you explicitly submit to it. Neither path sees traffic you do not route through it.
 
@@ -260,7 +259,7 @@ The 19-case matrix mixes destructive cases (`DENY`), benign controls (`ALLOW`), 
 
 ## Hosted control plane
 
-**Remand is a policy, approval and audit control plane for AI agent actions that route through it. Every action sent to Remand is evaluated against your policies and blocked, auto-approved, or held for human approval, with an append-only (database-enforced) audit trail.**
+**Remand is a local supervisor for AI agent actions: it checks each action against your policies and allows, asks or blocks it, keeps a record of what happened on this machine, and can contain the agent in an OS sandbox. The record is a local file, not an immutable or externally hosted log.**
 
 It exposes MCP tools (and a matching hosted API) so agents and integrations can submit actions for a decision before *your* code proceeds.
 
@@ -279,19 +278,6 @@ Then ask your agent to use Remand, for example:
 With the demo key you see the decision (pending/rejected/approved) in **dry-run mode** — no rows created, no notifications sent.
 
 **Note:** The demo key is dry-run only. For real enforcement with your own policies, use a hosted tenant key or self-host. Cold starts on the free-tier host are possible.
-
-### Hosted multi-tenant (your policies, your audit, no infra)
-
-Live today: each organization gets its own API key, its own policies, and its own isolated, append-only audit trail. The key **is** the identity (only its SHA-256 hash is stored). Tenants cannot see, approve, or audit each other's actions.
-
-1. Get your tenant keys (provisioned for early users — open an issue or contact the maintainer): an **agent key** and an **approver key**.
-2. Connect the agent with `Authorization: Bearer <agent key>` (remote URL). Never put the approver key in the agent's environment.
-3. Set your own policies with `add_policy` **using the approver key**, e.g. block all production reads:
-   ```json
-   { "name": "Block prod reads", "action_type": "db_read", "environment": "production", "hard_block": true, "priority": 1 }
-   ```
-4. Your agent calls `request_action`. High-risk actions return `pending` and wait for a human **out of band**: an allowlisted Telegram user, or your own tooling with the approver key (`approve_action` / `reject_action`). The agent's key gets 403 on those tools.
-5. Every decision lands in your org's append-only audit trail (`get_audit_trail`), attributed to the approver who made it.
 
 ### Out-of-band human approval and key roles
 
