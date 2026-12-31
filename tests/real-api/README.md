@@ -1,5 +1,7 @@
 # Real API backlog verification
 
+> **Skipped by default.** This test needs a Remand ingest server that is not public: there is no hosted deployment, and the server code lives in a private repository. Without `REMAND_REAL_API=1` the script prints that it was skipped and exits 0.
+
 This is a deployment test, not a mock and not part of CI. It creates 520 local
 WAL entries, flushes them to the configured tenant, replays the first 100 to
 verify idempotent deduplication, and submits a conflicting hash to require HTTP
@@ -16,6 +18,7 @@ Prerequisites on the real API:
 Run:
 
 ```bash
+REMAND_REAL_API=1 \
 REMAND_API_URL=https://<tu-host> \
 REMAND_API_KEY=<tenant-key> \
 node tests/real-api/backlog.mjs

@@ -23,3 +23,18 @@ export function rutaBinHook(): string {
   const aqui = path.dirname(fileURLToPath(import.meta.url));
   return path.resolve(aqui, '..', '..', 'cli', 'build', 'bin', 'remand-hook.js');
 }
+
+/**
+ * Lo que el instalador escribe en settings.json para `pre`/`post`. En el paquete
+ * instalado, `dist/remand-hook.js` junto a `dist/remand.js` es la entrada liviana
+ * del hook (sólo pre/post, sin el resto de la CLI); si no está (el repo sin
+ * empaquetar, un paquete viejo), el mismo binario de la CLI.
+ */
+export function rutaEntradaHook(): string {
+  const bin = rutaBinHook();
+  if (path.basename(bin) === 'remand.js') {
+    const liviana = path.join(path.dirname(bin), 'remand-hook.js');
+    if (fs.existsSync(liviana)) return liviana;
+  }
+  return bin;
+}

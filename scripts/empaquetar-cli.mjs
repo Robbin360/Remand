@@ -124,6 +124,32 @@ if (zodAnidado.length > 0) throw new Error(`el bundle incluyó el zod anidado de
 if (!entradas.some((p) => /(^|\/)node_modules\/zod\//.test(p))) throw new Error('el bundle no incluyó zod');
 fs.chmodSync(path.join(staging, 'dist', 'remand.js'), 0o755);
 
+// Entrada liviana del hook (sólo pre/post): es lo que `remand install claude`
+// escribe en settings.json, porque corre antes de cada llamada del agente. Lleva
+// el motor, el registro y deshacer; no los comandos de la CLI, el sandbox ni la
+// bóveda. Mismo motor que `remand pre`: los dos llaman a hook-pre.js.
+const buildHook = await build({
+  entryPoints: [path.join(raiz, 'packages', 'cli', 'build', 'bin', 'hook.js')],
+  outfile: path.join(staging, 'dist', 'remand-hook.js'),
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node22',
+  metafile: true,
+  splitting: false,
+  define: { __REMAND_VERSION__: JSON.stringify(version) },
+  alias: { zod: zodRaiz },
+  banner: {
+    js: "import { createRequire as __remandCreateRequire } from 'node:module';\nconst require = __remandCreateRequire(import.meta.url);",
+  },
+  legalComments: 'none',
+  logLevel: 'warning',
+});
+const entradasHook = Object.keys(buildHook.metafile.inputs).map((p) => p.replaceAll('\\', '/'));
+const deMas = entradasHook.filter((p) => /sandbox-runtime|node-forge|packages\/(boveda|sandbox|git-guard|hook-cursor|hook-codex)\/|cli\/build\/comandos/.test(p));
+if (deMas.length > 0) throw new Error(`la entrada del hook volvió a cargar la CLI: ${deMas[0]}`);
+fs.chmodSync(path.join(staging, 'dist', 'remand-hook.js'), 0o755);
+
 // Archivos que el CLI lee en tiempo de ejecución, junto al bundle.
 fs.copyFileSync(path.join(raiz, 'packages', 'opencode', 'remand-opencode.js'), path.join(staging, 'dist', 'remand-opencode.js'));
 

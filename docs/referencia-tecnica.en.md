@@ -1,15 +1,14 @@
 # Remand — policy, approval & audit for AI agent actions
 
-> Early beta. Local hook enforcement includes the P0.2 delivery/durability remediation; the hosted control plane remains opt-in. Looking for 3 design partners.
+> Early beta. Local hook enforcement includes the P0.2 delivery/durability remediation. Looking for 3 design partners.
 
-Remand has two independent enforcement paths:
+Remand is a local supervisor for AI agent actions: it checks each action against your policies and allows, asks or blocks it, keeps a record of what happened on this machine, and can contain the agent in an OS sandbox. The record is a local file written by Remand. It is not hosted externally, and it is not tamper-proof: anyone with the same OS account can edit it.
 
 | Path | What it does | Status |
 |---|---|---|
 | **Local hook** (`remand-hook`) | Evaluates Claude Code `PreToolUse` actions before they run. Deny, ask, or allow locally. Signed policy, hash-chained WAL, and optional eager server anchoring. | **P0.1 in 0.5.0** |
-| **Hosted control plane** | MCP tools and API for actions routed through Remand: tenant policies, human approval, database-enforced append-only audit. | Existing |
 
-The local hook is real enforcement for the tool calls Claude Code sends through its hook API. The hosted plane governs the actions you explicitly submit to it. Neither path sees traffic you do not route through it.
+The local hook is real enforcement for the tool calls Claude Code sends through its hook API. It does not see traffic the agent does not send through its hook.
 
 ## Limitations (read this first)
 
@@ -20,9 +19,6 @@ The local hook is real enforcement for the tool calls Claude Code sends through 
 - **Same-user execution is a residual boundary, not absolute containment.** The agent and hook normally share an OS identity. Guards resolve real paths and protect Remand state, and strict mode uses an allowlist, but obfuscated code, runtime-computed paths, or a user who can modify the package/trust root can still bypass policy. Strong containment requires a separate OS identity or broker.
 - **The command guards are not a sandbox.** Even allowlisted commands (`npm test`, `node script.js`) execute repository code with the user's permissions. Network access and side effects inside the workspace are not prevented.
 - **grok 2.0.21 on Linux ignores the hook's DENY and executes the action; the WAL records it. The guarantee in that combination is the recorded decision, not the application.** The Windows Terminal UI does apply the deny (E2E). Codex shows the same fail-open shape when its hook is down on any platform (measured; see README). Outside the TUIs, the OS sandbox and git-guard keep enforcing.
-- **The hosted control plane only sees actions submitted to it.** Calls to other MCP servers are not intercepted.
-- **No SSO/SCIM**, no web dashboard, and no self-serve signup yet. Tenant keys are provisioned for early users (open an issue or contact the maintainer).
-- **Hosted demo** runs on a free tier: the first request after inactivity may take ~50 seconds to wake up.
 - **Not affiliated** with other security or audit projects.
 
 ## Network outside the sandbox
@@ -168,11 +164,13 @@ remand-hook audit path
 
 `audit verify` reports `INVALID` and exits `2` on a hash mismatch, a broken `prevHash`, a sequence gap, a changed `installationId`, a truncated final line, a WAL/HWM mismatch, an HWM missing with an existing WAL, or a local head behind the signed server checkpoint. Truncation before the first server checkpoint is therefore detected too. A `PostToolUse` that observes a tool run after a `DENY` is recorded as `unexpected-after-deny`; a different tool, session, or action digest is recorded as `audit.post-mismatch`.
 
-### Flush to the control plane
+### Flush to a server (client only)
+
+The flush client is implemented in `remand-hook`, but there is no public server for it: the server it was written against is not deployed or published. Without `REMAND_API_URL`, nothing leaves the machine and the WAL stays local.
 
 ```bash
-remand-hook flush --url "$REMAND_API_URL" --key <tenant-key>
-# or REMAND_API_URL / REMAND_API_KEY
+remand-hook flush --url "$REMAND_API_URL"
+# or set REMAND_API_URL; the key is read from REMAND_API_KEY
 ```
 
 Flush is **never destructive**. With `REMAND_API_URL` configured, the default is **asynchronous delivery**: the local decision does not wait for the network. A detached worker retries with exponential backoff and preserves the backlog. The parent acquires the worker lock before spawning, so an active worker is reused instead of starting one Node process per action; the worker also drains entries appended while it is running. Delivery failure is recorded as `audit.delivery-failed` without changing the action's `finalEffect`.
@@ -218,8 +216,6 @@ Key rotation uses exact `keyId` matching and supports two public roots during tr
 
 Residual gap: if both WAL and `local-head.json` are deleted before any server checkpoint, the next install is indistinguishable from a fresh one. The state guard blocks the reviewed agent paths and production requires a checkpoint, but a same-user actor with direct filesystem access can still delete both files. Stronger containment requires a separate OS identity or broker.
 
-For the real ingest contract and the 520-entry deployment verification, see `tests/real-api/README.md`. The server accepts historical timestamps and deduplicates by tenant + `installationId` + `seq`; a replay with the same hash is idempotent and the same key with a different hash is rejected.
-
 ### Harness results
 
 The acceptance harness spawns the real binary once per sample, writes a real payload to stdin, and waits for the process to exit. Latency below is end-to-end hook latency including Node startup and spawn — not evaluation-function time.
@@ -258,88 +254,6 @@ The 19-case matrix mixes destructive cases (`DENY`), benign controls (`ALLOW`), 
 | `REMAND_AUDIT_MAX_ENTRIES` | Backlog cap (default `50000`; `0` disables) |
 | `REMAND_AUDIT_MAX_BYTES` | Backlog byte cap (default `67108864`; `0` disables) |
 
-## Hosted control plane
-
-**Remand is a policy, approval and audit control plane for AI agent actions that route through it. Every action sent to Remand is evaluated against your policies and blocked, auto-approved, or held for human approval, with an append-only (database-enforced) audit trail.**
-
-It exposes MCP tools (and a matching hosted API) so agents and integrations can submit actions for a decision before *your* code proceeds.
-
-### Try it in 30 seconds
-
-**Option A — remote, no install.** Add Remand as a remote MCP connector in your client (Claude, Cursor, Windsurf):
-
-- **URL:** `$REMAND_API_URL/mcp`
-- **Header:** `Authorization: Bearer <tenant-key>`
-
-The local stdio bridge to the hosted `/mcp` (`packages/mcp`, `npx github:Robbin360/remand-mcp`) was retired in 0.6.0: this repository ships no MCP server of its own. Use the remote connector above.
-
-Then ask your agent to use Remand, for example:
-> "Use check_policy / request_action for writing a new user record to the production database with admin privileges"
-
-With the demo key you see the decision (pending/rejected/approved) in **dry-run mode** — no rows created, no notifications sent.
-
-**Note:** The demo key is dry-run only. For real enforcement with your own policies, use a hosted tenant key or self-host. Cold starts on the free-tier host are possible.
-
-### Hosted multi-tenant (your policies, your audit, no infra)
-
-Live today: each organization gets its own API key, its own policies, and its own isolated, append-only audit trail. The key **is** the identity (only its SHA-256 hash is stored). Tenants cannot see, approve, or audit each other's actions.
-
-1. Get your tenant keys (provisioned for early users — open an issue or contact the maintainer): an **agent key** and an **approver key**.
-2. Connect the agent with `Authorization: Bearer <agent key>` (remote URL). Never put the approver key in the agent's environment.
-3. Set your own policies with `add_policy` **using the approver key**, e.g. block all production reads:
-   ```json
-   { "name": "Block prod reads", "action_type": "db_read", "environment": "production", "hard_block": true, "priority": 1 }
-   ```
-4. Your agent calls `request_action`. High-risk actions return `pending` and wait for a human **out of band**: an allowlisted Telegram user, or your own tooling with the approver key (`approve_action` / `reject_action`). The agent's key gets 403 on those tools.
-5. Every decision lands in your org's append-only audit trail (`get_audit_trail`), attributed to the approver who made it.
-
-### Out-of-band human approval and key roles
-
-Remand only means something if the agent cannot approve itself. So the hosted control plane uses **two kinds of tenant key**, and the human decision happens **outside the agent's channel**.
-
-| Key | Who holds it | Tools it can call |
-|---|---|---|
-| **Agent key** | the agent's MCP config | `check_policy`, `request_action`, `get_audit_trail` |
-| **Approver key** | the human approver's own tooling, never the agent's environment | the three above **plus** `approve_action`, `reject_action`, `list_pending_actions`, `list_policies`, `add_policy`, `update_policy`, `delete_policy` |
-
-- If an agent key calls any of those seven tools, it gets **HTTP 403** (JSON-RPC error `-32003`) before anything runs. All ten tools still appear in `tools/list`, and each of the seven says "Requires an approver key; agent keys receive 403."
-- **Telegram** is the main human path. A `pending` action is sent to the tenant's Telegram chat, but only **allowlisted Telegram user IDs** can press Approve or Reject. Being in the chat is not enough. Those decisions are logged as `actor_role: "human"` with `auth: "telegram_allowlist"`.
-- **Approver key** decisions (REST or MCP) are logged as `actor_role: "approver"`, not `"human"`. A key proves who held the key, not that a person pressed the button.
-- **Policy authorship is recorded.** Every tenant policy stores who created it and who last changed it (`approver`, `admin`, or `seed`). The database refuses a tenant policy with no author. Only those authors can feed a signed policy snapshot, so the Ed25519 signature on `remand.policy.v2` never vouches for a rule the agent wrote. A signature proves the server issued the snapshot. It cannot prove the change was authorized, so authorization is checked before signing.
-- **Upgrading from 0.5.0:** every existing tenant key becomes an **agent** key. Ask for an approver key, or allowlist your Telegram user, before you rely on approvals.
-
-> **History.** Before role-scoped keys, the same tenant key could approve and edit policies, and those calls were logged as `human`. Those audit rows are not rewritten, because the log is append-only. Instead, each one gets an appended `attribution.corrected` event, and `get_audit_trail` shows it as `attribution_status: "unverified"`. See the security advisory.
-
-
-### What the hosted plane can enforce (for actions routed through it)
-
-| Risk | How Remand helps when the action is submitted |
-|---|---|
-| Agent proposes a production DB write | Policy can block or require human approval for `db_write` on sensitive resources |
-| Data export outside hours | Time-based policies can block `data_export` outside business hours |
-| Unlogged high-impact actions | Decisions are written to an append-only audit log with agent, resource, and reason |
-| Unattributed actions | Requests can carry `agent_id` and optional `actor_identity` (SSO verification on roadmap) |
-| Agent approves itself or rewrites its own policies | Agent keys get 403 on approval and policy tools; approvals come from allowlisted Telegram users or an approver key |
-| Cross-tenant access | Every query is scoped to the key's organization; cross-tenant approve/read is denied |
-| Tampered audit history | Append-only audit log (database-enforced): Postgres triggers reject UPDATE/DELETE/TRUNCATE |
-
-### Tools
-
-| Tool | What it does |
-|---|---|
-| `check_policy` | Dry-run evaluation of an action |
-| `request_action` | Submit an action to the control plane |
-| `get_audit_trail` | Read your organization's append-only audit entries |
-| `approve_action` | Approve a pending action — approver key only |
-| `reject_action` | Reject a pending action — approver key only |
-| `list_pending_actions` | List actions awaiting a decision — approver key only |
-| `list_policies` | List global + your organization's policies — approver key only |
-| `add_policy` | Create a policy for your organization — approver key only |
-| `update_policy` | Change one of your organization's policies — approver key only |
-| `delete_policy` | Disable one of your organization's policies — approver key only |
-
-The remote connector (`$REMAND_API_URL/mcp`) exposes these 10 tools. There is no local stdio server since 0.6.0 (`packages/mcp` was retired; see above), and Remand does **not** proxy your other MCP servers. With an agent key, the seven approver tools return 403.
-
 ## Architecture
 
 ```
@@ -349,20 +263,12 @@ Claude Code ──PreToolUse──▶ remand-hook ──▶ @remand/policy-engin
                                   │              └─ effect engine (packages/motor: lector + motor)
                                   ▼
                          hash-chained WAL (~/.remand/audit/wal.jsonl)
-                                  │
-                                  └─ remand-hook flush ──▶ hosted audit ingest (optional)
 
-AI Agent ──MCP (remote /mcp)──▶ hosted control plane
-                                                   │
-                                          [Policy Engine]
-                                          [Tenant Isolation]
-                                                   ▼
-                                  Block / Auto-approve / Hold for human
-                                                   ▼
-                                  [Append-Only Audit Log (per tenant)]
+remand sandbox ──▶ OS sandbox around the agent process
+                   (bwrap + seccomp on Linux, sandbox-exec on macOS, srt-win on Windows, experimental)
 ```
 
-Only actions explicitly submitted to each path enter it. The local hook is the enforcement point for Claude Code; the control plane is the enforcement point for integrations that call Remand.
+Everything runs on the user's machine. Only tool calls the agent sends through its hook reach `remand-hook`; `remand sandbox` contains the agent process at the OS level. The record is the local WAL file.
 
 ## Security model
 
@@ -373,26 +279,10 @@ Only actions explicitly submitted to each path enter it. The local hook is the e
 - **Hash-chained local audit** — every WAL record includes `seq`, `prevHash`, and `hash`; `audit verify` detects edits and truncation.
 - **Signed server anchoring** — a verified checkpoint binds the local chain to the acknowledged server head and detects rollback below it.
 - **Non-destructive flush** — the WAL is append-only; the cursor advances only after a valid signed checkpoint.
-- **Contextual hosted policies** — sensitivity, environment, time-of-day, and related fields.
-- **Out-of-band human-in-the-loop** — agent keys cannot approve, reject, list the approval queue, or touch policies (403). Humans decide via allowlisted Telegram users or an approver key; decisions are attributed to who made them.
-- **Policy authorship** — every hosted policy records its author; only approver/admin/seed-authored policies are eligible for signed snapshots, so a signature never vouches for an agent-written rule.
-- **Append-only hosted audit** — database triggers reject UPDATE/DELETE/TRUNCATE.
-- **Tenant isolation** — all hosted reads/writes scoped to the key's organization.
-- **Key = identity** — tenant keys stored as SHA-256 hashes, never plaintext.
-- **Webhook authentication** — Telegram callbacks validated against a shared secret (fail-closed).
-- **Tenant lifecycle** — organizations are tombstoned (`deleted_at`), never deleted; their audit trail is retained.
 
-Version `0.5.0` is shared by the MCP server, the hook, the policy engine, and the hosted API.
+## Hosted deployment
 
-## Self-Hosted Setup
-
-For teams needing full control over security policies and audit data:
-
-1. Create a Supabase project and run `schema.sql`
-2. Deploy the API to Render with your env vars
-3. Configure your MCP clients to point at Remand
-
-Full setup guide: pending; this repository only documents the local hook deployment.
+There is no hosted or self-hosted server deployment available. Remand runs locally.
 
 ## Development
 
@@ -420,7 +310,7 @@ The local hook adds a pre-execution gate for Claude Code without a daemon or net
 - [ ] Self-serve tenant signup + web dashboard
 - [ ] SSO integration (Okta, Entra ID, Google Workspace)
 - [ ] Shadow MCP discovery and inventory
-- [ ] Slack/Teams approval workflows (in addition to Telegram and approver keys)
+- [ ] Slack/Teams approval workflows
 
 ## License
 

@@ -160,7 +160,8 @@ export function comandoInit(args: string[]): number {
   if (instalados.includes('claude-code')) {
     escribir(`\nPara que el agente no pueda apagar el hook de Claude Code: 'remand managed-settings' (necesita admin).\n`);
   }
-  escribir(`Siguiente: remand doctor\n`);
+  // Sin agentes, 'remand doctor' sólo puede decir que no hay agente: el paso real es instalar uno.
+  escribir(detectados.length ? `Siguiente: remand doctor\n` : `Siguiente: ${PASO_SIN_AGENTES}\n`);
   return errores.length ? 1 : 0;
 }
 
@@ -184,6 +185,25 @@ Opciones:
 
 const ICONO: Record<EstadoChequeo, string> = { ok: '✓', aviso: '!', fallo: '✗', 'no-instalado': '·' };
 
+/** Paso siguiente cuando no hay ningún agente: 'remand init' no tendría dónde instalar un hook. */
+const PASO_SIN_AGENTES = "instala un agente o usa 'remand install claude'";
+const SIN_AGENTES = 'no hay ningún agente instalado';
+
+/** ¿Algún agente presente según su detector? Si un detector falla, se cuenta como presente. */
+function algunAgentePresente(ctx: Contexto): boolean {
+  return listarIntegraciones().some((integ) => {
+    try {
+      return integ.detectar(ctx).presente;
+    } catch {
+      return true;
+    }
+  });
+}
+
+function sinAgentes(chequeos: Chequeo[]): boolean {
+  return chequeos.some((c) => c.capa === 'hook' && c.estado === 'fallo' && c.detalle.startsWith(SIN_AGENTES));
+}
+
 export function recolectar(ctx: Contexto, ejecutar: boolean): Chequeo[] {
   const chequeos: Chequeo[] = [];
   for (const integ of listarIntegraciones()) {
@@ -203,7 +223,16 @@ export function recolectar(ctx: Contexto, ejecutar: boolean): Chequeo[] {
     }
   }
   if (!chequeos.some((c) => c.capa.startsWith('hook ') && c.estado === 'ok')) {
-    chequeos.push({ capa: 'hook', nombre: 'algún agente protegido', estado: 'fallo', detalle: "ningún agente tiene el hook de Remand: corre 'remand init'" });
+    chequeos.push(
+      algunAgentePresente(ctx)
+        ? { capa: 'hook', nombre: 'algún agente protegido', estado: 'fallo', detalle: "ningún agente tiene el hook de Remand: corre 'remand init'" }
+        : {
+            capa: 'hook',
+            nombre: 'algún agente protegido',
+            estado: 'fallo',
+            detalle: `${SIN_AGENTES} (no detecté ${listarIntegraciones().map((i) => i.nombre).join(', ')}): ${PASO_SIN_AGENTES}`,
+          }
+    );
   }
   for (const capa of listarCapas()) {
     try {
@@ -236,7 +265,15 @@ export function comandoDoctor(args: string[]): number {
     imprimir(chequeos);
     const fallos = chequeos.filter((c) => c.estado === 'fallo').length;
     const avisos = chequeos.filter((c) => c.estado === 'aviso').length;
-    escribir(`\n${fallos ? `${fallos} problema(s)` : 'Sin problemas'}${avisos ? `, ${avisos} aviso(s)` : ''}.${fallos ? " Arreglo habitual: 'remand init'." : ''}\n`);
+    // El pie sigue al chequeo agregado: sin agentes, 'remand init' no arregla el hook.
+    const arreglo = !fallos
+      ? ''
+      : !sinAgentes(chequeos)
+        ? " Arreglo habitual: 'remand init'."
+        : fallos === 1
+          ? ` Arreglo: ${PASO_SIN_AGENTES}.`
+          : ` Para el hook: ${PASO_SIN_AGENTES}; para lo demás, 'remand init'.`;
+    escribir(`\n${fallos ? `${fallos} problema(s)` : 'Sin problemas'}${avisos ? `, ${avisos} aviso(s)` : ''}.${arreglo}\n`);
   }
   return chequeos.some((c) => c.estado === 'fallo') ? 1 : 0;
 }

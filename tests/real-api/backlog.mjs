@@ -1,5 +1,6 @@
-// Real API verification. Requires a tenant API key and a deployed /v1/audit/ingest
-// with the pinned checkpoint signing key. Never runs in CI and logs no secrets.
+// Real API verification. Skipped unless REMAND_REAL_API=1: it needs a deployed
+// /v1/audit/ingest that is not public, an API key and the pinned checkpoint signing
+// key. Never runs in CI and logs no secrets.
 import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -9,6 +10,11 @@ import { spawn } from 'node:child_process';
 import { createBaselinePolicy, serializePolicy } from '../../packages/motor/build/policy-engine/index.js';
 import { appendAudit, readAuditAnchor, readAuditEntries } from '../../packages/hook-claude/build/audit.js';
 import { loadTrustStore, verifySignedDocument } from '../../packages/hook-claude/build/trust.js';
+
+if (process.env.REMAND_REAL_API !== '1') {
+  console.log('SKIPPED: tests/real-api needs a Remand ingest server that is not public (no hosted deployment exists). Set REMAND_REAL_API=1 with REMAND_API_URL and REMAND_API_KEY to run it.');
+  process.exit(0);
+}
 
 const baseUrl = process.env.REMAND_API_URL;
 const apiKey = process.env.REMAND_API_KEY;

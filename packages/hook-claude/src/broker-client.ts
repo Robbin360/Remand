@@ -5,7 +5,9 @@
  * exacto `remand run -- ...` antes de entregarlo. Si el broker no responde, se
  * bloquea (fail-closed).
  */
-import http from 'node:http';
+// node:http se carga sólo al hablar con el broker: importarlo arriba le costaba
+// ~25 ms de arranque a cada llamada del hook, que casi nunca corre dentro del sandbox.
+import type { IncomingMessage } from 'node:http';
 
 export interface SalidaHook {
   code: number;
@@ -27,7 +29,8 @@ function leerStdin(): Promise<string> {
   });
 }
 
-function pedir(destino: URL, cuerpo: string, env: NodeJS.ProcessEnv, proxy: URL | undefined, timeoutMs: number): Promise<unknown> {
+async function pedir(destino: URL, cuerpo: string, env: NodeJS.ProcessEnv, proxy: URL | undefined, timeoutMs: number): Promise<unknown> {
+  const { default: http } = await import('node:http');
   return new Promise((resolve, reject) => {
     const headers: Record<string, string> = {
       host: destino.host,
@@ -44,7 +47,7 @@ function pedir(destino: URL, cuerpo: string, env: NodeJS.ProcessEnv, proxy: URL 
           { hostname: proxy.hostname, port: proxy.port || '80', method: 'POST', path: destino.href, headers, timeout: timeoutMs }
         : // Directo: el broker escucha en loopback dentro del rango que el WFP permite.
           { hostname: destino.hostname, port: destino.port || '80', method: 'POST', path: `${destino.pathname}${destino.search}`, headers, timeout: timeoutMs },
-      (res) => {
+      (res: IncomingMessage) => {
         let texto = '';
         res.setEncoding('utf8');
         res.on('data', (c) => { texto += c; });

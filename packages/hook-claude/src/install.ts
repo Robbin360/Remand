@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { rutaBinHook } from './bin.js';
+import { rutaEntradaHook } from './bin.js';
 
 export type InstallScope = 'project' | 'global' | 'user';
 
@@ -119,7 +119,7 @@ export function currentSettings(options: InstallOptions = {}): Settings {
 export function hookCommand(event: 'pre' | 'post'): string {
   const override = process.env.REMAND_HOOK_COMMAND;
   if (override) return `${override} ${event} --client claude-code`;
-  const bin = rutaBinHook();
+  const bin = rutaEntradaHook();
   return [quotePart(process.execPath), quotePart(bin), event, '--client', 'claude-code'].join(' ');
 }
 
