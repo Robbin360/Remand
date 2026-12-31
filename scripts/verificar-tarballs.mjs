@@ -49,6 +49,7 @@ assert.deepEqual(
     'package/LICENSE',
     'package/NOTICE',
     'package/README.md',
+    'package/dist/remand-hook.js',
     'package/dist/remand-opencode.js',
     'package/dist/remand.js',
     'package/dist/vendor/java-proxy-agent/srt-proxy-agent.jar',

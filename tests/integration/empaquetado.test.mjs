@@ -114,6 +114,7 @@ test('npm pack del CLI -> tarballs por plataforma -> npm install -g en un prefij
     'package/LICENSE',
     'package/NOTICE',
     'package/README.md',
+    'package/dist/remand-hook.js',
     'package/dist/remand-opencode.js',
     'package/dist/remand.js',
     'package/dist/vendor/java-proxy-agent/srt-proxy-agent.jar',
@@ -184,10 +185,20 @@ test('npm pack del CLI -> tarballs por plataforma -> npm install -g en un prefij
     }
   };
   visitar(settings);
-  assert.ok(
-    comandos.some((c) => c.replaceAll('\\', '/').includes('node_modules/remand/dist/remand.js')),
-    'el hook apunta al binario instalado',
-  );
+  // El PreToolUse de Claude Code tiene que apuntar a la entrada liviana del hook
+  // (dist/remand-hook.js) del paquete instalado: el archivo existe en el prefijo y
+  // viene en el tarball. Si el bundle del hook falta, el instalador cae a remand.js
+  // y esto falla.
+  const pre = comandos
+    .map((c) => c.match(/(['"]?)([^'"]*?\.js)\1\s+pre\s/))
+    .filter(Boolean)
+    .map((m) => m[2]);
+  assert.equal(pre.length, 1, `un solo hook pre de Remand en settings: ${JSON.stringify(comandos)}`);
+  const rutaHook = pre[0];
+  assert.ok(fs.existsSync(rutaHook), `el hook apunta a un archivo que no existe: ${rutaHook}`);
+  const enPaquete = rutaHook.replaceAll('\\', '/').split('/node_modules/remand/')[1];
+  assert.equal(enPaquete, 'dist/remand-hook.js', `el hook apunta al binario instalado de la entrada liviana: ${rutaHook}`);
+  assert.ok(lista.includes(`package/${enPaquete}`), `el archivo del hook no viene en el tarball: ${enPaquete}`);
 });
 
 test('sin el paquete opcional de la plataforma, el error lo nombra y dice cómo instalarlo', { timeout: 180_000 }, (t) => {
